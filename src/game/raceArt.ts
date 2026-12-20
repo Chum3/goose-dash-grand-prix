@@ -70,25 +70,55 @@ export interface AnimalSpec {
   bars: { speed: number; stamina: number; power: number; agility: number };
 }
 
-export function canAnimalPassShortcut(spec: AnimalSpec, kind: EcoShortcutKind): boolean {
+export type EcoAffinity = 'master' | 'adapt' | 'struggle' | 'blocked';
+
+export function getAnimalShortcutAffinity(spec: AnimalSpec, kind: EcoShortcutKind): EcoAffinity {
   switch (kind) {
     case 'river_dive':
-      return spec.lovesWater;
+      // Genuine cliff-drop deep river: swimmers dominate, gliders can soar over, pure land animals get lifebuoy-rescued!
+      if (spec.lovesWater) return 'master';
+      if (spec.canGlide) return 'adapt';
+      return 'blocked';
     case 'bamboo_climb':
-      return spec.canClimbBamboo;
+      // Vertical swaying bamboo stalks: bamboo climbers dominate, flyers can glide treetops, heavy/non-climbers slide down!
+      if (spec.canClimbBamboo) return 'master';
+      if (spec.canGlide) return 'adapt';
+      return 'blocked';
     case 'burrow_warren':
-      return spec.canBurrow;
+      // Open to ALL! Tiny burrowers zip through, medium/slide animals duck & slide, giants scrape the ceiling!
+      if (spec.canBurrow) return 'master';
+      if (spec.bodyHeight <= 1.15 || spec.slideMaster) return 'adapt';
+      return 'struggle';
     case 'boulder_smash':
-      return spec.canSmash;
+      // Open to ALL! Heavyweights smash straight through, high jumpers/flyers vault over, light ground runners stumble crates!
+      if (spec.canSmash) return 'master';
+      if (spec.canGlide || spec.canDoubleJump || spec.jumpPower >= 12) return 'adapt';
+      return 'struggle';
     case 'sky_thermal':
-      return spec.canGlide || spec.canDoubleJump;
+      // Open to ALL! Flyers & double-jumpers rule the sky islands, nimble sprinters use jump-pads, heavyweights drop low!
+      if (spec.canGlide || spec.canDoubleJump) return 'master';
+      if (spec.weight <= 1.15) return 'adapt';
+      return 'struggle';
     case 'glacier_slide':
-      return spec.canIceSlide;
+      // Open to ALL! Ice/drift pros carve at max speed, light pawed drift fast, heavy/webbed skate & wobble (unless belly-sliding!)
+      if (spec.canIceSlide || spec.slideMaster) return 'master';
+      if (spec.carveTurbo || spec.weight <= 0.9) return 'adapt';
+      return 'struggle';
     case 'mud_geyser':
-      return spec.lovesMud || spec.id === 'frog';
+      // Open to ALL! Mud lovers surge + full stamina, jumpers/flyers hop across pink whoopee cushions, clean-freaks squelch!
+      if (spec.lovesMud || spec.id === 'frog') return 'master';
+      if (spec.canGlide || spec.canDoubleJump || spec.jumpPower >= 11.5) return 'adapt';
+      return 'struggle';
     case 'alpine_ridge':
-      return spec.uphillImmune;
+      // Open to ALL! Mountain climbers charge uphill effortlessly, agile jumpers climb well, short-legged/heavy sweat uphill then rocket downhill!
+      if (spec.uphillImmune) return 'master';
+      if (spec.canGlide || spec.canDoubleJump || spec.jumpPower >= 11.5) return 'adapt';
+      return 'struggle';
   }
+}
+
+export function canAnimalPassShortcut(spec: AnimalSpec, kind: EcoShortcutKind): boolean {
+  return getAnimalShortcutAffinity(spec, kind) !== 'blocked';
 }
 
 export const ANIMAL_SPECS: AnimalSpec[] = [
@@ -112,8 +142,8 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     accel: 18.8,
     turnRate: 2.06,
     weight: 1.05,
-    bodyRadius: 0.7,
-    bodyHeight: 1.32,
+    bodyRadius: 0.66,
+    bodyHeight: 1.3,
     jumpPower: 10.6,
     maxStamina: 118,
     staminaDrain: 23,
@@ -143,9 +173,9 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '短跑电臀王 · 极速钻树篱矮洞',
     passiveName: '涡轮小短腿',
     passiveDesc: '极速高达 20.4 且起步爆发强，矮身直接钻过树篱洞捷径！耐力较短记得多吃苹果！',
-    skillName: '电臀爱心超级火箭',
+    skillName: '电臀魅惑乱方向',
     skillEmoji: '🍑',
-    skillDesc: '瞬间回满体力并火箭狂飙 2.5 秒！震晕身旁对手，并在身后连撒 5 颗花痴大爱心！',
+    skillDesc: '瞬间回满体力狂飙 2.5 秒！发散魅惑光环让 8 米内对手犯花痴方向盘左右乱扭，沿途连撒 5 颗爱心陷阱！',
     skillCooldown: 5.4,
     dotColor: '#d98a47',
     cardAccent: '#f3b778',
@@ -154,8 +184,8 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     accel: 24.2,
     turnRate: 2.26,
     weight: 0.9,
-    bodyRadius: 0.68,
-    bodyHeight: 0.96,
+    bodyRadius: 0.62,
+    bodyHeight: 0.92,
     jumpPower: 9.2,
     maxStamina: 78,
     staminaDrain: 30,
@@ -185,9 +215,9 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '空中二段跳 · 树篱钻洞+夺空环特技王',
     passiveName: '兔子二段蹬空',
     passiveDesc: '自由空中二段跳轻松飞进空中加速环，娇小身材还能直接钻树篱捷径！',
-    skillName: '胡萝卜火箭大飞跃',
+    skillName: '月宫三连跳萝卜雨',
     skillEmoji: '🥕',
-    skillDesc: '超高速向前弹射并向前齐射 3 颗滚滚胡萝卜炮弹，落地轰出 6.5 米冲击波+猛回体力！',
+    skillDesc: '进入 2.6 秒低重力月宫三连跳！每次腾空自动齐射追踪萝卜导弹，落地引爆 6.5 米地震冲击波！',
     skillCooldown: 5.4,
     dotColor: '#e69ea8',
     cardAccent: '#f7c5cc',
@@ -196,8 +226,8 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     accel: 20.8,
     turnRate: 2.2,
     weight: 0.82,
-    bodyRadius: 0.65,
-    bodyHeight: 1.04,
+    bodyRadius: 0.58,
+    bodyHeight: 0.98,
     jumpPower: 12.6,
     maxStamina: 106,
     staminaDrain: 24,
@@ -269,9 +299,9 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '超长耐力永动机 · 爬坡无视减速',
     passiveName: '高山永动机',
     passiveDesc: '体力上限高达 215、冲刺几乎不累，上陡坡完全不掉速！厚羊毛让眩晕减半！',
-    skillName: '超级蓬松弹弹大爆发',
+    skillName: '弹弹棉花糖金钟罩',
     skillEmoji: '☁️',
-    skillDesc: '开盾瞬间轰出 6 米羊毛震波弹飞四方并回满体力！狂飙无敌 3.4 秒吸苹果，碰人反冲爆速！',
+    skillDesc: '展开 3.8 秒无敌反伤大毛球！反弹一切道具与撞击，对手一碰就被弹飞并触发你的弹球涡轮加速！',
     skillCooldown: 5.8,
     dotColor: '#6fa4be',
     cardAccent: '#a8d3e8',
@@ -280,8 +310,8 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     accel: 17.0,
     turnRate: 1.94,
     weight: 1.35,
-    bodyRadius: 0.82,
-    bodyHeight: 1.16,
+    bodyRadius: 0.78,
+    bodyHeight: 1.14,
     jumpPower: 9.8,
     maxStamina: 215,
     staminaDrain: 11.5,
@@ -311,9 +341,9 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '香蕉皮免疫 · 影闪瞬步+超强弯道',
     passiveName: '九命猫爪步',
     passiveDesc: '踩香蕉皮自动后空翻稳落零打滑！压弯出弯自动触发涡轮加速，身轻高跳还能钻矮洞！',
-    skillName: '忍者九命瞬影斩',
+    skillName: '忍术·瞬身替身木桩',
     skillEmoji: '⚡',
-    skillDesc: '瞬间向前闪现 15 米穿透木箱，沿途斩晕擦肩而过的对手，原地留下 3 根香蕉皮并高速奔袭！',
+    skillDesc: '无视地形障碍瞬间向前闪现 18 米斩晕沿途对手，原地留下巨型忍者木桩替身绊倒追兵！',
     skillCooldown: 5.2,
     dotColor: '#ee8f3d',
     cardAccent: '#f9bc7a',
@@ -322,8 +352,8 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     accel: 25.4,
     turnRate: 2.42,
     weight: 0.78,
-    bodyRadius: 0.64,
-    bodyHeight: 0.98,
+    bodyRadius: 0.58,
+    bodyHeight: 0.94,
     jumpPower: 12.8,
     maxStamina: 88,
     staminaDrain: 27,
@@ -353,9 +383,9 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '水渠超级冲浪王 · 滑水板推人狂飙',
     passiveName: '泳圈水路之王',
     passiveDesc: '踩进水渠捷径直接狂飙 +45% 并瞬间回满体力！跳起长按空格同样可低空滑翔！',
-    skillName: '鸭鸭海啸巨浪板',
+    skillName: '鸭鸭海啸双泡冲浪板',
     skillEmoji: '🌊',
-    skillDesc: '回满体力踩上海啸滑水板狂飙 2.8 秒，巨浪冲飞身旁对手并向前射出一颗追踪大肥皂泡！',
+    skillDesc: '召唤海啸滑水板狂飙 2.8 秒无视草泥阻力，同时向前齐射 2 颗自动追踪大肥皂泡把前车浮空囚禁！',
     skillCooldown: 5.6,
     dotColor: '#f2c12e',
     cardAccent: '#fbe07b',
@@ -364,8 +394,8 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     accel: 19.6,
     turnRate: 2.1,
     weight: 0.94,
-    bodyRadius: 0.68,
-    bodyHeight: 1.12,
+    bodyRadius: 0.65,
+    bodyHeight: 1.08,
     jumpPower: 10.4,
     maxStamina: 126,
     staminaDrain: 21,
@@ -395,10 +425,10 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '2.2倍尾流反超 · 顺手偷道具专家',
     passiveName: '赤狐尾流猎手',
     passiveDesc: '躲在对手身后吸尾流提速是别人的 2.2 倍！过弯出弯自带涡轮，丝滑钻过树篱洞！',
-    skillName: '九尾幻影大盗闪',
+    skillName: '狐仙乾坤大挪移',
     skillEmoji: '🦊',
-    skillDesc: '向前幻影突袭 2.4 秒必夺对手道具（无人则凭空变出神秘道具！），身后连丢 3 颗狐火陷阱！',
-    skillCooldown: 5.4,
+    skillDesc: '锁住前方 32 米内对手瞬间「互换位置」抢占领跑！若自己已是第 1 名则原地变出免费神秘道具并狂飙！',
+    skillCooldown: 5.8,
     dotColor: '#dd612e',
     cardAccent: '#f2956b',
     shortcutBadges: ['🎋 竹林飞檐', '🕳️ 地下兔洞', '🌀 2.2倍尾流'],
@@ -406,8 +436,8 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     accel: 22.8,
     turnRate: 2.36,
     weight: 0.88,
-    bodyRadius: 0.68,
-    bodyHeight: 1.0,
+    bodyRadius: 0.64,
+    bodyHeight: 0.98,
     jumpPower: 11.0,
     maxStamina: 106,
     staminaDrain: 24,
@@ -479,9 +509,9 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '冰面肚皮大师 · 滑铲超远钻洞+水路狂飙',
     passiveName: '极地肚皮滑行',
     passiveDesc: '肚皮滑铲 [F/I] 摩擦阻力仅别人 30%，能超长距离丝滑穿过矮洞捷径！踩水渠飙速！',
-    skillName: '极地超音速冰鱼雷',
+    skillName: '冰封万里极速滑道',
     skillEmoji: '🧊',
-    skillDesc: '化身贴地超音速鱼雷狂飙 2.8 秒！无视减速直接撞碎木箱、贴地钻矮洞，连撒 5 块滑冰陷阱！',
+    skillDesc: '化身极速冰鱼雷在赛道连续铺设 6 块宽体滑冰跑道！冰系动物踩上极速狂飙，追兵踩上原地打转滑飞！',
     skillCooldown: 5.4,
     dotColor: '#2d6fa8',
     cardAccent: '#7bbce8',
@@ -490,8 +520,8 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     accel: 17.8,
     turnRate: 2.02,
     weight: 1.12,
-    bodyRadius: 0.68,
-    bodyHeight: 1.14,
+    bodyRadius: 0.64,
+    bodyHeight: 1.1,
     jumpPower: 9.4,
     maxStamina: 136,
     staminaDrain: 19.5,
@@ -521,9 +551,9 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '全游最高 15 米巨跳 · 长舌弹弓拉人反超',
     passiveName: '超级弹簧后腿',
     passiveDesc: '全游最高跳跃力 + 空中二段跳！轻松一跃钻过空中加速环、跨过拖拉机，水渠还能加速！',
-    skillName: '超级长舌弹弓钩爪',
+    skillName: '28米长舌互换弹弓',
     skillEmoji: '👅',
-    skillDesc: '甩出 28 米长舌锁住前方对手将其扯晕并顺手偷走道具，自身超级弹射狂飙 2.2 秒+回气 60%！',
+    skillDesc: '甩出可视粉色长舌死锁前方 28 米内对手，将其硬生生向后扯退 10 米同时把自己凌空弹射反超！',
     skillCooldown: 5.2,
     dotColor: '#4fa84b',
     cardAccent: '#93dd84',
@@ -532,8 +562,8 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     accel: 21.4,
     turnRate: 2.18,
     weight: 0.8,
-    bodyRadius: 0.64,
-    bodyHeight: 0.94,
+    bodyRadius: 0.56,
+    bodyHeight: 0.88,
     jumpPower: 15.2,
     maxStamina: 118,
     staminaDrain: 21,
@@ -563,9 +593,9 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '全游最快起步 · 无敌黄金仓鼠球',
     passiveName: '跑轮永动 & 迷你体型',
     passiveDesc: '起步加速度全游第一（26.8！）且耐力极高！超迷你体型丝滑钻树篱洞、爬坡不减速！',
-    skillName: '无敌雷电黄金仓鼠球',
+    skillName: '量子吸果仓鼠球连击',
     skillEmoji: '🔮',
-    skillDesc: '回满体力钻进发光无敌巨球狂飙 3.2 秒！自动磁吸 11 米内所有红苹果，撞碎木箱并撞飞对手！',
+    skillDesc: '钻进无敌黄金仓鼠球狂吸 14 米内苹果！每吸入 1 颗苹果自动再加速 +3.2 并延长无敌球时间 +0.55 秒！',
     skillCooldown: 5.8,
     dotColor: '#e2a357',
     cardAccent: '#f7d094',
@@ -574,8 +604,8 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     accel: 26.8,
     turnRate: 2.46,
     weight: 0.68,
-    bodyRadius: 0.58,
-    bodyHeight: 0.86,
+    bodyRadius: 0.48,
+    bodyHeight: 0.78,
     jumpPower: 9.8,
     maxStamina: 190,
     staminaDrain: 13,
@@ -605,9 +635,9 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '弯道压弯之王 · 甩尾爆喷氮气',
     passiveName: '秋名山弯道之王',
     passiveDesc: '高速压弯切线 [F/I+方向] 极速蓄满弯道能量，回正瞬间喷出猛烈氮气！爬坡不减速！',
-    skillName: '秋名漂移火焰氮气',
+    skillName: '秋名山排水渠飘移',
     skillEmoji: '🔥',
-    skillDesc: '回气 65% 开启 2.8 秒双涡轮火焰狂飙！压弯极速爆表，排气管狂喷烈焰震飞身旁对手！',
+    skillDesc: '进入 3.2 秒轨道抓地飘移态：过弯转向 1.9 倍零掉速、转弯越急提速越猛，出弯引爆尾焰轰飞对手！',
     skillCooldown: 5.4,
     dotColor: '#d9813b',
     cardAccent: '#f2b174',
@@ -616,8 +646,8 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     accel: 21.8,
     turnRate: 2.4,
     weight: 1.08,
-    bodyRadius: 0.72,
-    bodyHeight: 1.06,
+    bodyRadius: 0.68,
+    bodyHeight: 1.02,
     jumpPower: 10.0,
     maxStamina: 128,
     staminaDrain: 21,
@@ -647,9 +677,9 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '二段跳+滑翔制空霸主 · 召唤顺风龙卷',
     passiveName: '高空滑翔霸主',
     passiveDesc: '全游唯一同时拥有二段跳 + 滑翔翼！踩上升风洞直冲云霄连穿空中加速环俯视全场！',
-    skillName: '博士双飓风制空大招',
+    skillName: '高空巡航双飓风制空',
     skillEmoji: '🌪️',
-    skillDesc: '双翼齐发两道羽毛龙卷风横扫前方赛道！自身腾空开启 2.8 秒喷射滑翔凌空俯视全场！',
+    skillDesc: '升空 3.2 米无视所有地面障碍/泥潭/摆臂极速巡航 3.2 秒，同时向下齐发两道羽毛龙卷风清场！',
     skillCooldown: 5.8,
     dotColor: '#7e634b',
     cardAccent: '#bfa284',
@@ -658,8 +688,8 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     accel: 19.0,
     turnRate: 2.14,
     weight: 0.92,
-    bodyRadius: 0.68,
-    bodyHeight: 1.12,
+    bodyRadius: 0.64,
+    bodyHeight: 1.08,
     jumpPower: 12.2,
     maxStamina: 134,
     staminaDrain: 19.5,
@@ -700,7 +730,7 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     accel: 13.4,
     turnRate: 1.66,
     weight: 2.5,
-    bodyRadius: 0.9,
+    bodyRadius: 0.92,
     bodyHeight: 1.24,
     jumpPower: 8.2,
     maxStamina: 146,

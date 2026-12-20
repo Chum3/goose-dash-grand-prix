@@ -95,7 +95,7 @@ function renderBioRibbon(a: AnimalSpec): string {
       </div>
     </div>
     <div class="rc-aff-row">
-      <span class="rc-aff-head">专属捷径</span>
+      <span class="rc-aff-head">主场生态</span>
       ${badges}
     </div>
     <div class="rc-bio-line">
@@ -502,7 +502,7 @@ export class RaceHud {
             <circle id="rc-minimap-start" cx="60" cy="60" r="4.2" fill="#ffcf48" stroke="#1b2229" stroke-width="1.8" />
             <g id="rc-minimap-dots"></g>
           </svg>
-          <span class="rc-mm-legend">✦ 亮线=专属捷径</span>
+          <span class="rc-mm-legend">✦ 金亮线=主场生态</span>
         </div>
 
         <!-- Mobile Multi-Touch Virtual Gamepad (Auto-shown on touch & mobile viewports!) -->
@@ -1062,7 +1062,7 @@ export class RaceHud {
 
     if (p1.nearShortcutHint && snap.phase === 'racing') {
       this.shortcutHintEl.textContent = p1.nearShortcutHint.text;
-      this.shortcutHintEl.className = `rc-shortcut-hint ${p1.nearShortcutHint.unlocked ? 'unlocked' : 'locked'}`;
+      this.shortcutHintEl.className = `rc-shortcut-hint ${p1.nearShortcutHint.affinity}`;
     } else {
       this.shortcutHintEl.className = 'rc-shortcut-hint hidden';
     }
@@ -1303,8 +1303,9 @@ export class RaceHud {
           .join(' ') + ' Z';
       this.minimapShadowPath.setAttribute('d', d);
       this.minimapPath.setAttribute('d', d);
-      // Highlight THIS animal's exclusive unlocked ecological shortcuts brightly; subtly dim locked habitats!
-      const sortedSc = [...snap.minimapShortcuts].sort((a, b) => Number(a.unlocked) - Number(b.unlocked));
+      // 4-tier species-aware ecological habitat styling on minimap (master > adapt > struggle > blocked)
+      const affOrder: Record<string, number> = { blocked: 0, struggle: 1, adapt: 2, master: 3 };
+      const sortedSc = [...snap.minimapShortcuts].sort((a, b) => (affOrder[a.affinity] ?? 0) - (affOrder[b.affinity] ?? 0));
       this.minimapShortcutsG.innerHTML = sortedSc
         .map((sc) => {
           const sd = sc.points
@@ -1313,15 +1314,27 @@ export class RaceHud {
               return `${i === 0 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`;
             })
             .join(' ');
-          if (sc.unlocked) {
+          if (sc.affinity === 'master') {
             return `
-              <path d="${sd}" fill="none" stroke="rgba(255,250,210,0.9)" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="${sd}" fill="none" stroke="rgba(255,250,210,0.92)" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round" />
               <path d="${sd}" fill="none" stroke="${sc.color}" stroke-width="3.6" stroke-dasharray="4.5 2.8" stroke-linecap="round" stroke-linejoin="round" />
             `;
           }
+          if (sc.affinity === 'adapt') {
+            return `
+              <path d="${sd}" fill="none" stroke="rgba(218,248,255,0.68)" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="${sd}" fill="none" stroke="${sc.color}" stroke-opacity="0.88" stroke-width="2.8" stroke-dasharray="3.5 3.0" stroke-linecap="round" stroke-linejoin="round" />
+            `;
+          }
+          if (sc.affinity === 'struggle') {
+            return `
+              <path d="${sd}" fill="none" stroke="rgba(24,30,38,0.46)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="${sd}" fill="none" stroke="${sc.color}" stroke-opacity="0.58" stroke-width="2.2" stroke-dasharray="2.5 3.2" stroke-linecap="round" stroke-linejoin="round" />
+            `;
+          }
           return `
-            <path d="${sd}" fill="none" stroke="rgba(16,24,34,0.42)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
-            <path d="${sd}" fill="none" stroke="${sc.color}" stroke-opacity="0.34" stroke-width="1.8" stroke-dasharray="2.5 3.5" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="${sd}" fill="none" stroke="rgba(16,24,34,0.42)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="${sd}" fill="none" stroke="${sc.color}" stroke-opacity="0.24" stroke-width="1.6" stroke-dasharray="2 4" stroke-linecap="round" stroke-linejoin="round" />
           `;
         })
         .join('');

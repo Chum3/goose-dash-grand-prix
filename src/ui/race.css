@@ -833,19 +833,38 @@ body,
   white-space: nowrap;
 }
 
-.rc-shortcut-hint.unlocked {
-  background: linear-gradient(135deg, #10b981 0%, #0284c7 100%);
+.rc-shortcut-hint.master {
+  background: linear-gradient(135deg, #10b981 0%, #059669 52%, #0284c7 100%);
   border: 2.5px solid #ffe46b;
   color: #fffdf8;
   box-shadow:
     inset 0 2px 0 rgba(255, 255, 255, 0.45),
     0 4px 0 rgba(10, 62, 56, 0.55),
-    0 0 22px rgba(255, 224, 107, 0.55);
+    0 0 22px rgba(255, 224, 107, 0.58);
   animation: rcShortcutPulse 0.85s ease-in-out infinite alternate;
 }
 
-.rc-shortcut-hint.locked {
-  background: rgba(24, 34, 44, 0.82);
+.rc-shortcut-hint.adapt {
+  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 60%, #1d4ed8 100%);
+  border: 2.5px solid #e0f2fe;
+  color: #fffdf8;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.38),
+    0 4px 0 rgba(14, 52, 92, 0.5),
+    0 0 16px rgba(56, 189, 248, 0.45);
+}
+
+.rc-shortcut-hint.struggle {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.94) 0%, rgba(217, 119, 6, 0.94) 100%);
+  border: 2.5px solid #fef3c7;
+  color: #291404;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.45),
+    0 4px 0 rgba(120, 53, 15, 0.48);
+}
+
+.rc-shortcut-hint.blocked {
+  background: rgba(24, 34, 44, 0.84);
   backdrop-filter: blur(8px);
   border: 2px solid rgba(255, 206, 92, 0.65);
   color: #fde68a;

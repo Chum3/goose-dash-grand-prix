@@ -1746,8 +1746,8 @@ export function buildRaceTrack(
       icon: '🌊',
       label: '跳崖深水暗河',
       colorHex: '#0284c7',
-      allowedLabel: '鸭/鹅/企鹅/蛙',
-      rejectMsg: '🛟 不会游泳！救生圈把你捞回岸上（仅限鸭/鹅/企鹅/蛙）',
+      allowedLabel: '游泳/滑翔专享',
+      rejectMsg: '🛟 不会游泳！救生圈把你捞回岸上（游泳或滑翔动物可畅通）',
       elevated: false,
       yDelta: -2.15,
     },
@@ -1758,8 +1758,8 @@ export function buildRaceTrack(
       icon: '🎋',
       label: '翠绿竹林天梯',
       colorHex: '#16a34a',
-      allowedLabel: '熊猫/橘猫/赤狐',
-      rejectMsg: '🎋 竹竿太滑爬不上去！一屁股滑回地面（仅限熊猫/橘猫/赤狐）',
+      allowedLabel: '爬竹/飞翔专享',
+      rejectMsg: '🎋 竹竿太滑爬不上去！一屁股滑回地面（熊猫/猫/狐或飞翔动物可通）',
       elevated: true,
       yDelta: 4.8,
     },
@@ -1770,8 +1770,8 @@ export function buildRaceTrack(
       icon: '🕳️',
       label: '地下兔洞密道',
       colorHex: '#84cc16',
-      allowedLabel: '兔/仓鼠/柯基/猫/狐',
-      rejectMsg: '🕳️ 洞口太小卡肚皮啦！啵的一声弹出来（仅限钻洞小动物）',
+      allowedLabel: '全员可入·钻洞滑铲',
+      rejectMsg: '🕳️ 弯腰挤进兔洞！按 [F/I] 滑铲更快！',
       elevated: false,
       yDelta: -0.55,
     },
@@ -1782,8 +1782,8 @@ export function buildRaceTrack(
       icon: '🪨',
       label: '巨石绝壁破墙路',
       colorHex: '#f59e0b',
-      allowedLabel: '大牛/小猪/熊猫',
-      rejectMsg: '🪨 巨石纹丝不动！咣当被弹回主道（仅限大牛/小猪/熊猫破石）',
+      allowedLabel: '全员可入·重装破墙',
+      rejectMsg: '🪨 轻体重撞墙费劲，跳过去或开大招更快！',
       elevated: false,
       yDelta: 0.18,
     },
@@ -1794,8 +1794,8 @@ export function buildRaceTrack(
       icon: '💨',
       label: '悬崖断桥滑翔道',
       colorHex: '#06b6d4',
-      allowedLabel: '猫头鹰/鹅/鸭/蛙/兔',
-      rejectMsg: '💨 飞不过云端断桥！降落伞把你吹回地面（仅限飞天/二段跳）',
+      allowedLabel: '全员可入·跳菇滑翔',
+      rejectMsg: '💨 体重太沉吹不高，踩跳菇冲过断桥！',
       elevated: true,
       yDelta: 6.8,
       gaps: [
@@ -1810,8 +1810,8 @@ export function buildRaceTrack(
       icon: '🧊',
       label: '极地冰川滑道',
       colorHex: '#38bdf8',
-      allowedLabel: '企鹅/柴犬/柯基/小羊',
-      rejectMsg: '🧊 冰道太滑站不住！原地劈叉滑回岸边（仅限企鹅/柴犬/柯基/小羊）',
+      allowedLabel: '全员可入·冰道甩尾',
+      rejectMsg: '🧊 冰道打滑脚底打漂！按 [F/I] 肚皮滑铲反而丝滑飞驰！',
       elevated: false,
       yDelta: 0.22,
     },
@@ -1822,8 +1822,8 @@ export function buildRaceTrack(
       icon: '🟤',
       label: '冒泡温泉泥沼',
       colorHex: '#b45309',
-      allowedLabel: '小猪/熊猫/跳跳蛙',
-      rejectMsg: '🟤 泥潭太深拔不出脚！啵唧弹回干地（仅限小猪/熊猫/跳跳蛙）',
+      allowedLabel: '全员可入·踩垫跳泥',
+      rejectMsg: '🟤 泥潭黏脚！连踩粉色放屁垫跳过去抢苹果！',
       elevated: false,
       yDelta: -0.45,
     },
@@ -1834,8 +1834,8 @@ export function buildRaceTrack(
       icon: '⛰️',
       label: '羊肠陡坡峭壁道',
       colorHex: '#ec4899',
-      allowedLabel: '小羊/大牛/柴犬/仓鼠',
-      rejectMsg: '⛰️ 峭壁太陡爬不上去！咕噜滚回草坡（仅限小羊/大牛/柴犬/仓鼠）',
+      allowedLabel: '全员可入·陡坡俯冲',
+      rejectMsg: '⛰️ 爬陡坡累呼呼，冲过山顶下坡就起飞！',
       elevated: true,
       yDelta: 6.2,
     },
@@ -2668,7 +2668,7 @@ export function buildRaceTrack(
     const gg = new THREE.Group();
     gg.position.copy(gf.point);
     gg.rotation.y = Math.atan2(gf.tangent.x, gf.tangent.z);
-    const spanX = halfWidth + 1.45;
+    const spanX = halfWidth + 1.85;
     [-spanX, spanX].forEach((px) => {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 6.2, 8), festPoleMat);
       pole.position.set(px, 3.1, 0);
@@ -2676,6 +2676,8 @@ export function buildRaceTrack(
       const finial = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), glossMat(0xf59e0b, 0.25));
       finial.position.set(px, 6.25, 0);
       gg.add(pole, finial);
+      const wp = gf.point.clone().addScaledVector(gf.right, px);
+      registerCollider(wp.x, gf.y, wp.z, 0.24, 6.2, 'pillar');
     });
     const ropePts: THREE.Vector3[] = [];
     for (let s = 0; s <= 12; s++) {
@@ -3225,8 +3227,8 @@ export function buildRaceTrack(
       buildCorridorRibbon(cor.frames, cor.halfWidth - 0.1, 0.07, matteMat(0xb6a488, 0.88));
     }
 
-    // Floating glossy 2-line landmark sign showing habitat name + exact allowed species!
-    const gateSign = createShortcutSignMesh(cor.icon, cor.label, cor.colorHex, `限: ${cor.allowedLabel}`);
+    // Floating glossy 2-line landmark sign showing habitat name + open/specialist environmental tag!
+    const gateSign = createShortcutSignMesh(cor.icon, cor.label, cor.colorHex, cor.allowedLabel);
     gateSign.position.set(fGate.point.x, fGate.y + 6.1, fGate.point.z);
     root.add(gateSign);
 
