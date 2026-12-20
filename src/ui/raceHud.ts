@@ -19,6 +19,7 @@ export interface RaceHudCallbacks {
   onUseDive: () => void;
   onToggleAutoRun: () => void;
   onTouchSteer: (val: number) => void;
+  onTouchThrottle: (val: number) => void;
   onTouchSprint: (held: boolean) => void;
   onTouchCarve: (held: boolean) => void;
   onTouchJump: (held: boolean) => void;
@@ -509,6 +510,8 @@ export class RaceHud {
         <div class="rc-touch-pad" id="rc-touch-pad">
           <div class="rc-joy-zone">
             <div class="rc-joy-base" id="rc-joy-base">
+              <span class="rc-joy-arrow up">▲</span>
+              <span class="rc-joy-arrow down">▼</span>
               <span class="rc-joy-arrow left">◀</span>
               <span class="rc-joy-arrow right">▶</span>
               <div class="rc-joy-knob" id="rc-joy-knob"></div>
@@ -787,17 +790,40 @@ export class RaceHud {
       const ky = Math.sin(ang) * clampedDist;
       joyKnob.style.transform = `translate3d(${kx.toFixed(1)}px, ${ky.toFixed(1)}px, 0)`;
 
+      // Clamped normalized coordinates (-1..+1) so 45° diagonal push reaches FULL forward speed & full steering!
+      const nx = kx / maxR;
+      const ny = ky / maxR;
+
       // Engine convention: steer > 0 = LEFT (KeyA), steer < 0 = RIGHT (KeyD)
-      const raw = -dx / maxR;
-      const steer = Math.abs(raw) < 0.08 ? 0 : Math.max(-1, Math.min(1, raw));
+      const rawSteer = -nx / 0.78;
+      const steer = Math.abs(nx) < 0.08 ? 0 : Math.max(-1, Math.min(1, rawSteer));
+
+      // Engine convention: throttle > 0 = FORWARD (push UP), throttle < 0 = BRAKE / REVERSE (pull DOWN)
+      let throttle = 0;
+      if (ny < -0.14) {
+        throttle = Math.min(1, (-ny - 0.14) / 0.56);
+      } else if (ny > 0.2) {
+        throttle = -Math.min(1, (ny - 0.2) / 0.58);
+      }
+
+      joyBase.classList.toggle('fwd', throttle > 0.05);
+      joyBase.classList.toggle('rev', throttle < -0.05);
+      joyBase.querySelector('.rc-joy-arrow.up')?.classList.toggle('lit', throttle > 0.05);
+      joyBase.querySelector('.rc-joy-arrow.down')?.classList.toggle('lit', throttle < -0.05);
+      joyBase.querySelector('.rc-joy-arrow.left')?.classList.toggle('lit', steer > 0.12);
+      joyBase.querySelector('.rc-joy-arrow.right')?.classList.toggle('lit', steer < -0.12);
+
       this.cb.onTouchSteer(steer);
+      this.cb.onTouchThrottle(throttle);
     };
 
     const resetJoy = () => {
       joyPointerId = null;
-      joyBase.classList.remove('active');
+      joyBase.classList.remove('active', 'fwd', 'rev');
+      joyBase.querySelectorAll('.rc-joy-arrow').forEach((el) => el.classList.remove('lit'));
       joyKnob.style.transform = 'translate3d(0, 0, 0)';
       this.cb.onTouchSteer(0);
+      this.cb.onTouchThrottle(0);
     };
 
     joyBase.addEventListener('pointerdown', (e) => {
@@ -1026,10 +1052,11 @@ export class RaceHud {
     this.timeVal.textContent = formatTime(snap.raceTime);
     this.trackChip.textContent = `${snap.themeEmoji} ${snap.themeName} · ${snap.themeTag}`;
 
-    this.speedEl.textContent = String(p1.speedKmh);
-    const arcPct = Math.min(1, p1.speedKmh / 74);
+    const isReversing = p1.speedKmh < 0;
+    this.speedEl.textContent = isReversing ? `-${Math.abs(p1.speedKmh)}` : String(p1.speedKmh);
+    const arcPct = Math.min(1, Math.abs(p1.speedKmh) / 74);
     this.speedArcPath.style.strokeDashoffset = (106.8 * (1 - arcPct)).toFixed(1);
-    this.speedArcPath.style.stroke = p1.feverActive ? '#ffe04a' : 'url(#rc-speed-grad)';
+    this.speedArcPath.style.stroke = isReversing ? '#ff5a3c' : p1.feverActive ? '#ffe04a' : 'url(#rc-speed-grad)';
     if (p1.slapCombo >= 2 && p1.sprinting) {
       this.comboBadge.textContent = p1.slapCombo >= 5 ? `🔥 x${p1.slapCombo}` : `⚡ x${p1.slapCombo}`;
       this.comboBadge.className = `rc-combo-badge ${p1.slapCombo >= 4 ? 'hot' : ''}`;

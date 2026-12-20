@@ -28,6 +28,7 @@ function bootstrap(): void {
     onUseDive: () => engine.usePlayerDive(1),
     onToggleAutoRun: () => engine.toggleAutoRun(),
     onTouchSteer: (val) => engine.setTouchSteer(val),
+    onTouchThrottle: (val) => engine.setTouchThrottle(val),
     onTouchSprint: (held) => engine.setTouchSprint(held),
     onTouchCarve: (held) => engine.setTouchCarve(held),
     onTouchJump: (held) => engine.setTouchJump(held),

@@ -2398,18 +2398,74 @@ body,
     inset 0 0 18px rgba(255, 226, 102, 0.16);
 }
 
-.rc-joy-arrow {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 13px;
-  font-weight: 900;
-  color: rgba(255, 253, 248, 0.55);
-  pointer-events: none;
+.rc-joy-base.active.fwd {
+  border-color: #4ade80;
+  box-shadow:
+    0 0 22px rgba(74, 222, 128, 0.5),
+    inset 0 0 18px rgba(74, 222, 128, 0.2);
 }
 
-.rc-joy-arrow.left { left: 12px; }
-.rc-joy-arrow.right { right: 12px; }
+.rc-joy-base.active.rev {
+  border-color: #ff6b4a;
+  box-shadow:
+    0 0 22px rgba(255, 107, 74, 0.52),
+    inset 0 0 18px rgba(255, 107, 74, 0.22);
+}
+
+.rc-joy-arrow {
+  position: absolute;
+  font-size: 12px;
+  font-weight: 900;
+  color: rgba(255, 253, 248, 0.5);
+  pointer-events: none;
+  transition: color 0.1s ease, transform 0.1s ease, text-shadow 0.1s ease;
+}
+
+.rc-joy-arrow.up {
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.rc-joy-arrow.down {
+  bottom: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.rc-joy-arrow.left {
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
+}
+
+.rc-joy-arrow.right {
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+}
+
+.rc-joy-arrow.lit {
+  color: #ffe45c;
+  text-shadow: 0 0 8px rgba(255, 228, 92, 0.9);
+}
+
+.rc-joy-arrow.up.lit {
+  color: #6ee7b7;
+  text-shadow: 0 0 10px rgba(74, 222, 128, 0.95);
+  transform: translateX(-50%) scale(1.22);
+}
+
+.rc-joy-arrow.down.lit {
+  color: #ff8566;
+  text-shadow: 0 0 10px rgba(255, 107, 74, 0.95);
+  transform: translateX(-50%) scale(1.22);
+}
+
+.rc-joy-arrow.left.lit,
+.rc-joy-arrow.right.lit {
+  transform: translateY(-50%) scale(1.22);
+}
 
 .rc-joy-knob {
   width: 54px;

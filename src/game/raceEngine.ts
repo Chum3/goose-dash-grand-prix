@@ -404,8 +404,9 @@ export class RaceEngine {
   private isMobileEnv = false;
   private autoRun = false;
   private shiftHeld = false;
-  // Multi-touch Mobile Gamepad State (proportional analog steering + holdable action buttons!)
+  // Multi-touch Mobile Gamepad State (proportional 2D analog steering + forward/reverse throttle + holdable action buttons!)
   private touchSteer = 0;
+  private touchThrottle = 0;
   private touchSprint = false;
   private touchCarve = false;
   private touchJump = false;
@@ -459,10 +460,8 @@ export class RaceEngine {
       window.matchMedia('(pointer: coarse)').matches ||
       'ontouchstart' in window ||
       Math.min(window.innerWidth, window.innerHeight) <= 540;
-    // Enable smart auto-accelerate by default on touch/mobile so two thumbs steer & trigger stunts effortlessly!
-    if (this.isMobileEnv) {
-      this.autoRun = true;
-    }
+    // Keep manual 360° joystick control by default on mobile so pushing UP moves forward & pulling DOWN brakes/reverses!
+    // Players can still tap the top-right "自动跑" toggle anytime for one-thumb auto-accelerate.
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -848,12 +847,6 @@ export class RaceEngine {
   ): void {
     this.clearTouchInputs();
     this.totalLaps = totalLaps;
-    if (
-      !this.autoRun &&
-      (window.matchMedia('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) <= 540)
-    ) {
-      this.autoRun = true;
-    }
     const rolledMutator = TRACK_MUTATORS.find((m) => m.id === mutatorId) ?? TRACK_MUTATORS[0];
     this.loadTheme(themeId, rolledMutator.id, seed);
     this.setupGrid(seed);
@@ -902,6 +895,10 @@ export class RaceEngine {
     this.touchSteer = THREE.MathUtils.clamp(val, -1, 1);
   }
 
+  public setTouchThrottle(val: number): void {
+    this.touchThrottle = THREE.MathUtils.clamp(val, -1, 1);
+  }
+
   public setTouchSprint(held: boolean): void {
     if (held) audio.unlock();
     const wasHeld = this.touchSprint;
@@ -928,7 +925,7 @@ export class RaceEngine {
       return;
     }
     if (r.stamina < 2.0 && r.skillActiveTimer <= 0 && r.feverTimer <= 0 && r.chiliTimer <= 0) {
-      r.pantTimer = 1.35;
+      r.pantTimer = 1.15;
       r.spurTimer = 0;
       r.slapCombo = 0;
       r.slapComboTimer = 0;
@@ -937,13 +934,14 @@ export class RaceEngine {
     }
     const nextCombo = r.slapComboTimer > 0 ? Math.min(6, r.slapCombo + 1) : 1;
     r.slapCombo = nextCombo;
-    r.slapComboTimer = 1.65;
-    r.spurTimer = Math.max(r.spurTimer, 1.05);
-    r.spurRegenDelay = Math.max(r.spurRegenDelay, 1.25);
+    r.slapComboTimer = 3.0;
+    // Generous, tactile sprint duration: 2.4s per slap, smoothly extending up to 3.4s on chained slaps!
+    r.spurTimer = Math.min(3.4, Math.max(r.spurTimer + 0.55, 2.4));
+    r.spurRegenDelay = Math.max(r.spurRegenDelay, r.spurTimer + 0.25);
 
     const comboBonus = 2.6 + r.slapCombo * 2.35; // x1: +4.95 -> x6: +16.7 m/s supersonic!!
     const spurCap = r.spec.topSpeed + this.track.theme.speedBonus + comboBonus;
-    r.speed = Math.min(spurCap + 2.4, Math.max(r.speed + 2.6 + r.slapCombo * 0.95, r.spec.topSpeed + comboBonus * 0.62));
+    r.speed = Math.min(spurCap + 2.4, Math.max(r.speed + 2.8 + r.slapCombo * 0.95, r.spec.topSpeed + comboBonus * 0.72));
     r.squashY = Math.min(1.36, 1.18 + r.slapCombo * 0.03);
     const pKind = r.slapCombo >= 5 ? 'fire' : r.slapCombo >= 3 ? 'sparkles' : 'cream';
     this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), pKind, 5 + r.slapCombo * 2);
@@ -981,6 +979,7 @@ export class RaceEngine {
 
   public clearTouchInputs(): void {
     this.touchSteer = 0;
+    this.touchThrottle = 0;
     this.touchSprint = false;
     this.touchCarve = false;
     this.touchJump = false;
@@ -994,7 +993,11 @@ export class RaceEngine {
 
   public toggleAutoRun(): void {
     this.autoRun = !this.autoRun;
-    this.cb.onWhisper(this.autoRun ? '🏃 自动奔跑已开启！左手只需专注 A/D 转向！' : '🏃 自动奔跑已关闭（按住 W / ↑ 加速）');
+    this.cb.onWhisper(
+      this.autoRun
+        ? '🏃 自动奔跑已开启！下拉摇杆 / 按 S 仍可随时刹车倒车！'
+        : '🏃 手动驾驶已开启：上推摇杆 / W 前进，下拉摇杆 / S 刹车倒车！',
+    );
     this.emitHud();
   }
 
@@ -2047,8 +2050,28 @@ export class RaceEngine {
 
       if (r.playerSlot === 1 && !r.finished && this.phase === 'racing') {
         const allowArrows = this.playerCount === 1;
-        if (this.keys.has('KeyS') || (allowArrows && this.keys.has('ArrowDown'))) throttle = -0.6;
-        else if (this.autoRun || this.keys.has('KeyW') || (allowArrows && this.keys.has('ArrowUp'))) throttle = 1;
+        const keyDown = this.keys.has('KeyS') || (allowArrows && this.keys.has('ArrowDown'));
+        const keyUp = this.keys.has('KeyW') || (allowArrows && this.keys.has('ArrowUp'));
+        if (keyDown) {
+          throttle = -0.85;
+        } else if (this.touchThrottle < -0.04) {
+          throttle = this.touchThrottle;
+        } else if (keyUp) {
+          throttle = 1;
+        } else if (this.touchThrottle > 0.04) {
+          throttle = this.touchThrottle;
+        } else if (this.autoRun) {
+          throttle = 0.92;
+        }
+        // Pulling backward intentionally brakes immediately even out of a slap-sprint burst!
+        if (throttle < -0.05) {
+          r.spurTimer = 0;
+          r.slapCombo = 0;
+          if (r.diveTimer > 0 && r.spec.id !== 'penguin') r.diveTimer = 0;
+        } else if (r.spurTimer > 0 && r.pantTimer <= 0) {
+          // Tapping Slap-Sprint always propels forward cleanly even if thumb briefly lifts!
+          throttle = Math.max(throttle, 1);
+        }
         if (this.keys.has('KeyA') || (allowArrows && this.keys.has('ArrowLeft'))) steerInput += 1;
         if (this.keys.has('KeyD') || (allowArrows && this.keys.has('ArrowRight'))) steerInput -= 1;
         if (Math.abs(this.touchSteer) > 0.03) {
@@ -2161,7 +2184,7 @@ export class RaceEngine {
           }
           r.pantTimer = Math.max(0, r.pantTimer - dt);
           if (r.pantTimer <= 0) {
-            r.stamina = Math.max(r.stamina, r.spec.maxStamina * 0.34);
+            r.stamina = Math.max(r.stamina, r.spec.maxStamina * 0.42);
           }
         }
 
@@ -2176,20 +2199,20 @@ export class RaceEngine {
             const pk = r.slapCombo >= 5 ? 'fire' : r.slapCombo >= 3 ? 'sparkles' : 'cream';
             this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.35, 0)), pk, 1);
           }
-          // Continuous stamina drain while sprinting — strictly faster the faster the animal runs!
+          // Balanced speed-scaled stamina burn: chill & sustainable at x1-x2 (~0.55x), fiery redline at x5-x6 (~2.0x)!
           if (r.skillActiveTimer <= 0 && r.feverTimer <= 0 && r.chiliTimer <= 0) {
-            const excessSpeed = Math.max(0, r.speed - r.spec.topSpeed * 0.85);
+            const excessSpeed = Math.max(0, r.speed - r.spec.topSpeed);
             const speedMult =
-              0.72 + Math.pow(excessSpeed / 6.2, 1.55) * 0.88 + Math.max(0, r.slapCombo - 1) * 0.16;
+              0.32 + Math.pow(excessSpeed / 9.5, 1.45) * 0.62 + Math.max(0, r.slapCombo - 1) * 0.08;
             r.stamina = Math.max(0, r.stamina - r.spec.staminaDrain * speedMult * dt);
             if (r.stamina <= 0.1) {
               r.stamina = 0;
-              r.pantTimer = 1.45;
+              r.pantTimer = 1.15;
               r.spurTimer = 0;
               r.sprinting = false;
               r.slapCombo = 0;
               r.slapComboTimer = 0;
-              this.setThought(r, '🥵', '#fee2e2', 1.45);
+              this.setThought(r, '🥵', '#fee2e2', 1.15);
               if (r.playerSlot > 0) {
                 audio.playPantBreath();
                 this.cb.onWhisper(`🥵 ${r.spec.name}狂飙太猛体力耗尽喘气啦！歇一秒或吃颗🍎瞬间回气！`);
@@ -2270,7 +2293,8 @@ export class RaceEngine {
           }
         }
 
-        const steerScale = r.speed > 1.8 ? 1 : Math.max(0.45, r.speed / 1.8);
+        const absSpd = Math.abs(r.speed);
+        const steerScale = absSpd > 1.8 ? 1 : Math.max(0.55, absSpd / 1.8);
         // Species-specific realistic corner carving + Shiba 1.9x Akina Rail-Grip Drift!
         const carveMult = r.spec.id === 'bunny' ? 1.62 : r.spec.id === 'goose' ? 1.54 : 1.48;
         const shibaRailMult = r.spec.id === 'shiba' && r.skillActiveTimer > 0 ? 1.9 : 1.0;
@@ -2532,13 +2556,21 @@ export class RaceEngine {
             draftBonus * 0.6;
           // Realistic mild scrub friction while carving (Shiba during Akina Rail-Drift loses ZERO speed!)
           const carveScrub = shibaNitroActive ? 1.02 : r.spec.carveTurbo ? 0.975 : isSlippery ? 0.96 : 0.93;
-          const effectiveTop = isCarving ? topSpd * carveScrub : topSpd;
-          if (r.speed < effectiveTop) r.speed = Math.min(effectiveTop, r.speed + acc * throttle * dt);
-          else r.speed += (effectiveTop - r.speed) * Math.min(1, dt * (isCarving ? 3.2 : 4.2));
+          const analogScale = throttle >= 0.88 ? 1.0 : 0.42 + 0.66 * throttle;
+          const effectiveTop = (isCarving ? topSpd * carveScrub : topSpd) * analogScale;
+          if (r.speed < effectiveTop) r.speed = Math.min(effectiveTop, r.speed + acc * Math.max(0.48, throttle) * dt);
+          else r.speed += (effectiveTop - r.speed) * Math.min(1, dt * (isCarving ? 3.2 : 2.4));
         } else if (throttle < 0) {
-          r.speed = Math.max(-5.8, r.speed + 30 * throttle * dt);
+          // Crisp braking when moving forward, then smooth reverse waddle down to -7.8!
+          const brakeRate = r.speed > 0.5 ? 44 : 24;
+          const revCap = -7.8 * Math.min(1, Math.abs(throttle) / 0.85);
+          if (r.speed > 3.5 && Math.random() < dt * 16) {
+            this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.14, 0)), 'cream', 1);
+          }
+          r.speed = Math.max(revCap, r.speed + brakeRate * throttle * dt);
         } else {
-          r.speed *= Math.max(0, 1 - dt * 1.65);
+          r.speed *= Math.max(0, 1 - dt * 1.9);
+          if (Math.abs(r.speed) < 0.08) r.speed = 0;
         }
       }
 
@@ -5105,7 +5137,8 @@ export class RaceEngine {
     rig.root.rotation.y = r.yaw + carveSlipYaw + spinExtra;
 
     const spdRatio = r.bubbleTimer > 0 ? 1.6 : Math.min(1.5, Math.abs(r.speed) / 14);
-    r.walkPhase += dt * (4.2 + spdRatio * (isCarving ? 26 : r.spec.gait === 'penguin' ? 25 : 20));
+    const walkDir = r.speed < -0.25 ? -1 : 1;
+    r.walkPhase += walkDir * dt * (4.2 + spdRatio * (isCarving ? 26 : r.spec.gait === 'penguin' ? 25 : 20));
     const gait = r.spec.gait;
 
     if (r.spec.id === 'pig' && r.skillActiveTimer > 0) {
@@ -5589,7 +5622,7 @@ export class RaceEngine {
       emoji: p.spec.emoji,
       lap: Math.min(this.totalLaps, p.lap),
       rank: this.getRankOf(p),
-      speedKmh: Math.round(Math.max(0, p.speed) * 2.4),
+      speedKmh: Math.round(p.speed * 2.4),
       heldItem: p.heldItem ? RACE_ITEMS[p.heldItem] : null,
       stolenLoot: p.stolenLoot ? LOOT_METAS[p.stolenLoot] : null,
       draftCharge: p.draftCharge,
