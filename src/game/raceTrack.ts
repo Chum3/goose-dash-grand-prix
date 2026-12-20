@@ -244,6 +244,10 @@ export interface ShortcutCorridor {
   gaps?: [number, number][];
   entryPos: THREE.Vector3;
   exitPos: THREE.Vector3;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
   frames: ShortcutCorridorFrame[];
 }
 
@@ -1927,12 +1931,20 @@ export function buildRaceTrack(
     const segs = 48;
     const frames: ShortcutCorridorFrame[] = [];
     const miniPts: { x: number; z: number }[] = [];
+    let cMinX = Infinity;
+    let cMaxX = -Infinity;
+    let cMinZ = Infinity;
+    let cMaxZ = -Infinity;
     for (let m = 0; m <= segs; m++) {
       const t = m / segs;
       const pt = cCurve.getPoint(t);
       const tan = cCurve.getTangent(t).normalize();
       const rt = new THREE.Vector3().crossVectors(tan, up).normalize();
       frames.push({ t, point: pt, tangent: tan, right: rt, y: pt.y });
+      if (pt.x < cMinX) cMinX = pt.x;
+      if (pt.x > cMaxX) cMaxX = pt.x;
+      if (pt.z < cMinZ) cMinZ = pt.z;
+      if (pt.z > cMaxZ) cMaxZ = pt.z;
       if (m % 2 === 0) {
         miniPts.push({ x: pt.x, z: pt.z });
         if (pt.x < minX) minX = pt.x;
@@ -1941,6 +1953,8 @@ export function buildRaceTrack(
         if (pt.z > maxZ) maxZ = pt.z;
       }
     }
+    const corHalfWidth = 4.65;
+    const pad = corHalfWidth + 4.2;
     shortcutPaths.push({
       id: idx + 1,
       kind: bp.kind,
@@ -1952,31 +1966,60 @@ export function buildRaceTrack(
       sStart,
       sEnd,
       sideSign,
-      halfWidth: 4.15,
+      halfWidth: corHalfWidth,
       elevated: bp.elevated,
       gaps: bp.gaps,
       entryPos: p0.clone(),
       exitPos: p2.clone(),
+      minX: cMinX - pad,
+      maxX: cMaxX + pad,
+      minZ: cMinZ - pad,
+      maxZ: cMaxZ + pad,
       frames,
     });
     minimapShortcuts.push({ kind: bp.kind, color: bp.colorHex, points: miniPts });
   });
 
+  /**
+   * True Continuous Line-Segment Shortcut Projection + O(1) AABB Fast Cull!
+   * Eliminates 100% of discrete-vertex sticking along shortcut walls, entrances & exits!
+   */
   const projectToShortcut = (x: number, z: number): ShortcutProjection | null => {
     let best: ShortcutProjection | null = null;
     let bestDistSq = Infinity;
     for (const cor of shortcutPaths) {
-      const maxR = cor.halfWidth + 2.8;
+      if (x < cor.minX || x > cor.maxX || z < cor.minZ || z > cor.maxZ) continue;
+      const maxR = cor.halfWidth + 3.8;
       const maxR2 = maxR * maxR;
-      for (let i = 0; i < cor.frames.length; i++) {
-        const fr = cor.frames[i];
-        const dx = x - fr.point.x;
-        const dz = z - fr.point.z;
+      const frames = cor.frames;
+      for (let i = 0; i < frames.length - 1; i++) {
+        const a = frames[i];
+        const b = frames[i + 1];
+        const segX = b.point.x - a.point.x;
+        const segZ = b.point.z - a.point.z;
+        const segLenSq = segX * segX + segZ * segZ;
+        let u = 0;
+        if (segLenSq > 0.0001) {
+          u = THREE.MathUtils.clamp(((x - a.point.x) * segX + (z - a.point.z) * segZ) / segLenSq, 0, 1);
+        }
+        const px = a.point.x + segX * u;
+        const pz = a.point.z + segZ * u;
+        const dx = x - px;
+        const dz = z - pz;
         const d2 = dx * dx + dz * dz;
         if (d2 < maxR2 && d2 < bestDistSq) {
           bestDistSq = d2;
-          const lat = dx * fr.right.x + dz * fr.right.z;
-          best = { corridor: cor, t: fr.t, lateral: lat, frame: fr };
+          const py = a.y + (b.y - a.y) * u;
+          const tVal = a.t + (b.t - a.t) * u;
+          const tan = a.tangent.clone().lerp(b.tangent, u).normalize();
+          const rt = a.right.clone().lerp(b.right, u).normalize();
+          const lat = dx * rt.x + dz * rt.z;
+          best = {
+            corridor: cor,
+            t: tVal,
+            lateral: lat,
+            frame: { t: tVal, point: new THREE.Vector3(px, py, pz), tangent: tan, right: rt, y: py },
+          };
         }
       }
     }
@@ -2019,15 +2062,15 @@ export function buildRaceTrack(
     height: number,
     kind: SolidCollider['kind'],
   ) => {
-    // Never register a solid obstacle inside any branching ecological shortcut corridor!
+    // Generous clearance around every ecological shortcut corridor, mouth & exit so NO animal ever snags!
     const scCheck = projectToShortcut(x, z);
-    if (scCheck && Math.abs(scCheck.lateral) < scCheck.corridor.halfWidth + 1.1) return;
+    if (scCheck && Math.abs(scCheck.lateral) < scCheck.corridor.halfWidth + 3.4 + radius) return;
     solidColliders.push({ x, y, z, radius, height, kind });
   };
 
-  // 1200 Wind-Swaying Stylized 3D Grass Blade Clusters lining the massive Grand-Tour verges (ZERO road clipping!)
+  // 720 Clean Wind-Swaying Stylized 3D Grass Clusters lining the Grand-Tour verges (lighter GPU + crisp silhouettes!)
   if (themeId !== 'seaside_harbor' && themeId !== 'sakura_sky') {
-    const grassCount = 1200;
+    const grassCount = 720;
     const gBaseHex =
       themeId === 'autumn_farm'
         ? 0xa4742c
@@ -2164,7 +2207,7 @@ export function buildRaceTrack(
     }
     if (worldPt) {
       const sc = projectToShortcut(worldPt.x, worldPt.z);
-      if (sc && Math.abs(sc.lateral) < sc.corridor.halfWidth + 2.0) return true;
+      if (sc && Math.abs(sc.lateral) < sc.corridor.halfWidth + 2.8) return true;
     }
     return false;
   };
@@ -2749,7 +2792,8 @@ export function buildRaceTrack(
     updraftMeshes.push(updraft);
 
     const sign = createShortcutSignMesh('💨', '风洞飞天', '#0891b2');
-    sign.position.set(pos.x, f.y + 4.3, pos.z);
+    sign.scale.setScalar(0.76);
+    sign.position.set(pos.x, f.y + 4.1, pos.z);
     root.add(sign);
 
     specialLanes.push({ kind: 'updraft_ramp', s, lateral: lat, pos, radius: 3.1 });
@@ -2832,7 +2876,8 @@ export function buildRaceTrack(
       registerCollider(wp.x, f.y, wp.z, 0.36, 3.8, 'pillar');
     });
     const sign = createShortcutSignMesh('🎯', '盲盒随机门', '#7c3aed');
-    sign.position.set(pos.x, f.y + 4.9, pos.z);
+    sign.scale.setScalar(0.76);
+    sign.position.set(pos.x, f.y + 4.6, pos.z);
     root.add(sign);
     mysteryGates.push({ id: idx + 1, s, lateral: lat, pos: new THREE.Vector3(pos.x, f.y, pos.z), radius: 2.1, mesh });
   });
@@ -3194,7 +3239,6 @@ export function buildRaceTrack(
   for (const cor of shortcutPaths) {
     const fEntry = cor.frames[0];
     const fGate = cor.frames[2];
-    const fExit = cor.frames[cor.frames.length - 1];
     const lastIdx = cor.frames.length - 1;
 
     // 1. Bespoke Surface Ribbons for each of the 8 ecological habitats!
@@ -3227,14 +3271,11 @@ export function buildRaceTrack(
       buildCorridorRibbon(cor.frames, cor.halfWidth - 0.1, 0.07, matteMat(0xb6a488, 0.88));
     }
 
-    // Floating glossy 2-line landmark sign showing habitat name + open/specialist environmental tag!
+    // Single crisp entrance landmark sign (removed redundant exit signs to keep horizon clean & uncluttered!)
     const gateSign = createShortcutSignMesh(cor.icon, cor.label, cor.colorHex, cor.allowedLabel);
-    gateSign.position.set(fGate.point.x, fGate.y + 6.1, fGate.point.z);
+    gateSign.scale.setScalar(0.84);
+    gateSign.position.set(fGate.point.x, fGate.y + 5.5, fGate.point.z);
     root.add(gateSign);
-
-    const exitSign = createShortcutSignMesh('🏁', '专属捷径飞出', cor.colorHex);
-    exitSign.position.set(fExit.point.x, fExit.y + 3.9, fExit.point.z);
-    root.add(exitSign);
 
     // Illuminated glowing ground chevron runway arrows!
     const arrowMat = glowingArrowMat(cor.colorHex);

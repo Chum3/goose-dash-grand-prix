@@ -170,6 +170,14 @@ export class RaceRoom extends DurableObject {
       return;
     }
 
+    if (msg.t === "ai") {
+      // Host-authoritative AI bot state relay so ALL players see identical bot positions & live rankings!
+      const hostId = this.getMeta("hostId", "");
+      if (att.id !== hostId) return;
+      this.broadcast({ t: "pai", bots: msg.bots }, ws);
+      return;
+    }
+
     if (msg.t === "ev") {
       // Instant comedy combat / item / skill / crate-smash relay!
       msg.t = "pev";

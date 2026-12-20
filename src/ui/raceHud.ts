@@ -1068,7 +1068,7 @@ export class RaceHud {
     // 1P Arcade HUD Update
     const p1 = snap.p1;
     this.speedLinesEl.style.opacity =
-      snap.phase === 'racing' ? String((p1.speedIntensity * 0.72).toFixed(2)) : '0';
+      snap.phase === 'racing' ? String((p1.speedIntensity * 0.36).toFixed(2)) : '0';
     this.edgeAuraEl.className =
       p1.feverActive
         ? 'rc-edge-aura fever'
@@ -1245,7 +1245,8 @@ export class RaceHud {
       }
     }
 
-    if (p1.draftCharge > 0.08) {
+    // Strict bottom callout priority: never stack draft bar on top of active shortcut compass hint!
+    if (p1.draftCharge > 0.14 && !p1.nearShortcutHint) {
       this.draftWrap.classList.remove('hidden');
       this.draftFill.style.width = `${Math.round(p1.draftCharge * 100)}%`;
       const hot = p1.draftCharge >= 0.72;

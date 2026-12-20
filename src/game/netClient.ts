@@ -68,10 +68,30 @@ export interface OnlineStartPacket {
   players: OnlinePlayerInfo[];
 }
 
+export interface HostBotPose {
+  /** Index inside this.racers (or species id) */
+  spId: AnimalSpecies;
+  x: number;
+  y: number;
+  z: number;
+  yOff: number;
+  yaw: number;
+  spd: number;
+  lap: number;
+  prog: number;
+  fin: boolean;
+  finT: number | null;
+  sp: number; // spin
+  fev: number; // fever
+  tiny: number;
+  sk: number; // skillActive
+}
+
 export interface OnlineClientCallbacks {
   onRoomUpdate: (snap: OnlineRoomSnapshot) => void;
   onRaceStart: (pkt: OnlineStartPacket) => void;
   onRemotePose: (pkt: RemotePosePacket) => void;
+  onHostBots: (bots: HostBotPose[]) => void;
   onRemoteEvent: (pkt: RemoteEventPacket) => void;
   onBackToLobby: () => void;
 }
@@ -125,6 +145,7 @@ export class OnlineClient {
   };
   private lastProfile = { name: '鹅骑士', species: 'goose' as AnimalSpecies, hat: 'none' as CosmeticHatId };
   private lastPoseSendMs = 0;
+  private lastBotSendMs = 0;
 
   constructor(callbacks: OnlineClientCallbacks) {
     this.cb = callbacks;
@@ -215,6 +236,10 @@ export class OnlineClient {
           });
         } else if (t === 'pst') {
           this.cb.onRemotePose(msg as unknown as RemotePosePacket);
+        } else if (t === 'pai') {
+          if (Array.isArray(msg.bots)) {
+            this.cb.onHostBots(msg.bots as HostBotPose[]);
+          }
         } else if (t === 'pev') {
           this.cb.onRemoteEvent(msg as unknown as RemoteEventPacket);
         } else if (t === 'back_lobby') {
@@ -292,12 +317,46 @@ export class OnlineClient {
     this.sendRaw({ t: 'back_lobby' });
   }
 
-  public sendPose(pkt: Omit<RemotePosePacket, 'id'>): void {
+  public sendPose(pkt: Omit<RemotePosePacket, 'id'>, force = false): void {
     if (!this.isConnected()) return;
     const now = performance.now();
-    if (now - this.lastPoseSendMs < 48) return; // Smooth 20Hz sync!
+    if (!force && now - this.lastPoseSendMs < 52) return; // Smooth ~19Hz sync (force bypasses throttle on finish!)
     this.lastPoseSendMs = now;
-    this.sendRaw({ t: 'st', ...pkt });
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    this.sendRaw({
+      t: 'st',
+      ...pkt,
+      x: r2(pkt.x),
+      y: r2(pkt.y),
+      z: r2(pkt.z),
+      yOff: r2(pkt.yOff),
+      yaw: r2(pkt.yaw),
+      spd: r2(pkt.spd),
+      st: r2(pkt.st),
+      sq: r2(pkt.sq),
+      prog: r2(pkt.prog),
+      finT: pkt.finT !== null ? r2(pkt.finT) : null,
+    });
+  }
+
+  public sendHostBots(bots: HostBotPose[], force = false): void {
+    if (!this.isConnected() || !this.snap.isHost || bots.length === 0) return;
+    const now = performance.now();
+    if (!force && now - this.lastBotSendMs < 68) return; // Clean ~15Hz authoritative AI sync!
+    this.lastBotSendMs = now;
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    const packed = bots.map((b) => ({
+      ...b,
+      x: r2(b.x),
+      y: r2(b.y),
+      z: r2(b.z),
+      yOff: r2(b.yOff),
+      yaw: r2(b.yaw),
+      spd: r2(b.spd),
+      prog: r2(b.prog),
+      finT: b.finT !== null ? r2(b.finT) : null,
+    }));
+    this.sendRaw({ t: 'ai', bots: packed });
   }
 
   public sendEvent(pkt: Omit<RemoteEventPacket, 'from'>): void {

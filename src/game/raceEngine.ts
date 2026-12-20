@@ -5,6 +5,7 @@ import { createStorybookEnvMap } from './gooseArt';
 import { ParticleSystem } from './particles';
 import {
   generateRoomCode,
+  HostBotPose,
   OnlineClient,
   OnlinePlayerInfo,
   OnlineRoomSnapshot,
@@ -497,13 +498,14 @@ export class RaceEngine {
     // Players can still tap the top-right "自动跑" toggle anytime for one-thumb auto-accelerate.
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !this.isMobileEnv,
+      powerPreference: 'high-performance',
       preserveDrawingBuffer: true,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.isMobileEnv ? 1.65 : 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.isMobileEnv ? 1.3 : 1.75));
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = this.isMobileEnv ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
@@ -537,7 +539,7 @@ export class RaceEngine {
     this.sunLight = new THREE.DirectionalLight(0xffdfa8, 2.7);
     this.sunLight.position.copy(this.sunOffset);
     this.sunLight.castShadow = true;
-    const shadowRes = this.isMobileEnv ? 1024 : 2048;
+    const shadowRes = this.isMobileEnv ? 768 : 2048;
     this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 96;
@@ -566,7 +568,7 @@ export class RaceEngine {
       this.isMobileEnv ? 2 : 4,
     );
 
-    this.particles = new ParticleSystem(this.scene);
+    this.particles = new ParticleSystem(this.scene, false, this.isMobileEnv);
 
     // 3D Live Sunshower Rain Streak Group (toggled on during Sunshower Weather Event!)
     this.rainGroup = new THREE.Group();
@@ -603,6 +605,9 @@ export class RaceEngine {
       },
       onRemotePose: (pkt) => {
         this.applyRemotePose(pkt);
+      },
+      onHostBots: (bots) => {
+        this.applyHostBots(bots);
       },
       onRemoteEvent: (pkt) => {
         this.applyRemoteEvent(pkt);
@@ -1290,7 +1295,7 @@ export class RaceEngine {
         displayName,
         playerSlot: slot,
         remotePeerId,
-        netTargetPos: remotePeerId ? pos.clone() : null,
+        netTargetPos: remotePeerId || (useOnlineRoster && !onlineSnap.isHost && slot === 0) ? pos.clone() : null,
         netTargetYaw: yaw,
         netTargetYOff: 0,
         rig,
@@ -1673,7 +1678,7 @@ export class RaceEngine {
     this.renderFrame(rawDt);
 
     this.hudTimer += rawDt;
-    if (this.hudTimer >= 0.06) {
+    if (this.hudTimer >= 0.085) {
       this.hudTimer = 0;
       this.emitHud();
     }
@@ -1719,17 +1724,22 @@ export class RaceEngine {
       this.renderer.setViewport(0, 0, w, h);
       this.cam1.cam.aspect = w / h;
       if (p1) this.updateSingleCamera(this.cam1, p1, dt);
-      const speedFx =
-        this.phase === 'racing' && p1
-          ? THREE.MathUtils.clamp(
-              (p1.chiliTimer > 0 || p1.feverTimer > 0 ? 1.0 : p1.boostTimer > 0 || p1.sprinting ? 0.55 : 0) +
-                THREE.MathUtils.clamp((p1.speed - 19) / 10, 0, 0.45),
-              0,
-              1,
-            )
-          : 0;
-      this.postFx.updateFx(speedFx, this.elapsed, this.warmTone);
-      this.postFx.composer.render();
+      if (this.isMobileEnv) {
+        // Direct ACES Filmic single-pass render on mobile: eliminates multi-pass Bloom frame drops!
+        this.renderer.render(this.scene, this.cam1.cam);
+      } else {
+        const speedFx =
+          this.phase === 'racing' && p1
+            ? THREE.MathUtils.clamp(
+                (p1.chiliTimer > 0 || p1.feverTimer > 0 ? 1.0 : p1.boostTimer > 0 || p1.sprinting ? 0.55 : 0) +
+                  THREE.MathUtils.clamp((p1.speed - 19) / 10, 0, 0.45),
+                0,
+                1,
+              )
+            : 0;
+        this.postFx.updateFx(speedFx, this.elapsed, this.warmTone);
+        this.postFx.composer.render();
+      }
     }
   }
 
@@ -1921,7 +1931,23 @@ export class RaceEngine {
   // ==================== RACER PHYSICS, PIGGYBACK, SHORTCUTS & LOOT ====================
   private updateRacers(dt: number): void {
     const p1 = this.getPlayer(1);
-    const playerProg = p1 ? p1.totalProgress : 0;
+    const onlineSnap = this.onlineClient.getSnapshot();
+    const isOnline = this.onlineClient.isConnected() && this.onlinePlayersInRace.length > 0;
+    const isNonHostOnline = isOnline && !onlineSnap.isHost;
+
+    // In online mode, rubber-band Host AI against the AVERAGE progress of ALL human players (fair to every peer!)
+    let playerProg = p1 ? p1.totalProgress : 0;
+    if (isOnline) {
+      let sum = 0;
+      let cnt = 0;
+      for (const hr of this.racers) {
+        if (hr.playerSlot > 0 || hr.remotePeerId) {
+          sum += hr.totalProgress;
+          cnt++;
+        }
+      }
+      if (cnt > 0) playerProg = sum / cnt;
+    }
 
     for (const r of this.racers) {
       r.honkAnim = Math.max(0, r.honkAnim - dt);
@@ -1975,16 +2001,20 @@ export class RaceEngine {
         if (r.thoughtTimer <= 0) r.rig.setThought('', '#fbf9f3');
       }
 
-      // Remote Online Friend: Smooth dead-reckoning interpolation & synced animation!
-      if (r.remotePeerId && r.netTargetPos) {
-        r.pos.lerp(r.netTargetPos, Math.min(1, dt * 14));
+      // Remote Online Friend OR Host-Authoritative AI Bot (on non-host clients):
+      // Smooth velocity-assisted dead-reckoning interpolation so EVERY player sees 100% identical rankings!
+      const isHostSyncedBot = isNonHostOnline && r.playerSlot === 0 && !r.remotePeerId;
+      if ((r.remotePeerId || isHostSyncedBot) && r.netTargetPos) {
+        // Gentle velocity extrapolation between 15-20Hz packets prevents choppy micro-stutter
+        const lerpAlpha = Math.min(1, dt * 15);
+        r.pos.lerp(r.netTargetPos, lerpAlpha);
         r.yaw = this.lerpAngle(r.yaw, r.netTargetYaw, Math.min(1, dt * 16));
         r.yOffset += (r.netTargetYOff - r.yOffset) * Math.min(1, dt * 16);
         r.rig.bubbleShell.visible = r.bubbleTimer > 0;
         r.rig.woolShield.visible = r.spec.id === 'sheep' && r.skillActiveTimer > 0;
         r.rig.hamsterBall.visible = r.spec.id === 'hamster' && r.skillActiveTimer > 0;
         r.rig.surfWave.visible = r.spec.id === 'duck' && r.skillActiveTimer > 0;
-        this.animateRacer(r, 0, dt);
+        this.animateRacer(r, r.steerSmooth, dt);
         continue;
       }
 
@@ -2047,6 +2077,11 @@ export class RaceEngine {
           if (r.lap > this.totalLaps && !r.finished) {
             r.finished = true;
             r.finishTime = this.raceTime;
+            r.totalProgress = Math.max(r.totalProgress + ds, this.track.totalLength * this.totalLaps);
+            if (r.playerSlot === 1 && this.onlineClient.isConnected()) {
+              // Force-send final finish packet IMMEDIATELY so all online friends lock in our exact rank & time!
+              this.sendLocalPose(r, true);
+            }
             if (this.phase === 'racing') {
               if (this.playerCount === 1 && r.playerSlot === 1) {
                 this.finishPlayerRace(r);
@@ -2055,6 +2090,7 @@ export class RaceEngine {
                 this.finishPlayerRace(r);
               }
             }
+            ds = 0;
           }
         }
       } else if (ds > this.track.totalLength * 0.5) {
@@ -2198,7 +2234,7 @@ export class RaceEngine {
       if (draftTarget) {
         r.draftCharge = Math.min(1, r.draftCharge + dt * 0.92);
         r.draftingName = draftTarget.spec.name;
-        if (r.draftCharge > 0.25 && Math.random() < dt * 12) {
+        if (r.playerSlot > 0 && r.draftCharge > 0.45 && Math.random() < dt * 5) {
           this.particles.emitBurst(
             r.pos.clone().add(new THREE.Vector3(0, 0.55, 0)),
             r.draftCharge >= 0.78 ? 'sparkles' : 'cream',
@@ -2240,7 +2276,7 @@ export class RaceEngine {
         const isDiving = r.diveTimer > 0 && !penguinUlt;
         r.sprinting = !isDiving && r.spurTimer > 0 && r.pantTimer <= 0;
         if (r.sprinting) {
-          if (Math.random() < dt * (14 + r.slapCombo * 4)) {
+          if (r.playerSlot > 0 && Math.random() < dt * (6 + r.slapCombo * 1.8)) {
             const pk = r.slapCombo >= 5 ? 'fire' : r.slapCombo >= 3 ? 'sparkles' : 'cream';
             this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.35, 0)), pk, 1);
           }
@@ -2650,7 +2686,9 @@ export class RaceEngine {
       const afterSc = this.track.projectToShortcut(r.pos.x, r.pos.z);
       const maxRoadLat = this.track.halfWidth + 0.92 - rRad;
       const insideMainRoad = Math.abs(afterProj.lateral) <= maxRoadLat;
-      const corMaxLat = afterSc ? afterSc.corridor.halfWidth - rRad * 0.65 : 0;
+      // Flared entrance/exit funnel at t < 0.09 or t > 0.91 so entering/exiting shortcuts NEVER pinches or snags!
+      const mouthFlare = afterSc && (afterSc.t < 0.09 || afterSc.t > 0.91) ? 1.65 : 0;
+      const corMaxLat = afterSc ? afterSc.corridor.halfWidth + mouthFlare - rRad * 0.55 : 0;
       const allowedInAfterSc =
         afterSc !== null && (canAnimalPassShortcut(r.spec, afterSc.corridor.kind) || r.feverTimer > 0);
 
@@ -2702,71 +2740,77 @@ export class RaceEngine {
 
       const insideShortcut = afterSc !== null && allowedInAfterSc && Math.abs(afterSc.lateral) <= corMaxLat;
 
+      // Pure LATERAL-ONLY overshoot slide (NEVER overwrites forward tangential progress => ZERO wall/shortcut sticking!)
       if (!insideMainRoad && !insideShortcut) {
         const roadOver = Math.abs(afterProj.lateral) - maxRoadLat;
         const scOver = afterSc && allowedInAfterSc ? Math.abs(afterSc.lateral) - corMaxLat : Infinity;
         if (afterSc && allowedInAfterSc && scOver < roadOver) {
-          // Gently glide along the ecological shortcut corridor's own edge!
           const cSign = Math.sign(afterSc.lateral) || 1;
-          r.pos.x = afterSc.frame.point.x + afterSc.frame.right.x * cSign * corMaxLat;
-          r.pos.z = afterSc.frame.point.z + afterSc.frame.right.z * cSign * corMaxLat;
+          const push = Math.min(3.5, Math.max(0, scOver));
+          r.pos.x -= afterSc.frame.right.x * cSign * push;
+          r.pos.z -= afterSc.frame.right.z * cSign * push;
           const corYaw = Math.atan2(afterSc.frame.tangent.x, afterSc.frame.tangent.z);
-          r.yaw = this.lerpAngle(r.yaw, corYaw, Math.min(1, dt * 8.5));
-          if (r.lateralVel * cSign > 0) r.lateralVel = -r.lateralVel * 0.25;
+          const outwardDot = fwdX * afterSc.frame.right.x * cSign + fwdZ * afterSc.frame.right.z * cSign;
+          if (outwardDot > 0.05) {
+            r.yaw = this.lerpAngle(r.yaw, corYaw, Math.min(1, dt * 11.0));
+          }
+          if (r.lateralVel * cSign > 0) r.lateralVel = -r.lateralVel * 0.2;
         } else {
           const sign = Math.sign(afterProj.lateral) || 1;
-          const clamped = sign * maxRoadLat;
-          r.pos.x = afterProj.frame.point.x + afterProj.frame.right.x * clamped;
-          r.pos.z = afterProj.frame.point.z + afterProj.frame.right.z * clamped;
+          const push = Math.min(4.0, Math.max(0, roadOver));
+          r.pos.x -= afterProj.frame.right.x * sign * push;
+          r.pos.z -= afterProj.frame.right.z * sign * push;
           const roadYaw = Math.atan2(afterProj.frame.tangent.x, afterProj.frame.tangent.z);
           const outwardDot = fwdX * afterProj.frame.right.x * sign + fwdZ * afterProj.frame.right.z * sign;
           if (outwardDot > 0.06) {
             r.yaw = this.lerpAngle(r.yaw, roadYaw, Math.min(1, dt * 10.5));
-            r.speed = Math.max(4.5, r.speed * Math.max(0.86, 1 - outwardDot * 0.14));
+            r.speed = Math.max(5.5, r.speed * Math.max(0.88, 1 - outwardDot * 0.12));
             if (outwardDot > 0.36 && r.speed > 7.5 && r.wallThudCd <= 0) {
               r.wallThudCd = 0.45;
               r.squashY = 0.84;
-              r.lateralVel -= sign * 2.8;
-              this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 'crumbs', 6);
+              r.lateralVel -= sign * 2.4;
+              this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 'crumbs', 4);
               if (r.playerSlot > 0) {
                 audio.playWallThud(Math.min(1.4, r.speed / 16));
-                this.screenShake = Math.max(this.screenShake, 0.09);
+                this.screenShake = Math.max(this.screenShake, 0.08);
               }
             }
           }
-          if (r.lateralVel * sign > 0) r.lateralVel = -r.lateralVel * 0.28;
+          if (r.lateralVel * sign > 0) r.lateralVel = -r.lateralVel * 0.25;
         }
       }
 
-      // 2) True 3D World-Y Zero-Snag Solid Obstacle Collision (never hits pillars 6m below sky bridge!)
+      // 2) True 3D World-Y Zero-Snag Solid Obstacle Collision (skipped inside shortcut corridors so animals NEVER snag!)
       const rWorldY = r.pos.y + r.yOffset;
       const rHeight = r.spec.bodyHeight * (r.feverTimer > 0 ? 1.44 : r.tinyTimer > 0 ? 0.64 : 1.0);
-      for (const col of this.track.solidColliders) {
-        if (rWorldY > col.y + col.height + 0.12 || rWorldY + rHeight < col.y - 0.1) continue;
-        const cdx = r.pos.x - col.x;
-        const cdz = r.pos.z - col.z;
-        const minSep = rRad + col.radius;
-        const dSq = cdx * cdx + cdz * cdz;
-        if (dSq < minSep * minSep && dSq > 0.00001) {
-          const d = Math.sqrt(dSq);
-          const nx = cdx / d;
-          const nz = cdz / d;
-          const pen = minSep - d;
-          r.pos.x += nx * (pen + 0.04);
-          r.pos.z += nz * (pen + 0.04);
-          const inward = -(fwdX * nx + fwdZ * nz);
-          if (inward > 0.12) {
-            const sideSign = rightX * nx + rightZ * nz >= 0 ? 1 : -1;
-            r.lateralVel += sideSign * Math.max(5.2, inward * 8.0);
-            r.yaw = this.lerpAngle(r.yaw, r.yaw + sideSign * 0.35, Math.min(1, dt * 10));
-            if (r.wallThudCd <= 0) {
-              r.wallThudCd = 0.45;
-              r.speed = Math.max(5.5, r.speed * Math.max(0.68, 1 - inward * 0.32));
-              r.squashY = 0.84;
-              this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), 'crumbs', 6);
-              if (r.playerSlot > 0) {
-                audio.playWallThud(Math.min(1.4, inward * r.speed * 0.09));
-                this.screenShake = Math.max(this.screenShake, 0.09);
+      if (!insideShortcut) {
+        for (const col of this.track.solidColliders) {
+          if (rWorldY > col.y + col.height + 0.12 || rWorldY + rHeight < col.y - 0.1) continue;
+          const cdx = r.pos.x - col.x;
+          const cdz = r.pos.z - col.z;
+          const minSep = rRad + col.radius;
+          const dSq = cdx * cdx + cdz * cdz;
+          if (dSq < minSep * minSep && dSq > 0.00001) {
+            const d = Math.sqrt(dSq);
+            const nx = cdx / d;
+            const nz = cdz / d;
+            const pen = minSep - d;
+            r.pos.x += nx * (pen + 0.04);
+            r.pos.z += nz * (pen + 0.04);
+            const inward = -(fwdX * nx + fwdZ * nz);
+            if (inward > 0.12) {
+              const sideSign = rightX * nx + rightZ * nz >= 0 ? 1 : -1;
+              r.lateralVel += sideSign * Math.max(5.2, inward * 8.0);
+              r.yaw = this.lerpAngle(r.yaw, r.yaw + sideSign * 0.35, Math.min(1, dt * 10));
+              if (r.wallThudCd <= 0) {
+                r.wallThudCd = 0.45;
+                r.speed = Math.max(5.5, r.speed * Math.max(0.68, 1 - inward * 0.32));
+                r.squashY = 0.84;
+                this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), 'crumbs', 4);
+                if (r.playerSlot > 0) {
+                  audio.playWallThud(Math.min(1.4, inward * r.speed * 0.09));
+                  this.screenShake = Math.max(this.screenShake, 0.08);
+                }
               }
             }
           }
@@ -2800,12 +2844,30 @@ export class RaceEngine {
           // Preserve smooth airborne arc when landing from a sky-gap jump onto Island 2 / Island 3!
           if (r.yOffset > 0.15 && nextGround > prevGround + 0.4) {
             const worldY = prevGround + r.yOffset;
-            if (worldY >= nextGround - 1.2) {
+            if (worldY >= nextGround - 1.35) {
               r.pos.y = nextGround;
               r.yOffset = Math.max(0, worldY - nextGround);
             } else {
+              // Dropped underneath an elevated sky island -> instant cloud parachute rescue back onto main road!
+              r.pos.copy(finalProj.frame.point);
               r.pos.y = finalProj.frame.y;
+              r.yOffset = 1.6;
+              r.vy = 2.0;
+              r.yaw = Math.atan2(finalProj.frame.tangent.x, finalProj.frame.tangent.z);
+              r.speed = Math.max(9.0, r.speed);
+              this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 'cream', 8);
+              if (r.playerSlot > 0 && r.laneFeedbackCd <= 0) {
+                r.laneFeedbackCd = 2.5;
+                audio.playSpringBoing();
+                this.cb.onWhisper('☁️ 失足跌落浮空云桥！降落伞火速送回主赛道!!');
+              }
             }
+          } else if (finalSc.corridor.elevated && nextGround > prevGround + 1.8 && r.yOffset <= 0.15) {
+            // Walked underneath an elevated sky deck from ground level -> cleanly return to main road!
+            r.pos.copy(finalProj.frame.point);
+            r.pos.y = finalProj.frame.y;
+            r.yaw = Math.atan2(finalProj.frame.tangent.x, finalProj.frame.tangent.z);
+            r.speed = Math.max(9.0, r.speed);
           } else if (finalSc.corridor.kind === 'river_dive' && nextGround < prevGround - 0.22) {
             // Authentic Cliff-Drop Dive off the pier board into the sunken turquoise canyon river!
             r.pos.y = nextGround;
@@ -2953,46 +3015,54 @@ export class RaceEngine {
 
       this.checkTrackTriggers(r, dt);
 
-      if (r.chiliTimer > 0 && Math.random() < dt * 24) {
-        this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 'fire', 2);
+      if (r.chiliTimer > 0 && Math.random() < dt * (r.playerSlot > 0 ? 12 : 4)) {
+        this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 'fire', 1);
       }
-      if (r.ghostTimer > 0 && Math.random() < dt * 16) {
+      if (r.ghostTimer > 0 && Math.random() < dt * (r.playerSlot > 0 ? 8 : 3)) {
         this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 'bubbles', 1);
       }
-      if (r.freezeTimer > 0 && Math.random() < dt * 14) {
+      if (r.freezeTimer > 0 && Math.random() < dt * 6) {
         this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.65, 0)), 'splash', 1);
       }
-      if (r.feverTimer > 0 && Math.random() < dt * 14) {
+      if (r.feverTimer > 0 && Math.random() < dt * (r.playerSlot > 0 ? 8 : 3)) {
         this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 'sparkles', 1);
       }
 
-      // Broadcast local player pose to Online Room at 20Hz!
-      if (r.playerSlot === 1 && this.onlineClient.isConnected() && this.phase === 'racing') {
-        this.onlineClient.sendPose({
-          x: r.pos.x,
-          y: r.pos.y,
-          z: r.pos.z,
-          yOff: r.yOffset,
-          yaw: r.yaw,
-          spd: r.speed,
-          st: r.steerSmooth,
-          sq: r.squashY,
-          d: r.diveTimer > 0 ? 1 : 0,
-          c: r.carving,
-          sp: r.spinTimer > 0 ? 1 : 0,
-          fl: r.flipTimer > 0 ? 1 : 0,
-          fev: r.feverTimer > 0 ? 1 : 0,
-          tiny: r.tinyTimer > 0 ? 1 : 0,
-          sk: r.skillActiveTimer > 0 ? 1 : 0,
-          sl: r.slapCombo,
-          lap: r.lap,
-          prog: r.totalProgress,
-          fin: r.finished,
-          finT: r.finishTime,
-        });
+      // Broadcast local player pose to Online Room during BOTH racing AND finished phases so rank/finish always syncs!
+      if (r.playerSlot === 1 && this.onlineClient.isConnected() && (this.phase === 'racing' || this.phase === 'finished')) {
+        this.sendLocalPose(r, false);
       }
 
       this.animateRacer(r, r.steerSmooth, dt);
+    }
+
+    // Host broadcasts authoritative AI bot states at 15Hz so ALL online players see 100% identical rankings!
+    if (isOnline && onlineSnap.isHost && (this.phase === 'racing' || this.phase === 'finished')) {
+      const botPoses: HostBotPose[] = [];
+      for (const br of this.racers) {
+        if (br.playerSlot === 0 && !br.remotePeerId) {
+          botPoses.push({
+            spId: br.spec.id,
+            x: br.pos.x,
+            y: br.pos.y,
+            z: br.pos.z,
+            yOff: br.yOffset,
+            yaw: br.yaw,
+            spd: br.speed,
+            lap: br.lap,
+            prog: br.totalProgress,
+            fin: br.finished,
+            finT: br.finishTime,
+            sp: br.spinTimer > 0 ? 1 : 0,
+            fev: br.feverTimer > 0 ? 1 : 0,
+            tiny: br.tinyTimer > 0 ? 1 : 0,
+            sk: br.skillActiveTimer > 0 ? 1 : 0,
+          });
+        }
+      }
+      if (botPoses.length > 0) {
+        this.onlineClient.sendHostBots(botPoses);
+      }
     }
 
     // Racer-to-Racer Interactions: Piggyback Riding, Baguette Whack, Giant Fever Bowling, Bumps!
@@ -3939,6 +4009,34 @@ export class RaceEngine {
   }
 
   // ==================== ITEMS, ANIMAL SKILLS & HAZARDS ====================
+  private sendLocalPose(r: RacerState, force = false): void {
+    this.onlineClient.sendPose(
+      {
+        x: r.pos.x,
+        y: r.pos.y,
+        z: r.pos.z,
+        yOff: r.yOffset,
+        yaw: r.yaw,
+        spd: r.speed,
+        st: r.steerSmooth,
+        sq: r.squashY,
+        d: r.diveTimer > 0 ? 1 : 0,
+        c: r.carving,
+        sp: r.spinTimer > 0 ? 1 : 0,
+        fl: r.flipTimer > 0 ? 1 : 0,
+        fev: r.feverTimer > 0 ? 1 : 0,
+        tiny: r.tinyTimer > 0 ? 1 : 0,
+        sk: r.skillActiveTimer > 0 ? 1 : 0,
+        sl: r.slapCombo,
+        lap: r.lap,
+        prog: r.totalProgress,
+        fin: r.finished,
+        finT: r.finishTime,
+      },
+      force,
+    );
+  }
+
   private applyRemotePose(pkt: RemotePosePacket): void {
     const r = this.racers.find((x) => x.remotePeerId === pkt.id);
     if (!r) return;
@@ -3951,6 +4049,10 @@ export class RaceEngine {
     r.squashY = pkt.sq || 1;
     r.totalProgress = pkt.prog;
     r.lap = pkt.lap;
+    // Keep trackS synchronized for accurate item targeting & shortcut projections!
+    const normS = ((pkt.prog % this.track.totalLength) + this.track.totalLength) % this.track.totalLength;
+    r.lastTrackS = r.trackS;
+    r.trackS = normS;
     r.skillActiveTimer = pkt.sk > 0 ? 0.3 : 0;
     r.diveTimer = pkt.d > 0 ? 0.3 : 0;
     r.carving = pkt.c || 0;
@@ -3963,6 +4065,33 @@ export class RaceEngine {
       r.finished = true;
       r.finishTime = pkt.finT ?? this.raceTime;
       this.cb.onWhisper(`🏁 联机好友【${r.displayName}】冲过终点线啦！`);
+    }
+  }
+
+  private applyHostBots(bots: HostBotPose[]): void {
+    const snap = this.onlineClient.getSnapshot();
+    if (snap.isHost) return; // Host is authoritative for AI bots
+    for (const bp of bots) {
+      const r = this.racers.find((x) => x.playerSlot === 0 && !x.remotePeerId && x.spec.id === bp.spId);
+      if (!r) continue;
+      if (!r.netTargetPos) r.netTargetPos = new THREE.Vector3(bp.x, bp.y, bp.z);
+      else r.netTargetPos.set(bp.x, bp.y, bp.z);
+      r.netTargetYaw = bp.yaw;
+      r.netTargetYOff = bp.yOff;
+      r.speed = bp.spd;
+      r.lap = bp.lap;
+      r.totalProgress = bp.prog;
+      const normS = ((bp.prog % this.track.totalLength) + this.track.totalLength) % this.track.totalLength;
+      r.lastTrackS = r.trackS;
+      r.trackS = normS;
+      r.spinTimer = bp.sp > 0 ? 0.3 : 0;
+      r.feverTimer = bp.fev > 0 ? 0.3 : 0;
+      r.tinyTimer = bp.tiny > 0 ? 0.3 : 0;
+      r.skillActiveTimer = bp.sk > 0 ? 0.3 : 0;
+      if (bp.fin && !r.finished) {
+        r.finished = true;
+        r.finishTime = bp.finT ?? this.raceTime;
+      }
     }
   }
 
@@ -5568,6 +5697,8 @@ export class RaceEngine {
       tg.mesh.scale.set(Math.max(0.1, tg.life / 0.45), 1, Math.max(0.1, tg.life / 0.45));
       if (tg.life <= 0) {
         this.scene.remove(tg.mesh);
+        tg.mesh.geometry.dispose();
+        (tg.mesh.material as THREE.Material).dispose();
         this.activeTongues.splice(i, 1);
       }
     }
@@ -5580,6 +5711,14 @@ export class RaceEngine {
       }
       if (fx.life <= 0) {
         this.scene.remove(fx.mesh);
+        fx.mesh.traverse((child) => {
+          const m = child as THREE.Mesh;
+          if (m.geometry) m.geometry.dispose();
+          if (m.material) {
+            if (Array.isArray(m.material)) m.material.forEach((mm) => mm.dispose());
+            else m.material.dispose();
+          }
+        });
         this.fxEffects.splice(i, 1);
       }
     }

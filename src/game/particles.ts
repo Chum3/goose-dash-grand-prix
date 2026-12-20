@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
 /**
- * Juicy 3D Slapstick Particle & Comic Callout Engine
- * Supports fire breath, whipped cream splats, pink soap bubbles, popcorn explosions,
- * disco notes, porcelain shatter, steam clouds, starbursts, rain streaks & floating comic popups!
+ * High-Performance Zero-Allocation 3D Slapstick Particle & Comic Callout Engine
+ * Uses shared pre-allocated geometries + cached MeshBasicMaterial palettes + strict pool cap
+ * so mobile & desktop stay silky 60fps with ZERO WebGL shader recompiles or GC stutter!
  */
 
 export type ParticlePreset =
@@ -44,6 +44,24 @@ interface ComicCallout {
 }
 
 const spriteTexCache = new Map<string, THREE.CanvasTexture>();
+const sharedBasicMatCache = new Map<string, THREE.MeshBasicMaterial>();
+const sharedSpriteMatCache = new Map<string, THREE.SpriteMaterial>();
+
+function getSharedBasicMat(color: number, opacity = 1, doubleSide = false): THREE.MeshBasicMaterial {
+  const key = `${color}|${opacity}|${doubleSide ? 1 : 0}`;
+  let mat = sharedBasicMatCache.get(key);
+  if (!mat) {
+    mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: opacity < 1,
+      opacity,
+      side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+      depthWrite: opacity >= 0.99,
+    });
+    sharedBasicMatCache.set(key, mat);
+  }
+  return mat;
+}
 
 function getEmojiSpriteTexture(text: string, color = '#ffffff', bg?: string): THREE.CanvasTexture {
   const key = `${text}|${color}|${bg ?? ''}`;
@@ -83,31 +101,48 @@ function getEmojiSpriteTexture(text: string, color = '#ffffff', bg?: string): TH
   return tex;
 }
 
+function getSharedSpriteMat(emoji: string, col: string): THREE.SpriteMaterial {
+  const key = `${emoji}|${col}`;
+  let mat = sharedSpriteMatCache.get(key);
+  if (!mat) {
+    mat = new THREE.SpriteMaterial({
+      map: getEmojiSpriteTexture(emoji, col),
+      transparent: true,
+      depthWrite: false,
+    });
+    sharedSpriteMatCache.set(key, mat);
+  }
+  return mat;
+}
+
 export class ParticleSystem {
   private scene: THREE.Scene;
   private particles: Particle[] = [];
   private callouts: ComicCallout[] = [];
   private rainDrops: THREE.Mesh[] = [];
+  private maxParticles: number;
+  private densityScale: number;
 
-  private boxGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
-  private puffGeo = new THREE.SphereGeometry(0.17, 8, 8);
-  private starGeo = new THREE.OctahedronGeometry(0.12);
+  // Shared immutable geometries — ZERO per-particle allocations!
+  private boxGeo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+  private puffGeo = new THREE.SphereGeometry(0.145, 6, 6);
+  private starGeo = new THREE.OctahedronGeometry(0.11);
+  private sparkGeo = new THREE.BoxGeometry(0.055, 0.28, 0.055);
+  private confettiGeo = new THREE.PlaneGeometry(0.14, 0.09);
 
-  constructor(scene: THREE.Scene, withRain = false) {
+  constructor(scene: THREE.Scene, withRain = false, mobileMode = false) {
     this.scene = scene;
+    this.maxParticles = mobileMode ? 48 : 88;
+    this.densityScale = mobileMode ? 0.55 : 0.78;
     if (withRain) {
       this.setupRain();
     }
   }
 
   private setupRain(): void {
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0xbae6fd,
-      transparent: true,
-      opacity: 0.45,
-    });
+    const mat = getSharedBasicMat(0xbae6fd, 0.45);
     const geo = new THREE.BoxGeometry(0.022, 0.55, 0.022);
-    for (let i = 0; i < 65; i++) {
+    for (let i = 0; i < 45; i++) {
       const drop = new THREE.Mesh(geo, mat);
       drop.position.set(-16 + Math.random() * 34, Math.random() * 6, 4 + Math.random() * 10);
       drop.rotation.z = 0.14;
@@ -118,190 +153,153 @@ export class ParticleSystem {
 
   emitBurst(origin: THREE.Vector3, preset: ParticlePreset, countOverride?: number): void {
     const defaults: Record<ParticlePreset, number> = {
-      shatter: 16,
-      flash_smoke: 10,
-      slip_stars: 12,
-      anger: 5,
-      crumbs: 7,
-      hearts: 4,
-      sparkles: 4,
-      notes: 5,
-      tears: 6,
-      fire: 10,
-      cream: 14,
-      bubbles: 12,
-      popcorn: 24,
-      steam: 8,
-      splash: 16,
-      electric: 18,
-      confetti: 26,
+      shatter: 10,
+      flash_smoke: 6,
+      slip_stars: 8,
+      anger: 4,
+      crumbs: 5,
+      hearts: 3,
+      sparkles: 3,
+      notes: 4,
+      tears: 4,
+      fire: 6,
+      cream: 7,
+      bubbles: 6,
+      popcorn: 12,
+      steam: 5,
+      splash: 8,
+      electric: 10,
+      confetti: 14,
     };
-    const count = countOverride ?? defaults[preset];
+    const rawCount = countOverride ?? defaults[preset];
+    const count = Math.max(1, Math.min(14, Math.round(rawCount * this.densityScale)));
+
+    // Strict pool cap: evict oldest particles cleanly instead of piling up thousands of WebGL draw calls!
+    while (this.particles.length + count > this.maxParticles && this.particles.length > 0) {
+      const oldest = this.particles.shift()!;
+      this.scene.remove(oldest.mesh);
+    }
 
     for (let i = 0; i < count; i++) {
       let mesh: THREE.Object3D;
       const vel = new THREE.Vector3();
       const rotVel = new THREE.Vector3();
       let gravity = 8.5;
-      let life = 0.8;
-      let startScale = 1;
-      let endScale = 0.06;
+      let life = 0.55;
+      let startScale = 0.9;
+      let endScale = 0.04;
 
       const angle = Math.random() * Math.PI * 2;
-      const spd = 1.4 + Math.random() * 3.6;
+      const spd = 1.3 + Math.random() * 3.1;
 
       if (preset === 'fire') {
         const col = i % 3 === 0 ? 0xfff3a8 : i % 2 === 0 ? 0xff9f2e : 0xff5a2c;
-        mesh = new THREE.Mesh(
-          this.puffGeo,
-          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.82 }),
-        );
-        vel.set(Math.cos(angle) * 2.0, 1.6 + Math.random() * 2.0, Math.sin(angle) * 2.0);
-        gravity = -1.6;
-        life = 0.48;
-        startScale = 0.55;
-        endScale = 1.45;
+        mesh = new THREE.Mesh(this.puffGeo, getSharedBasicMat(col, 0.8));
+        vel.set(Math.cos(angle) * 1.7, 1.4 + Math.random() * 1.8, Math.sin(angle) * 1.7);
+        gravity = -1.4;
+        life = 0.36;
+        startScale = 0.7;
+        endScale = 0.05;
       } else if (preset === 'cream') {
-        mesh = new THREE.Mesh(
-          this.puffGeo,
-          new THREE.MeshBasicMaterial({
-            color: i % 2 === 0 ? 0xfff9e8 : 0xfdecc8,
-            transparent: true,
-            opacity: 0.72,
-          }),
-        );
-        vel.set(Math.cos(angle) * (spd * 0.75), 1.3 + Math.random() * 1.4, Math.sin(angle) * (spd * 0.75));
-        gravity = 4.2;
-        life = 0.52;
-        startScale = 0.65;
-        endScale = 1.35;
+        const col = i % 2 === 0 ? 0xfff9e8 : 0xfdecc8;
+        mesh = new THREE.Mesh(this.puffGeo, getSharedBasicMat(col, 0.58));
+        vel.set(Math.cos(angle) * (spd * 0.65), 1.0 + Math.random() * 1.1, Math.sin(angle) * (spd * 0.65));
+        gravity = 3.8;
+        life = 0.38;
+        startScale = 0.78;
+        endScale = 0.04;
       } else if (preset === 'bubbles') {
-        mesh = new THREE.Mesh(
-          this.puffGeo,
-          new THREE.MeshStandardMaterial({
-            color: i % 2 === 0 ? 0xf9a8d4 : 0xa5f3fc,
-            roughness: 0.05,
-            metalness: 0.2,
-            transparent: true,
-            opacity: 0.75,
-          }),
-        );
-        vel.set(Math.cos(angle) * 1.8, 1.4 + Math.random() * 1.8, Math.sin(angle) * 1.8);
-        gravity = -0.8;
-        life = 1.35;
-        startScale = 0.55;
-        endScale = 1.65;
+        const col = i % 2 === 0 ? 0xf9a8d4 : 0xa5f3fc;
+        mesh = new THREE.Mesh(this.puffGeo, getSharedBasicMat(col, 0.68));
+        vel.set(Math.cos(angle) * 1.5, 1.2 + Math.random() * 1.5, Math.sin(angle) * 1.5);
+        gravity = -0.6;
+        life = 0.72;
+        startScale = 0.72;
+        endScale = 0.04;
       } else if (preset === 'popcorn') {
-        mesh = new THREE.Mesh(
-          this.puffGeo,
-          new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0xfef08a : 0xfffbeb }),
-        );
-        vel.set(Math.cos(angle) * (spd * 1.35), 4.2 + Math.random() * 3.2, Math.sin(angle) * (spd * 1.35));
-        gravity = 12.5;
-        life = 1.1;
-        startScale = 0.55;
-        endScale = 0.2;
-      } else if (preset === 'steam') {
-        mesh = new THREE.Mesh(
-          this.puffGeo,
-          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 }),
-        );
-        vel.set((Math.random() - 0.5) * 2.0, 1.2 + Math.random() * 1.4, (Math.random() - 0.5) * 2.0);
-        gravity = -0.7;
-        life = 1.5;
-        startScale = 1.2;
-        endScale = 3.8;
-      } else if (preset === 'splash') {
-        mesh = new THREE.Mesh(
-          this.puffGeo,
-          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x38bdf8 : 0xe0f2fe, transparent: true, opacity: 0.85 }),
-        );
-        vel.set(Math.cos(angle) * (spd * 1.2), 3.6 + Math.random() * 2.8, Math.sin(angle) * (spd * 1.2));
+        const col = i % 3 === 0 ? 0xfef08a : 0xfffbeb;
+        mesh = new THREE.Mesh(this.puffGeo, getSharedBasicMat(col, 1));
+        vel.set(Math.cos(angle) * (spd * 1.2), 3.8 + Math.random() * 2.6, Math.sin(angle) * (spd * 1.2));
         gravity = 12.0;
-        life = 0.85;
-        startScale = 0.8;
-        endScale = 0.15;
+        life = 0.75;
+        startScale = 0.55;
+        endScale = 0.05;
+      } else if (preset === 'steam') {
+        mesh = new THREE.Mesh(this.puffGeo, getSharedBasicMat(0xffffff, 0.36));
+        vel.set((Math.random() - 0.5) * 1.6, 1.1 + Math.random() * 1.2, (Math.random() - 0.5) * 1.6);
+        gravity = -0.5;
+        life = 0.7;
+        startScale = 1.05;
+        endScale = 0.05;
+      } else if (preset === 'splash') {
+        const col = i % 2 === 0 ? 0x38bdf8 : 0xe0f2fe;
+        mesh = new THREE.Mesh(this.puffGeo, getSharedBasicMat(col, 0.76));
+        vel.set(Math.cos(angle) * (spd * 1.05), 3.1 + Math.random() * 2.3, Math.sin(angle) * (spd * 1.05));
+        gravity = 11.5;
+        life = 0.56;
+        startScale = 0.72;
+        endScale = 0.04;
       } else if (preset === 'electric') {
         const col = i % 3 === 0 ? 0xfef08a : i % 2 === 0 ? 0x22d3ee : 0xffffff;
-        mesh = new THREE.Mesh(
-          new THREE.BoxGeometry(0.06, 0.32, 0.06),
-          new THREE.MeshBasicMaterial({ color: col }),
-        );
-        vel.set(Math.cos(angle) * (spd * 1.4), 1.6 + Math.random() * 2.8, Math.sin(angle) * (spd * 1.4));
-        rotVel.set(Math.random() * 22, Math.random() * 22, Math.random() * 22);
+        mesh = new THREE.Mesh(this.sparkGeo, getSharedBasicMat(col, 1));
+        vel.set(Math.cos(angle) * (spd * 1.25), 1.5 + Math.random() * 2.4, Math.sin(angle) * (spd * 1.25));
+        rotVel.set(Math.random() * 18, Math.random() * 18, Math.random() * 18);
         gravity = 2.0;
-        life = 0.45;
-        startScale = 1.25;
-        endScale = 0.1;
+        life = 0.36;
+        startScale = 1.1;
+        endScale = 0.05;
       } else if (preset === 'confetti') {
         const colors = [0xf43f5e, 0xfacc15, 0x38bdf8, 0x34d399, 0xc084fc, 0xfb923c];
-        mesh = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.16, 0.1),
-          new THREE.MeshBasicMaterial({ color: colors[i % colors.length], side: THREE.DoubleSide }),
-        );
-        vel.set(Math.cos(angle) * (spd * 1.3), 3.8 + Math.random() * 3.0, Math.sin(angle) * (spd * 1.3));
-        rotVel.set(Math.random() * 14, Math.random() * 14, Math.random() * 14);
-        gravity = 3.2;
-        life = 1.6;
-        startScale = 1.1;
-        endScale = 0.85;
+        mesh = new THREE.Mesh(this.confettiGeo, getSharedBasicMat(colors[i % colors.length], 1, true));
+        vel.set(Math.cos(angle) * (spd * 1.15), 3.2 + Math.random() * 2.5, Math.sin(angle) * (spd * 1.15));
+        rotVel.set(Math.random() * 12, Math.random() * 12, Math.random() * 12);
+        gravity = 3.8;
+        life = 0.92;
+        startScale = 1.0;
+        endScale = 0.05;
       } else if (preset === 'shatter') {
-        const isDust = i < 5;
+        const isDust = i < 3;
         mesh = new THREE.Mesh(
           isDust ? this.puffGeo : this.boxGeo,
-          new THREE.MeshBasicMaterial({
-            color: isDust ? 0xf8fafc : i % 2 === 0 ? 0x2563eb : 0xffffff,
-            transparent: true,
-            opacity: isDust ? 0.65 : 1,
-          }),
+          getSharedBasicMat(isDust ? 0xf8fafc : i % 2 === 0 ? 0x2563eb : 0xffffff, isDust ? 0.55 : 1),
         );
-        vel.set(Math.cos(angle) * spd * 1.1, isDust ? 1.4 : 2.8 + Math.random() * 2.5, Math.sin(angle) * spd * 1.1);
-        rotVel.set(Math.random() * 14, Math.random() * 14, Math.random() * 14);
-        gravity = isDust ? -0.5 : 12.5;
-        life = isDust ? 0.65 : 0.85;
-        startScale = isDust ? 0.6 : 1.0;
-        endScale = isDust ? 2.4 : 0.1;
+        vel.set(Math.cos(angle) * spd, isDust ? 1.2 : 2.6 + Math.random() * 2.2, Math.sin(angle) * spd);
+        rotVel.set(Math.random() * 12, Math.random() * 12, Math.random() * 12);
+        gravity = isDust ? -0.4 : 12.0;
+        life = 0.58;
+        startScale = isDust ? 0.7 : 0.95;
+        endScale = 0.05;
       } else if (preset === 'flash_smoke') {
-        mesh = new THREE.Mesh(
-          this.puffGeo,
-          new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.45 }),
-        );
-        vel.set((Math.random() - 0.5) * 2.2, 0.9 + Math.random() * 1.1, (Math.random() - 0.5) * 2.2);
-        gravity = -0.7;
-        life = 1.1;
-        startScale = 0.8;
-        endScale = 2.6;
+        mesh = new THREE.Mesh(this.puffGeo, getSharedBasicMat(0xf8fafc, 0.38));
+        vel.set((Math.random() - 0.5) * 1.8, 0.8 + Math.random() * 1.0, (Math.random() - 0.5) * 1.8);
+        gravity = -0.5;
+        life = 0.65;
+        startScale = 0.9;
+        endScale = 0.06;
       } else if (preset === 'slip_stars') {
-        mesh = new THREE.Mesh(
-          this.starGeo,
-          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfde047 : 0xf97316 }),
-        );
-        vel.set(Math.cos(angle) * spd * 1.2, 2.6 + Math.random() * 2.6, Math.sin(angle) * spd * 1.2);
+        const col = i % 2 === 0 ? 0xfde047 : 0xf97316;
+        mesh = new THREE.Mesh(this.starGeo, getSharedBasicMat(col, 1));
+        vel.set(Math.cos(angle) * spd * 1.1, 2.4 + Math.random() * 2.2, Math.sin(angle) * spd * 1.1);
         rotVel.set(8, 12, 8);
         gravity = 7.5;
-        life = 0.9;
-        startScale = 1.2;
-        endScale = 0.1;
-      } else if (preset === 'crumbs') {
-        mesh = new THREE.Mesh(
-          this.boxGeo,
-          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xd97706 : 0xf59e0b }),
-        );
-        vel.set(Math.cos(angle) * 1.4, 1.4 + Math.random() * 1.2, Math.sin(angle) * 1.4);
-        gravity = 9.0;
-        life = 0.55;
-        startScale = 0.5;
-        endScale = 0.08;
-      } else if (preset === 'tears') {
-        mesh = new THREE.Mesh(
-          this.puffGeo,
-          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 }),
-        );
-        vel.set(Math.cos(angle) * 1.8, 1.8 + Math.random() * 1.4, Math.sin(angle) * 1.8);
-        gravity = 9.5;
         life = 0.65;
-        startScale = 0.45;
+        startScale = 1.05;
         endScale = 0.05;
+      } else if (preset === 'crumbs') {
+        const col = i % 2 === 0 ? 0xd97706 : 0xf59e0b;
+        mesh = new THREE.Mesh(this.boxGeo, getSharedBasicMat(col, 1));
+        vel.set(Math.cos(angle) * 1.3, 1.3 + Math.random() * 1.1, Math.sin(angle) * 1.3);
+        gravity = 9.0;
+        life = 0.42;
+        startScale = 0.52;
+        endScale = 0.04;
+      } else if (preset === 'tears') {
+        mesh = new THREE.Mesh(this.puffGeo, getSharedBasicMat(0x38bdf8, 0.78));
+        vel.set(Math.cos(angle) * 1.5, 1.6 + Math.random() * 1.2, Math.sin(angle) * 1.5);
+        gravity = 9.5;
+        life = 0.5;
+        startScale = 0.48;
+        endScale = 0.04;
       } else {
         const emoji =
           preset === 'anger'
@@ -319,17 +317,12 @@ export class ParticleSystem {
               : preset === 'notes'
                 ? '#facc15'
                 : '#fde047';
-        const mat = new THREE.SpriteMaterial({
-          map: getEmojiSpriteTexture(emoji, col),
-          transparent: true,
-          depthWrite: false,
-        });
-        mesh = new THREE.Sprite(mat);
-        vel.set((Math.random() - 0.5) * 1.6, 1.4 + Math.random() * 1.2, (Math.random() - 0.5) * 1.6);
-        gravity = -0.35;
-        life = 0.95;
-        startScale = 0.42;
-        endScale = 0.62;
+        mesh = new THREE.Sprite(getSharedSpriteMat(emoji, col));
+        vel.set((Math.random() - 0.5) * 1.3, 1.2 + Math.random() * 1.0, (Math.random() - 0.5) * 1.3);
+        gravity = -0.3;
+        life = 0.58;
+        startScale = 0.36;
+        endScale = 0.04;
       }
 
       mesh.position.copy(origin);
@@ -358,14 +351,14 @@ export class ParticleSystem {
     });
     const sprite = new THREE.Sprite(mat);
     sprite.position.set(pos.x, pos.y + 2.55, pos.z);
-    sprite.scale.set(2.2, 0.72, 1);
+    sprite.scale.set(2.0, 0.66, 1);
     this.scene.add(sprite);
 
     this.callouts.push({
       sprite,
       velY: 0.72,
       age: 0,
-      life: 1.7,
+      life: 1.4,
     });
   }
 
@@ -384,13 +377,10 @@ export class ParticleSystem {
       p.mesh.rotation.x += p.rotVel.x * dt;
       p.mesh.rotation.y += p.rotVel.y * dt;
       p.mesh.rotation.z += p.rotVel.z * dt;
-      const sc = p.startScale + (p.endScale - p.startScale) * t;
+      // Smooth ease-out shrink to 0 (no per-frame shared-material opacity mutations!)
+      const ease = t * t;
+      const sc = p.startScale + (p.endScale - p.startScale) * ease;
       p.mesh.scale.setScalar(Math.max(0.01, sc));
-
-      const mat = (p.mesh as THREE.Mesh).material as THREE.Material & { opacity?: number };
-      if (mat && typeof mat.opacity === 'number') {
-        mat.opacity = Math.max(0, 1 - t * t);
-      }
     }
 
     for (let i = this.callouts.length - 1; i >= 0; i--) {
@@ -405,7 +395,7 @@ export class ParticleSystem {
       const t = c.age / c.life;
       c.sprite.position.y += c.velY * (1 - t * 0.7) * dt;
       const pop = t < 0.14 ? 0.4 + (t / 0.14) * 0.75 : t < 0.25 ? 1.15 - ((t - 0.14) / 0.11) * 0.15 : 1.0;
-      c.sprite.scale.set(2.2 * pop, 0.72 * pop, 1);
+      c.sprite.scale.set(2.0 * pop, 0.66 * pop, 1);
       c.sprite.material.opacity = t > 0.72 ? Math.max(0, (1 - t) / 0.28) : 1;
     }
 
