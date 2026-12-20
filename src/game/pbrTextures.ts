@@ -454,50 +454,52 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
         rImg.data[idx + 2] = rough;
         rImg.data[idx + 3] = 255;
       } else {
-        // VILLAGE: Authentic Tightly-Fitted Sunlit English Cobblestone Pavers (Rounded Brick Masonry + Narrow Sandy Mortar!)
-        const rows = 10;
-        const cols = 12;
-        const warp = (fbmTileable(u, v, 8, 2) - 0.5) * 0.022;
+        // VILLAGE: Refined Animal-Crossing × Mario-Kart Sunlit Cotswold Sandstone Pavers!
+        // Fine warm-cream interlocking stones with soft sandy-taupe joints (ZERO harsh black grid lines!)
+        const rows = 14;
+        const cols = 16;
+        const warp = (fbmTileable(u, v, 7, 2) - 0.5) * 0.016;
         const wu = (u + warp + 1) % 1;
-        const wv = (v + warp * 0.8 + 1) % 1;
+        const wv = (v + warp * 0.7 + 1) % 1;
         const row = Math.floor(wv * rows);
         const ry = (wv * rows) % 1;
-        const rowShift = (row % 2) * 0.5 + (hash2(row, 17) - 0.5) * 0.24;
+        const rowShift = (row % 2) * 0.5 + (hash2(row, 17) - 0.5) * 0.18;
         const shiftedU = (wu * cols + rowShift + cols) % cols;
         const col = Math.floor(shiftedU);
         const rx = shiftedU % 1;
 
-        // Rounded-rectangle bevel SDF so cobblestones fit snugly together with realistic narrow 7% mortar joints!
-        const bx = Math.max(0, Math.abs(rx - 0.5) - 0.34);
-        const by = Math.max(0, Math.abs(ry - 0.5) - 0.32);
+        const bx = Math.max(0, Math.abs(rx - 0.5) - 0.36);
+        const by = Math.max(0, Math.abs(ry - 0.5) - 0.34);
         const cornerDist = Math.hypot(bx, by);
-        const bevelWidth = 0.125;
-        const stoneMask = cornerDist < bevelWidth ? 1 - Math.pow(cornerDist / bevelWidth, 2.2) : 0.0;
+        const bevelWidth = 0.12;
+        const stoneMask = cornerDist < bevelWidth ? 1 - Math.pow(cornerDist / bevelWidth, 2.0) : 0.0;
 
-        const grain = fbmTileable(u, v, 22, 3);
+        const grain = fbmTileable(u, v, 18, 3);
+        const macroWarm = fbmTileable(u, v, 4, 2);
         const jitter = hash2(col, row);
-        const crownTilt = (hash2(col + 7, row + 3) - 0.5) * 0.06 * (rx - 0.5);
+        // Subtle worn sunlit cream racing tracks along center lanes!
+        const laneWear = Math.exp(-Math.pow((Math.abs(u - 0.5) - 0.16) / 0.16, 2)) * 0.06;
         const hv =
           stoneMask > 0.02
-            ? Math.min(1, 0.36 + stoneMask * 0.52 + grain * 0.1 + crownTilt)
-            : 0.08 + grain * 0.06;
+            ? Math.min(1, 0.58 + stoneMask * 0.28 + grain * 0.08)
+            : 0.36 + grain * 0.05;
         h[y * S + x] = hv;
 
-        // Warm sun-baked Cotswold limestone / honey sandstone / soft slate variation!
-        const warmTint = jitter * 30 - 15;
-        const hueShift = hash2(col + 19, row + 5) * 14 - 7;
-        const isStone = stoneMask > 0.05;
-        const rBase = isStone ? 208 + warmTint + hueShift + grain * 18 : 148 + grain * 14;
-        const gBase = isStone ? 192 + warmTint * 0.88 + grain * 16 : 134 + grain * 12;
-        const bBase = isStone ? 162 + warmTint * 0.72 - hueShift * 0.6 + grain * 14 : 108 + grain * 10;
-        const shade = shoulderDark * (isStone ? 0.86 + stoneMask * 0.16 : 0.78);
+        // Luminous warm honey-sandstone & cream limestone tones with soft warm mortar!
+        const warmTint = (jitter - 0.5) * 18 + (macroWarm - 0.5) * 14;
+        const hueShift = (hash2(col + 19, row + 5) - 0.5) * 10;
+        const isStone = stoneMask > 0.04;
+        const rBase = isStone ? 228 + warmTint + hueShift + grain * 10 : 196 + grain * 10;
+        const gBase = isStone ? 214 + warmTint * 0.88 + grain * 9 : 182 + grain * 9;
+        const bBase = isStone ? 186 + warmTint * 0.72 - hueShift * 0.5 + grain * 8 : 156 + grain * 8;
+        const shade = shoulderDark * (isStone ? 0.94 + stoneMask * 0.06 + laneWear : 0.9);
         cImg.data[idx] = Math.min(255, Math.max(0, Math.round(rBase * shade)));
         cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gBase * shade)));
         cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bBase * shade)));
         cImg.data[idx + 3] = 255;
 
-        // Smooth foot-worn cobblestone crowns (`roughness 0.38`) vs matte sandy mortar (`0.94`)!
-        const rough = Math.round((isStone ? 0.38 + (1 - stoneMask) * 0.36 + (1 - grain) * 0.14 : 0.94) * 255);
+        // Silky sunlit limestone satin (`0.48`) vs matte warm sandy joint (`0.88`)
+        const rough = Math.round((isStone ? 0.48 + (1 - stoneMask) * 0.24 + (1 - grain) * 0.12 : 0.88) * 255);
         rImg.data[idx] = rough;
         rImg.data[idx + 1] = rough;
         rImg.data[idx + 2] = rough;
@@ -529,7 +531,7 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
     }
   }
 
-  const normStrength = themeId === 'village' ? 4.4 : themeId === 'seaside_harbor' ? 4.2 : 3.2;
+  const normStrength = themeId === 'village' ? 1.55 : themeId === 'seaside_harbor' ? 2.6 : 2.1;
   const nc = heightToNormalCanvas(h, S, normStrength);
   const set: PbrTextureSet = {
     map: makeTex(cc, true, 1, 1, 12),
@@ -567,16 +569,19 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
       const u = x / S;
       const v = y / S;
       const idx = (y * S + x) * 4;
-      const macro = fbmTileable(u, v, 6, 3);
-      const blade = fbmTileable(u, v, 24, 2);
-      const stripe = themeId === 'village' || themeId === 'autumn_farm' ? (Math.floor(u * 4) % 2 === 0 ? 1.07 : 0.94) : 1.0;
-      const hv = macro * 0.55 + blade * 0.45;
+      const macro = fbmTileable(u, v, 5, 3);
+      const blade = fbmTileable(u, v, 20, 2);
+      const dapple = fbmTileable(u, v, 10, 2);
+      const stripe = themeId === 'village' || themeId === 'autumn_farm' ? (Math.floor(u * 4) % 2 === 0 ? 1.03 : 0.97) : 1.0;
+      const hv = macro * 0.58 + blade * 0.42;
       h[y * S + x] = hv;
 
-      const vary = (0.82 + hv * 0.34) * stripe;
-      cImg.data[idx] = Math.min(255, Math.round(br * vary));
-      cImg.data[idx + 1] = Math.min(255, Math.round(bg * vary));
-      cImg.data[idx + 2] = Math.min(255, Math.round(bb * vary));
+      // Studio Ghibli sunlit buttercup-sage meadow variation (gentle warm highlights instead of harsh dark noise!)
+      const vary = (0.89 + hv * 0.22) * stripe;
+      const sunWarm = themeId === 'village' ? Math.max(0, dapple - 0.56) * 34 : 0;
+      cImg.data[idx] = Math.min(255, Math.round(br * vary + sunWarm * 1.1));
+      cImg.data[idx + 1] = Math.min(255, Math.round(bg * vary + sunWarm * 0.9));
+      cImg.data[idx + 2] = Math.min(255, Math.round(bb * vary - sunWarm * 0.2));
       cImg.data[idx + 3] = 255;
 
       const rough =

@@ -512,6 +512,19 @@ export class RaceEngine {
     container.innerHTML = '';
     container.appendChild(this.renderer.domElement);
 
+    // Prevent permanent white screen if mobile/desktop GPU resets WebGL context!
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.cb.onWhisper('⚠️ 图形上下文短暂重置中，正在自动恢复画面…');
+    });
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      const meta = TRACK_THEMES[this.themeId];
+      if (this.envRT) this.envRT.dispose();
+      this.envRT = createStorybookEnvMap(this.renderer, meta.skyHex, meta.groundHex);
+      this.scene.environment = this.envRT.texture;
+      this.cb.onWhisper('✨ 画面已自动恢复正常！');
+    });
+
     this.scene = new THREE.Scene();
 
     const aspect = (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight);
@@ -635,67 +648,78 @@ export class RaceEngine {
     }
   }
 
+  private disposeObjectGeometries(obj: THREE.Object3D): void {
+    obj.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (mesh.geometry && typeof mesh.geometry.dispose === 'function') {
+        mesh.geometry.dispose();
+      }
+    });
+  }
+
   private loadTheme(themeId: TrackThemeId, mutatorId: TrackMutatorId = 'normal', seed?: number): void {
     this.themeId = themeId;
     this.currentMutatorId = mutatorId;
     if (this.track) {
       this.scene.remove(this.track.root);
+      // Free old track GPU vertex buffers cleanly to prevent mobile WebGL OOM white-screen crashes!
+      this.disposeObjectGeometries(this.track.root);
     }
     this.track = buildRaceTrack(themeId, mutatorId, seed);
     this.scene.add(this.track.root);
     const meta = TRACK_THEMES[themeId];
     this.scene.background = new THREE.Color(meta.skyHex);
-    // Crisp expansive horizon haze tailored for 1,000m Grand-Tour maps!
-    const fogCol = new THREE.Color(meta.skyHex).lerp(new THREE.Color(0xfff2dc), 0.32);
-    this.scene.fog = new THREE.FogExp2(fogCol.getHex(), 0.00088);
+    // Soft Studio-Ghibli sunlit aerial perspective haze blending distant mountains into horizon sky!
+    const fogCol = new THREE.Color(meta.skyHex).lerp(new THREE.Color(0xfff1d8), 0.36);
+    this.scene.fog = new THREE.FogExp2(fogCol.getHex(), 0.00105);
 
-    // Biome-Tailored High-Contrast 3/4 Cross-Raking Golden-Hour Key Sun & Cool Sky Shadow Fill!
+    // Refined Pixar/Nintendo Golden-Hour Key Sun + Luminous Sky Bounce Fill (plush soft shadows, never muddy!)
     if (themeId === 'autumn_farm' || themeId === 'desert_canyon') {
       this.warmTone = 1.0;
-      this.sunLight.color.setHex(0xffc67a);
-      this.sunLight.intensity = 2.85;
+      this.sunLight.color.setHex(0xffcb86);
+      this.sunLight.intensity = 2.65;
       this.sunOffset.set(28, 12.5, -14);
-      this.hemiLight.color.setHex(0x82b0e8);
-      this.hemiLight.groundColor.setHex(0x452d1a);
-      this.hemiLight.intensity = 0.34;
-      this.rimLight.color.setHex(0xffdfb0);
+      this.hemiLight.color.setHex(0x8ec0f2);
+      this.hemiLight.groundColor.setHex(0x5a3e28);
+      this.hemiLight.intensity = 0.48;
+      this.rimLight.color.setHex(0xffe4bc);
     } else if (themeId === 'snow_onsen') {
       this.warmTone = 0.35;
-      this.sunLight.color.setHex(0xffeed0);
-      this.sunLight.intensity = 2.55;
+      this.sunLight.color.setHex(0xfff0d6);
+      this.sunLight.intensity = 2.45;
       this.sunOffset.set(25, 14, -15);
-      this.hemiLight.color.setHex(0x64b4f8);
-      this.hemiLight.groundColor.setHex(0x3a5870);
-      this.hemiLight.intensity = 0.4;
-      this.rimLight.color.setHex(0xe8f6ff);
+      this.hemiLight.color.setHex(0x7ac2fa);
+      this.hemiLight.groundColor.setHex(0x4b6a82);
+      this.hemiLight.intensity = 0.52;
+      this.rimLight.color.setHex(0xecf8ff);
     } else if (themeId === 'seaside_harbor') {
       this.warmTone = 0.72;
-      this.sunLight.color.setHex(0xffe5b0);
-      this.sunLight.intensity = 2.75;
+      this.sunLight.color.setHex(0xffe8ba);
+      this.sunLight.intensity = 2.6;
       this.sunOffset.set(25, 13.5, -16);
-      this.hemiLight.color.setHex(0x60b8fc);
-      this.hemiLight.groundColor.setHex(0x18485c);
-      this.hemiLight.intensity = 0.38;
-      this.rimLight.color.setHex(0xfff4d6);
+      this.hemiLight.color.setHex(0x76c4fc);
+      this.hemiLight.groundColor.setHex(0x285a70);
+      this.hemiLight.intensity = 0.5;
+      this.rimLight.color.setHex(0xfff5da);
     } else if (themeId === 'sakura_sky') {
       this.warmTone = 0.65;
-      this.sunLight.color.setHex(0xffe2c2);
-      this.sunLight.intensity = 2.6;
+      this.sunLight.color.setHex(0xffe6cc);
+      this.sunLight.intensity = 2.5;
       this.sunOffset.set(24, 14.5, -14);
-      this.hemiLight.color.setHex(0x8ac2ff);
-      this.hemiLight.groundColor.setHex(0x52405c);
-      this.hemiLight.intensity = 0.4;
-      this.rimLight.color.setHex(0xffdfeb);
+      this.hemiLight.color.setHex(0x98ccff);
+      this.hemiLight.groundColor.setHex(0x685272);
+      this.hemiLight.intensity = 0.52;
+      this.rimLight.color.setHex(0xffe4ef);
     } else {
-      // Village Golden Hour — dramatic long sweeping shadows across cobblestones!
+      // Village Golden Hour — lush sunlit warmth + soft sky-blue bounce shadows!
       this.warmTone = 0.85;
-      this.sunLight.color.setHex(0xffdfa6);
-      this.sunLight.intensity = 2.75;
-      this.sunOffset.set(26, 13.2, -14);
-      this.hemiLight.color.setHex(0x6eb2f8);
-      this.hemiLight.groundColor.setHex(0x283b26);
-      this.hemiLight.intensity = 0.36;
-      this.rimLight.color.setHex(0xfff0d0);
+      this.sunLight.color.setHex(0xffe2ae);
+      this.sunLight.intensity = 2.55;
+      this.sunOffset.set(26, 13.8, -14);
+      this.hemiLight.color.setHex(0x82c2fa);
+      this.hemiLight.groundColor.setHex(0x3a5236);
+      this.hemiLight.intensity = 0.5;
+      this.rimLight.color.setHex(0xfff4d8);
     }
 
     if (this.envRT) {
@@ -1138,7 +1162,10 @@ export class RaceEngine {
 
   // ==================== GRID SETUP ====================
   private setupGrid(seed?: number): void {
-    for (const r of this.racers) this.scene.remove(r.rig.root);
+    for (const r of this.racers) {
+      this.scene.remove(r.rig.root);
+      this.disposeObjectGeometries(r.rig.root);
+    }
     for (const b of this.bananas) this.scene.remove(b.mesh);
     for (const pk of this.pumpkins) this.scene.remove(pk.mesh);
     for (const bb of this.bubbles) this.scene.remove(bb.mesh);
@@ -2855,6 +2882,7 @@ export class RaceEngine {
               r.vy = 2.0;
               r.yaw = Math.atan2(finalProj.frame.tangent.x, finalProj.frame.tangent.z);
               r.speed = Math.max(9.0, r.speed);
+              if (r.playerSlot === 1) this.snapCameraNear(r);
               this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 'cream', 8);
               if (r.playerSlot > 0 && r.laneFeedbackCd <= 0) {
                 r.laneFeedbackCd = 2.5;
@@ -2868,10 +2896,12 @@ export class RaceEngine {
             r.pos.y = finalProj.frame.y;
             r.yaw = Math.atan2(finalProj.frame.tangent.x, finalProj.frame.tangent.z);
             r.speed = Math.max(9.0, r.speed);
+            if (r.playerSlot === 1) this.snapCameraNear(r);
           } else if (finalSc.corridor.kind === 'river_dive' && nextGround < prevGround - 0.22) {
-            // Authentic Cliff-Drop Dive off the pier board into the sunken turquoise canyon river!
+            // Authentic Cliff-Drop Dive off the pier board into the sunken turquoise canyon river (bounded delta!)
+            const dropDelta = Math.min(4.2, prevGround - nextGround);
             r.pos.y = nextGround;
-            r.yOffset += prevGround - nextGround;
+            r.yOffset = Math.min(8.5, r.yOffset + dropDelta);
           } else {
             r.pos.y = nextGround;
           }
@@ -2906,7 +2936,13 @@ export class RaceEngine {
         }
 
         const preImpactVy = Math.abs(r.vy);
+        r.vy = THREE.MathUtils.clamp(r.vy, -28, 15.8);
         r.yOffset += r.vy * dt;
+        // Hard altitude ceiling so stacked springs/wind/low-gravity NEVER launch an animal out of view!
+        if (r.yOffset > 8.8) {
+          r.yOffset = 8.8;
+          if (r.vy > 0) r.vy = 0;
+        }
         if (r.yOffset <= 0) {
           r.yOffset = 0;
           r.vy = 0;
@@ -3027,6 +3063,9 @@ export class RaceEngine {
       if (r.feverTimer > 0 && Math.random() < dt * (r.playerSlot > 0 ? 8 : 3)) {
         this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 'sparkles', 1);
       }
+
+      // NaN / Infinity physics invariant safeguard: NEVER allow a bad coordinate to vanish an animal or poison camera!
+      this.sanitizeRacerState(r);
 
       // Broadcast local player pose to Online Room during BOTH racing AND finished phases so rank/finish always syncs!
       if (r.playerSlot === 1 && this.onlineClient.isConnected() && (this.phase === 'racing' || this.phase === 'finished')) {
@@ -4038,6 +4077,7 @@ export class RaceEngine {
   }
 
   private applyRemotePose(pkt: RemotePosePacket): void {
+    if (!Number.isFinite(pkt.x) || !Number.isFinite(pkt.y) || !Number.isFinite(pkt.z)) return;
     const r = this.racers.find((x) => x.remotePeerId === pkt.id);
     if (!r) return;
     if (!r.netTargetPos) r.netTargetPos = new THREE.Vector3(pkt.x, pkt.y, pkt.z);
@@ -4072,6 +4112,7 @@ export class RaceEngine {
     const snap = this.onlineClient.getSnapshot();
     if (snap.isHost) return; // Host is authoritative for AI bots
     for (const bp of bots) {
+      if (!Number.isFinite(bp.x) || !Number.isFinite(bp.y) || !Number.isFinite(bp.z)) continue;
       const r = this.racers.find((x) => x.playerSlot === 0 && !x.remotePeerId && x.spec.id === bp.spId);
       if (!r) continue;
       if (!r.netTargetPos) r.netTargetPos = new THREE.Vector3(bp.x, bp.y, bp.z);
@@ -4523,6 +4564,7 @@ export class RaceEngine {
         r.yaw = target.yaw;
         r.boostTimer = Math.max(r.boostTimer, 1.6);
         r.speed = Math.max(r.speed, r.spec.topSpeed + 6.5);
+        if (r.playerSlot === 1) this.snapCameraNear(r);
 
         target.pos.copy(myPos);
         target.trackS = myS;
@@ -4723,6 +4765,7 @@ export class RaceEngine {
       r.staminaHealFlash = 0.8;
       r.speed = Math.max(r.speed, r.spec.topSpeed + 8.0);
       r.squashY = 1.3;
+      if (r.playerSlot === 1) this.snapCameraNear(r);
       this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 'sparkles', 22);
       let slashed = 0;
       for (const o of this.racers) {
@@ -4835,6 +4878,7 @@ export class RaceEngine {
         r.lap = swapTarget.lap;
         r.yaw = swapTarget.yaw;
         r.squashY = 1.32;
+        if (r.playerSlot === 1) this.snapCameraNear(r);
 
         swapTarget.pos.copy(myPos);
         swapTarget.trackS = myS;
@@ -5803,8 +5847,11 @@ export class RaceEngine {
   }
 
   private captureCandidMoment(focus: RacerState, caption: string, force = false): void {
+    // Skip extra mid-race canvas readback on mobile to avoid WebGL stalls / white-frame flashes!
+    if (this.isMobileEnv && !force) return;
     if (!force && this.candidCooldown > 0) return;
-    this.candidCooldown = 5.5;
+    this.candidCooldown = 6.5;
+    if (!Number.isFinite(focus.pos.x) || !Number.isFinite(focus.pos.y) || !Number.isFinite(focus.pos.z)) return;
     const w = this.container.clientWidth || window.innerWidth;
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);
     const snapCam = new THREE.PerspectiveCamera(36, w / h, 0.25, 160);
@@ -5819,7 +5866,7 @@ export class RaceEngine {
     this.renderer.setScissorTest(false);
     this.renderer.setViewport(0, 0, w, h);
     this.renderer.render(this.scene, snapCam);
-    const dataUrl = this.renderer.domElement.toDataURL('image/jpeg', 0.8);
+    const dataUrl = this.renderer.domElement.toDataURL('image/jpeg', 0.78);
     this.candidMoment = { dataUrl, caption };
   }
 
@@ -6014,8 +6061,11 @@ export class RaceEngine {
       r.skillActiveTimer > 0 ||
       isDiving ||
       r.draftCharge > 0.55;
-    // Spooky translucent-flicker visual for 👻 Ghost Cloak!
-    rig.bodyGroup.visible = r.ghostTimer <= 0 || Math.sin(this.elapsed * 26) > -0.35;
+    // ALWAYS keep bodyGroup visible (Ghost Cloak uses floating bob + cyan bubble shimmer so the animal NEVER vanishes!)
+    rig.bodyGroup.visible = true;
+    if (r.ghostTimer > 0) {
+      rig.bodyGroup.position.y += 0.22 + Math.sin(this.elapsed * 10) * 0.08;
+    }
     this.animateLivingDetails(r, spdRatio);
     this.animateHonkRing(r);
   }
@@ -6168,8 +6218,68 @@ export class RaceEngine {
     return rank;
   }
 
-  // ==================== CAMERA (FRAMED SHOWCASE + SILKY BANKED CHASE CAM) ====================
+  private sanitizeRacerState(r: RacerState): void {
+    const posBad =
+      !Number.isFinite(r.pos.x) ||
+      !Number.isFinite(r.pos.y) ||
+      !Number.isFinite(r.pos.z) ||
+      Math.abs(r.pos.x) > 3000 ||
+      Math.abs(r.pos.z) > 3000 ||
+      r.pos.y < -40 ||
+      r.pos.y > 120;
+    if (posBad) {
+      const safeS = Number.isFinite(r.trackS) ? r.trackS : 0;
+      const sf = this.track.sampleAt(safeS);
+      r.pos.copy(sf.point);
+      r.pos.y = sf.y;
+      r.yaw = Math.atan2(sf.tangent.x, sf.tangent.z);
+      r.yOffset = 0;
+      r.vy = 0;
+      r.speed = 6.0;
+      r.lateralVel = 0;
+      if (r.playerSlot === 1) this.snapCameraNear(r);
+    }
+    if (!Number.isFinite(r.yOffset) || r.yOffset < 0 || r.yOffset > 10) r.yOffset = THREE.MathUtils.clamp(r.yOffset || 0, 0, 8.8);
+    if (!Number.isFinite(r.vy)) r.vy = 0;
+    if (!Number.isFinite(r.yaw)) r.yaw = 0;
+    if (!Number.isFinite(r.speed)) r.speed = 0;
+    if (!Number.isFinite(r.lateralVel)) r.lateralVel = 0;
+    if (!Number.isFinite(r.squashY)) r.squashY = 1;
+    if (!Number.isFinite(r.squashVel)) r.squashVel = 0;
+    if (!Number.isFinite(r.totalProgress)) r.totalProgress = Math.max(0, r.trackS || 0);
+  }
+
+  private snapCameraNear(p: RacerState): void {
+    const rig = p.playerSlot === 2 ? this.cam2 : this.cam1;
+    const isPortrait = rig.cam.aspect < 0.85;
+    const dist = (this.camMode === 'close' ? 7.2 : 10.6) + (isPortrait ? 1.85 : 0);
+    const height = (this.camMode === 'close' ? 3.05 : 4.65) + (isPortrait ? 0.7 : 0);
+    rig.yawSmooth = p.yaw;
+    rig.posSmooth.set(
+      p.pos.x - Math.sin(p.yaw) * dist,
+      p.pos.y + height + p.yOffset * 0.88,
+      p.pos.z - Math.cos(p.yaw) * dist,
+    );
+    rig.lookSmooth.set(
+      p.pos.x + Math.sin(p.yaw) * 6.6,
+      p.pos.y + 1.0 + p.yOffset * 0.86,
+      p.pos.z + Math.cos(p.yaw) * 6.6,
+    );
+  }
+
+  // ==================== CAMERA (FRAMED SHOWCASE + SILKY VERTICAL-LOCKED CHASE CAM) ====================
   private updateSingleCamera(rig: CamRigState, p: RacerState, dt: number): void {
+    this.sanitizeRacerState(p);
+    if (
+      !Number.isFinite(rig.posSmooth.x) ||
+      !Number.isFinite(rig.posSmooth.y) ||
+      !Number.isFinite(rig.posSmooth.z) ||
+      !Number.isFinite(rig.lookSmooth.x) ||
+      !Number.isFinite(rig.lookSmooth.y) ||
+      !Number.isFinite(rig.lookSmooth.z)
+    ) {
+      this.snapCameraNear(p);
+    }
     if (this.phase === 'select') {
       // Adaptive Full-Screen Hero Framing for Desktop, Mobile Landscape & Mobile Portrait!
       const isPortrait = rig.cam.aspect < 0.85;
@@ -6208,8 +6318,10 @@ export class RaceEngine {
 
     const isPortrait = rig.cam.aspect < 0.85;
     const isBoost = p.chiliTimer > 0 || p.rocketTimer > 0 || p.feverTimer > 0 || p.boostTimer > 0 || p.sprinting;
-    const dist = (this.camMode === 'close' ? 7.2 : 10.6) + (isPortrait ? 1.85 : 0) + (isBoost ? 1.0 : 0) + p.yOffset * 0.3;
-    const height = (this.camMode === 'close' ? 3.05 : 4.65) + (isPortrait ? 0.7 : 0) + p.yOffset * 0.34 - (p.diveTimer > 0 ? 0.35 : 0);
+    // Vertically locked air-tracking camera: keeps the animal dead-center even during 9m spring catapults & flights!
+    const airPull = Math.min(3.8, p.yOffset * 0.44);
+    const dist = (this.camMode === 'close' ? 7.2 : 10.6) + (isPortrait ? 1.85 : 0) + (isBoost ? 0.95 : 0) + airPull;
+    const height = (this.camMode === 'close' ? 3.05 : 4.65) + (isPortrait ? 0.7 : 0) + p.yOffset * 0.88 - (p.diveTimer > 0 ? 0.35 : 0);
 
     const desiredPos = new THREE.Vector3(
       p.pos.x - Math.sin(rig.yawSmooth) * dist,
@@ -6218,7 +6330,7 @@ export class RaceEngine {
     );
     const desiredLook = new THREE.Vector3(
       p.pos.x + Math.sin(rig.yawSmooth) * 6.6,
-      p.pos.y + 1.05 + p.yOffset * 0.25 + aheadF.tangent.y * 1.4,
+      p.pos.y + 1.0 + p.yOffset * 0.86 + aheadF.tangent.y * 1.15,
       p.pos.z + Math.cos(rig.yawSmooth) * 6.6,
     );
 

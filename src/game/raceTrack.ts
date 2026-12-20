@@ -72,14 +72,14 @@ export const TRACK_THEMES: Record<TrackThemeId, TrackThemeMeta> = {
     emoji: '🌿',
     tag: '经典均衡',
     desc: '经典乡间环道 · 鸭子池塘、陶红小屋与旋转大风车',
-    skyHex: 0x5ba8e2,
-    groundHex: 0x7cb856,
-    hillHexA: 0x67a34b,
-    hillHexB: 0x528b3f,
-    roadHex: 0xe6d6b8,
-    curbHex: 0xc9553b,
-    waterHex: 0x2a9cb2,
-    fenceHex: 0xf7f1e3,
+    skyHex: 0x5caae6,
+    groundHex: 0x7ea85a,
+    hillHexA: 0x6e9c54,
+    hillHexB: 0x5b8948,
+    roadHex: 0xf2e6d0,
+    curbHex: 0xd65e46,
+    waterHex: 0x2ba4ba,
+    fenceHex: 0xfaf5eb,
     slippery: false,
     lowGravity: false,
     speedBonus: 0,
@@ -939,19 +939,30 @@ function createTree(scale: number, color: number, style: 'round' | 'pine' | 'pal
     return g;
   }
 
-  // Multi-Shade Layered Velvety Foliage Canopy (catches dappled Golden-Hour sunlight + rich emerald shadows!)
+  // Sculpted Multi-Shade Velvety Foliage Canopy + Flared Roots + Sunlit Blossom Accents!
+  const rootFlare = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.36 * scale, 0.56 * scale, 0.42 * scale, 12),
+    woodPbrMat(style === 'sakura' ? 0xb59084 : 0xc29872),
+  );
+  rootFlare.position.y = 0.2 * scale;
+  g.add(rootFlare);
+
   const mainCol = new THREE.Color(color);
-  const topCol = mainCol.clone().offsetHSL(0.015, 0.08, 0.09);
-  const lowCol = mainCol.clone().offsetHSL(-0.01, 0.02, -0.09);
-  const mMain = plushMat(mainCol.getHex(), 0.86);
-  const mTop = plushMat(topCol.getHex(), 0.82);
+  const topCol = mainCol.clone().offsetHSL(0.025, 0.1, 0.12);
+  const midCol = mainCol.clone().offsetHSL(0.01, 0.04, 0.03);
+  const lowCol = mainCol.clone().offsetHSL(-0.015, 0.03, -0.1);
+  const mMain = plushMat(mainCol.getHex(), 0.85);
+  const mMid = plushMat(midCol.getHex(), 0.84);
+  const mTop = plushMat(topCol.getHex(), 0.78);
   const mLow = plushMat(lowCol.getHex(), 0.9);
   [
-    [0, 2.95, 0, 1.32, mTop],
-    [-0.82, 2.38, 0.36, 0.94, mMain],
-    [0.84, 2.42, -0.28, 0.98, mMain],
-    [0.14, 2.52, 0.8, 0.88, mLow],
-    [-0.22, 2.44, -0.78, 0.86, mLow],
+    [0, 3.1, 0, 1.32, mTop],
+    [0.42, 3.42, -0.22, 0.78, mTop],
+    [-0.86, 2.48, 0.36, 0.96, mMid],
+    [0.88, 2.5, -0.28, 0.98, mMain],
+    [0.16, 2.54, 0.84, 0.88, mLow],
+    [-0.26, 2.46, -0.82, 0.88, mLow],
+    [-0.48, 2.98, -0.45, 0.76, mMid],
   ].forEach(([px, py, pz, r, mat]) => {
     const s = new THREE.Mesh(new THREE.SphereGeometry((r as number) * scale, 16, 12), mat as THREE.Material);
     s.position.set((px as number) * scale, (py as number) * scale, (pz as number) * scale);
@@ -959,46 +970,115 @@ function createTree(scale: number, color: number, style: 'round' | 'pine' | 'pal
     s.receiveShadow = true;
     g.add(s);
   });
+  // Delicate sunlit blossom/fruit highlights tucked into the foliage crown!
+  const accentHex = style === 'sakura' ? 0xfff0f5 : color > 0xb00000 ? 0xffdf78 : 0xffe882;
+  const accentMat = glossMat(accentHex, 0.32);
+  [
+    [0.62, 3.05, 0.62],
+    [-0.68, 2.9, 0.56],
+    [0.35, 3.45, -0.58],
+    [-0.38, 2.7, -0.78],
+  ].forEach(([ax, ay, az]) => {
+    const bud = new THREE.Mesh(new THREE.SphereGeometry(0.16 * scale, 8, 8), accentMat);
+    bud.position.set(ax * scale, ay * scale, az * scale);
+    g.add(bud);
+  });
   return g;
 }
 
 function createPastelCottage(wallColor: number, roofColor: number): THREE.Group {
   const g = new THREE.Group();
-  addWorldGroundAo(g, 4.4);
-  const body = new THREE.Mesh(new RoundedBoxGeometry(6.2, 4.0, 4.8, 4, 0.16), matteMat(wallColor, 0.88));
+  addWorldGroundAo(g, 4.6);
+  const creamWall = new THREE.Color(wallColor).lerp(new THREE.Color(0xfff6e6), 0.25).getHex();
+  const body = new THREE.Mesh(new RoundedBoxGeometry(6.2, 4.0, 4.8, 4, 0.16), matteMat(creamWall, 0.88));
   body.position.y = 2.0;
   body.castShadow = true;
   body.receiveShadow = true;
-  const plinth = new THREE.Mesh(new RoundedBoxGeometry(6.5, 0.52, 5.1, 2, 0.06), matteMat(0x9a9387, 0.92));
-  plinth.position.y = 0.26;
+  const plinth = new THREE.Mesh(new RoundedBoxGeometry(6.55, 0.62, 5.15, 2, 0.08), matteMat(0xa59a8a, 0.92));
+  plinth.position.y = 0.31;
   plinth.receiveShadow = true;
-  // Sculpted 3-channel PBR Roof Shingles (tinted to biome roof color!)
-  const roofTint = new THREE.Color(roofColor).lerp(new THREE.Color(0xffffff), 0.35).getHex();
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(5.35, 2.75, 4), shinglePbrMat(roofTint));
+
+  // Handcrafted Tudor Half-Timbered Oak Framing Beams on ALL 4 Sides (zero blank white boxes from any angle!)
+  const timberMat = woodPbrMat(0x7c583c);
+  [
+    [-3.06, -2.36],
+    [3.06, -2.36],
+    [-3.06, 2.36],
+    [3.06, 2.36],
+  ].forEach(([tx, tz]) => {
+    const colBeam = new THREE.Mesh(new RoundedBoxGeometry(0.24, 3.95, 0.24, 2, 0.04), timberMat);
+    colBeam.position.set(tx, 2.02, tz);
+    g.add(colBeam);
+  });
+  const midBelt = new THREE.Mesh(new RoundedBoxGeometry(6.34, 0.22, 4.94, 2, 0.04), timberMat);
+  midBelt.position.y = 3.82;
+  const lowBelt = new THREE.Mesh(new RoundedBoxGeometry(6.3, 0.18, 4.9, 2, 0.03), timberMat);
+  lowBelt.position.y = 1.52;
+  g.add(midBelt, lowBelt);
+
+  // Sculpted 3-channel PBR Roof Shingles + Cozy Overhanging Eaves Trim!
+  const roofTint = new THREE.Color(roofColor).lerp(new THREE.Color(0xffffff), 0.24).getHex();
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(5.55, 2.85, 4), shinglePbrMat(roofTint));
   roof.rotation.y = Math.PI / 4;
   roof.scale.set(1.08, 1, 0.86);
   roof.position.y = 5.3;
   roof.castShadow = true;
   roof.receiveShadow = true;
-  // Cozy Stone Chimney
-  const chimney = new THREE.Mesh(new RoundedBoxGeometry(0.95, 2.2, 0.95, 2, 0.08), matteMat(0xa89b8d));
-  chimney.position.set(1.85, 5.2, -0.7);
+  const eavesTrim = new THREE.Mesh(new RoundedBoxGeometry(7.0, 0.22, 5.5, 2, 0.06), woodPbrMat(0x8c6244));
+  eavesTrim.position.y = 3.95;
+  g.add(eavesTrim);
+
+  // Cozy Stone Chimney with Terracotta Pot
+  const chimney = new THREE.Mesh(new RoundedBoxGeometry(0.95, 2.25, 0.95, 2, 0.08), matteMat(0xb2a392));
+  chimney.position.set(1.85, 5.25, -0.7);
   chimney.castShadow = true;
-  const door = new THREE.Mesh(new RoundedBoxGeometry(1.18, 2.1, 0.18, 3, 0.06), woodPbrMat(0xbc9068));
-  door.position.set(0, 1.08, 2.42);
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.42, 10), matteMat(0xc86446, 0.82));
+  pot.position.set(1.85, 6.52, -0.7);
+
+  // Front Arched Wooden Door + Little Awning Canopy
+  const door = new THREE.Mesh(new RoundedBoxGeometry(1.2, 2.15, 0.2, 3, 0.06), woodPbrMat(0xb07c50));
+  door.position.set(0, 1.12, 2.42);
   door.castShadow = true;
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), metalMat(0xf0c756));
-  knob.position.set(0.36, 1.05, 2.54);
-  [-1.85, 1.85].forEach((wx) => {
-    const f = new THREE.Mesh(new RoundedBoxGeometry(1.25, 1.15, 0.18, 2, 0.04), woodPbrMat(0x88b094));
-    f.position.set(wx, 2.3, 2.4);
-    const gl = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.86, 0.2), glossMat(0xffe9b5, 0.12));
-    gl.position.set(wx, 2.3, 2.42);
-    const sill = new THREE.Mesh(new RoundedBoxGeometry(1.38, 0.22, 0.36, 2, 0.04), woodPbrMat(0xd4a472));
-    sill.position.set(wx, 1.66, 2.5);
-    g.add(f, gl, sill);
-  });
-  g.add(plinth, body, roof, chimney, door, knob);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), metalMat(0xf5cf56));
+  knob.position.set(0.36, 1.08, 2.55);
+  const porchAwning = new THREE.Mesh(new RoundedBoxGeometry(1.75, 0.16, 0.85, 2, 0.05), shinglePbrMat(roofTint));
+  porchAwning.position.set(0, 2.38, 2.75);
+  porchAwning.rotation.x = 0.24;
+  g.add(porchAwning);
+
+  // Warm Glowing Amber Windows + Painted Shutters + Colorful Flower Boxes on ALL 4 SIDES!
+  const winGlowMat = new THREE.MeshBasicMaterial({ color: 0xffeba8 });
+  const shutterMat = woodPbrMat(0x6e9e82);
+  const flowerBoxMat = woodPbrMat(0xc08a5a);
+  const blossomCols = [0xf47284, 0xffd15c, 0xfff5d6];
+  const addWindow = (wx: number, wy: number, wz: number, rotY: number) => {
+    const wg = new THREE.Group();
+    wg.position.set(wx, wy, wz);
+    wg.rotation.y = rotY;
+    const frame = new THREE.Mesh(new RoundedBoxGeometry(1.26, 1.18, 0.16, 2, 0.04), shutterMat);
+    const gl = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.88, 0.19), winGlowMat);
+    const mullionV = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.9, 0.21), timberMat);
+    const mullionH = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.07, 0.21), timberMat);
+    const sill = new THREE.Mesh(new RoundedBoxGeometry(1.38, 0.24, 0.38, 2, 0.04), flowerBoxMat);
+    sill.position.set(0, -0.64, 0.12);
+    wg.add(frame, gl, mullionV, mullionH, sill);
+    [-0.4, 0, 0.4].forEach((fx, fi) => {
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.14, 7, 7), glossMat(blossomCols[fi], 0.35));
+      fl.position.set(fx, -0.45, 0.16);
+      wg.add(fl);
+    });
+    g.add(wg);
+  };
+  // Front & Back windows
+  addWindow(-1.85, 2.45, 2.42, 0);
+  addWindow(1.85, 2.45, 2.42, 0);
+  addWindow(-1.65, 2.45, -2.42, Math.PI);
+  addWindow(1.65, 2.45, -2.42, Math.PI);
+  // Left & Right side windows (crucial so passing racers NEVER see a blank wall!)
+  addWindow(-3.12, 2.45, 0, -Math.PI / 2);
+  addWindow(3.12, 2.45, 0, Math.PI / 2);
+
+  g.add(plinth, body, roof, chimney, pot, door, knob);
   return g;
 }
 
@@ -1709,7 +1789,7 @@ export function buildRaceTrack(
           return new THREE.MeshStandardMaterial({
             map: gpbr.map,
             normalMap: gpbr.normalMap,
-            normalScale: new THREE.Vector2(1.1, 1.1),
+            normalScale: new THREE.Vector2(0.58, 0.58),
             roughnessMap: gpbr.roughnessMap,
             roughness: 1.0,
             metalness: 0.0,
@@ -2167,12 +2247,12 @@ export function buildRaceTrack(
       new THREE.MeshStandardMaterial({
         map: pbr ? pbr.map : null,
         normalMap: pbr ? pbr.normalMap : null,
-        normalScale: pbr ? new THREE.Vector2(1.45, 1.45) : undefined,
+        normalScale: pbr ? new THREE.Vector2(themeId === 'village' ? 0.52 : 0.82, themeId === 'village' ? 0.52 : 0.82) : undefined,
         roughnessMap: pbr ? pbr.roughnessMap : null,
         vertexColors: true,
         roughness: pbr ? 1.0 : themeId === 'snow_onsen' ? 0.48 : 0.82,
         metalness: 0.0,
-        envMapIntensity: pbr ? 0.98 : 0.65,
+        envMapIntensity: pbr ? 0.78 : 0.65,
         side: THREE.DoubleSide,
       }),
     );
@@ -2190,9 +2270,9 @@ export function buildRaceTrack(
   buildRibbon(-halfWidth, halfWidth, 0.05, theme.roadHex, false, roadPbr, 0.22);
   buildRibbon(-halfWidth - 0.75, -halfWidth, 0.075, theme.curbHex, true);
   buildRibbon(halfWidth, halfWidth + 0.75, 0.075, theme.curbHex, true);
-  // Crisp dashed center road stripe (cleanly skips Village cobblestones so masonry flows naturally!)
-  if (themeId !== 'village' && themeId !== 'seaside_harbor') {
-    buildRibbon(-0.14, 0.14, 0.08, 0xfcf8ee, false, undefined, 0.22, true);
+  // Crisp warm-cream racing centerline dashes across country lanes for clear apex sightlines!
+  if (themeId !== 'seaside_harbor') {
+    buildRibbon(-0.13, 0.13, 0.082, 0xfffaf0, false, undefined, 0.22, true);
   }
 
   // Fence rails + harbor wooden dock pilings — AUTOMATICALLY OPENS WIDE GATE GAPS FOR ALL 5 OFF-ROAD SHORTCUTS!!

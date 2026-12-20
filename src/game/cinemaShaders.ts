@@ -55,29 +55,35 @@ const CinemaGradeShader = {
       float b = texture2D(tDiffuse, vUv - dir * ca).b;
       vec3 col = vec3(r, g, b);
 
+      // Guard against NaN/Inf from any pass before filmic grading (prevents white-screen bloom blowups!)
+      if (!(col.r >= 0.0 && col.r < 64.0)) col.r = 0.5;
+      if (!(col.g >= 0.0 && col.g < 64.0)) col.g = 0.5;
+      if (!(col.b >= 0.0 && col.b < 64.0)) col.b = 0.5;
+      col = clamp(col, vec3(0.0), vec3(4.0));
+
       // Filmic micro-contrast S-curve (punchy sunlit clarity without crushing blacks)
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(col, col * col * (3.0 - 2.0 * col), 0.16);
+      col = mix(col, col * col * (3.0 - 2.0 * col), 0.14);
 
       // Nintendo / Studio Ghibli Vibrance boost (vivid lush greens, turquoise water, warm sunlit accents!)
       float maxC = max(col.r, max(col.g, col.b));
       float minC = min(col.r, min(col.g, col.b));
       float sat = maxC - minC;
-      col = mix(vec3(luma), col, 1.0 + (1.0 - sat) * 0.24);
+      col = mix(vec3(luma), col, 1.0 + (1.0 - sat) * 0.22);
 
       // Golden-Hour Split Toning: crisp cerulean sky shadows vs honey-warm sunlit highlights!
-      vec3 shadowTint = vec3(0.91, 0.97, 1.06);
-      vec3 highTint = mix(vec3(1.03, 1.01, 0.98), vec3(1.06, 1.02, 0.93), uWarmTone);
+      vec3 shadowTint = vec3(0.93, 0.98, 1.05);
+      vec3 highTint = mix(vec3(1.02, 1.01, 0.98), vec3(1.05, 1.01, 0.94), uWarmTone);
       float hiMask = smoothstep(0.22, 0.84, luma);
       col *= mix(shadowTint, highTint, hiMask);
 
       // Subtle warm speed-edge sheen when turbo sprinting + soft cinematic lens vignette
-      float edgeMask = smoothstep(0.42, 0.96, dist);
-      col += vec3(0.14, 0.09, 0.03) * edgeMask * uSpeedFx * 0.45;
-      float vig = 1.0 - smoothstep(0.48, 0.99, dist) * 0.14;
+      float edgeMask = smoothstep(0.45, 0.96, dist);
+      col += vec3(0.12, 0.08, 0.03) * edgeMask * uSpeedFx * 0.35;
+      float vig = 1.0 - smoothstep(0.52, 0.99, dist) * 0.12;
       col *= vig;
 
-      gl_FragColor = vec4(max(col, 0.0), 1.0);
+      gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(1.5)), 1.0);
     }
   `,
 };
@@ -107,8 +113,8 @@ export function createCinemaComposer(
   const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
 
-  // Refined golden sun-glint bloom (luminous highlights, glowing fairy mushrooms & sky boost rings!)
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.28, 0.58, 0.88);
+  // Refined golden sun-glint bloom (soft Pixar gleam without ever blowing out whites!)
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.2, 0.48, 0.92);
   composer.addPass(bloomPass);
 
   const gradePass = new ShaderPass(CinemaGradeShader);
@@ -235,20 +241,21 @@ export function createStylizedOceanMaterial(
           cos(vWorldPos.z * 0.92 - uTime * 2.1) * 0.12 + (web2 - 0.3) * 0.15
         ));
 
-        // Rich Fresnel depth blend (vivid crystalline turquoise near -> deep sky-cobalt far)
-        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+        // Rich Fresnel depth blend (NaN-safe pow base >= 0.0001 on all WebGL GPUs!)
+        float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 2.8);
         vec3 baseWater = mix(uShallowColor, uDeepColor, clamp(fresnel * 0.95 + camDist * 0.004, 0.0, 1.0));
 
         // Sunlit underwater caustic glow + crisp lacy white foam web
         baseWater += vec3(0.24, 0.48, 0.46) * caustics * (1.0 - smoothstep(30.0, 145.0, camDist));
         baseWater = mix(baseWater, vec3(0.95, 0.99, 1.0), smoothstep(0.58, 0.92, caustics) * 0.62 * (1.0 - smoothstep(35.0, 130.0, camDist)));
 
-        // Blazing Golden-Hour sparkling sun path (HDR > 1.0 catches soft UnrealBloom!)
-        vec3 H = normalize(uSunDir + V);
-        float specBroad = pow(max(dot(N, H), 0.0), 42.0) * 0.55;
+        // Blazing Golden-Hour sparkling sun path (NaN-safe pow + clamped HDR for clean bloom!)
+        vec3 H = normalize(uSunDir + V + vec3(0.0, 0.0001, 0.0));
+        float ndh = max(dot(N, H), 0.0001);
+        float specBroad = pow(ndh, 42.0) * 0.52;
         float sparkleNoise = sin(vWorldPos.x * 2.4 + uTime * 3.8) * cos(vWorldPos.z * 2.7 - uTime * 3.1);
-        float specSharp = pow(max(dot(N, H), 0.0), 210.0) * (1.5 + max(0.0, sparkleNoise) * 1.4);
-        vec3 sunGlint = vec3(1.18, 1.06, 0.84) * (specBroad + specSharp);
+        float specSharp = pow(ndh, 190.0) * (1.35 + max(0.0, sparkleNoise) * 1.15);
+        vec3 sunGlint = vec3(1.14, 1.04, 0.84) * (specBroad + specSharp);
 
         // Sky reflection tint at grazing angles
         vec3 col = baseWater + sunGlint;
@@ -258,7 +265,7 @@ export function createStylizedOceanMaterial(
         float fogFactor = smoothstep(70.0, 220.0, camDist);
         col = mix(col, uHorizonColor, fogFactor * 0.85);
 
-        gl_FragColor = vec4(col, 1.0);
+        gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(2.8)), 1.0);
       }
     `,
   });
@@ -337,13 +344,13 @@ export function createAtmosphericSkyMaterial(
         vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.24, h));
         sky = mix(sky, uZenith, smoothstep(0.18, 0.78, h));
 
-        // Warm Mie Solar Scattering Halo + Crisp Luminous Sun Disc (HDR > 1.0!)
-        float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
-        float mieWide = pow(sunDot, 5.0) * 0.34;
-        float mieCore = pow(sunDot, 42.0) * 0.65;
-        float sunDisc = smoothstep(0.9965, 0.9992, sunDot) * 1.45;
-        sky += vec3(1.0, 0.9, 0.7) * mieWide;
-        sky += vec3(1.15, 1.02, 0.82) * (mieCore + sunDisc);
+        // Warm Mie Solar Scattering Halo + Crisp Luminous Sun Disc (NaN-safe pow base >= 0.0001!)
+        float sunDot = max(dot(d, normalize(uSunDir)), 0.0001);
+        float mieWide = pow(sunDot, 5.0) * 0.32;
+        float mieCore = pow(sunDot, 42.0) * 0.58;
+        float sunDisc = smoothstep(0.9965, 0.9992, sunDot) * 1.25;
+        sky += vec3(1.0, 0.9, 0.72) * mieWide;
+        sky += vec3(1.12, 1.01, 0.84) * (mieCore + sunDisc);
 
         // Soft drifting sunlit cumulus cloud deck in upper dome!
         if (d.y > 0.03) {
@@ -353,12 +360,12 @@ export function createAtmosphericSkyMaterial(
           float mask = smoothstep(0.5, 0.74, c) * smoothstep(0.04, 0.18, d.y) * (1.0 - smoothstep(0.62, 0.95, d.y));
           float selfShade = clamp((c - cLit) * 2.2 + 0.55, 0.0, 1.0);
           vec3 cloudShadow = mix(uMid * 0.86, uCloudTint * 0.82, 0.5);
-          vec3 cloudBright = uCloudTint * (1.08 + mieCore * 0.45);
+          vec3 cloudBright = uCloudTint * (1.06 + mieCore * 0.35);
           vec3 cloudCol = mix(cloudShadow, cloudBright, selfShade);
           sky = mix(sky, cloudCol, mask * 0.88);
         }
 
-        gl_FragColor = vec4(sky, 1.0);
+        gl_FragColor = vec4(clamp(sky, vec3(0.0), vec3(2.6)), 1.0);
       }
     `,
   });
