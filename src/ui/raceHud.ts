@@ -1,0 +1,1432 @@
+import { audio } from '../game/audio';
+import { getInviteShareUrl } from '../game/netClient';
+import { ANIMAL_SPECS, AnimalCategory, AnimalSpec, AnimalSpecies, COSMETIC_HATS, CosmeticHatId } from '../game/raceArt';
+import { PlayerHudUnit, RaceFinishSummary, RaceHudSnapshot } from '../game/raceEngine';
+import { getTrackPreviewSvgPath, TRACK_THEME_LIST, TRACK_THEMES, TrackThemeId } from '../game/raceTrack';
+import { renderAnimalAvatarSvg, UI_ICONS } from './raceIcons';
+
+export interface RaceHudCallbacks {
+  onSelectTheme: (theme: TrackThemeId) => void;
+  onSetPlayerCount: (count: 1 | 2) => void;
+  onSelectAnimal: (species: AnimalSpecies, slot: 1 | 2) => void;
+  onSelectHat: (hat: CosmeticHatId) => void;
+  onSetLaps: (laps: number) => void;
+  onStartRace: () => void;
+  onReturnToSelect: () => void;
+  onToggleCamera: () => void;
+  onUseItem: () => void;
+  onUseSkill: () => void;
+  onUseDive: () => void;
+  onToggleAutoRun: () => void;
+  onTouchSteer: (val: number) => void;
+  onTouchSprint: (held: boolean) => void;
+  onTouchCarve: (held: boolean) => void;
+  onTouchJump: (held: boolean) => void;
+  onSetPlayerName: (name: string) => void;
+  onCreateOnlineRoom: () => void;
+  onJoinOnlineRoom: (code: string) => void;
+  onLeaveOnlineRoom: () => void;
+}
+
+function formatTime(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  const t = Math.floor((sec * 10) % 10);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${t}`;
+}
+
+function ordinalSuffix(rank: number): string {
+  if (rank === 1) return 'st';
+  if (rank === 2) return 'nd';
+  if (rank === 3) return 'rd';
+  return 'th';
+}
+
+const TRACK_UI_STYLE: Record<TrackThemeId, { bg: string; accent: string; short: string }> = {
+  village: { bg: 'linear-gradient(155deg, #6ec45e 0%, #3d8345 100%)', accent: '#48934b', short: '湖畔村' },
+  seaside_harbor: { bg: 'linear-gradient(155deg, #32bed4 0%, #1d7aa6 100%)', accent: '#1e88ad', short: '海港' },
+  autumn_farm: { bg: 'linear-gradient(155deg, #f09242 0%, #c44a2f 100%)', accent: '#d15634', short: '南瓜谷' },
+  snow_onsen: { bg: 'linear-gradient(155deg, #74c2f0 0%, #3d7cb8 100%)', accent: '#3d82bd', short: '雪温泉' },
+  desert_canyon: { bg: 'linear-gradient(155deg, #f2a24e 0%, #c96230 100%)', accent: '#cf6b32', short: '沙漠谷' },
+  sakura_sky: { bg: 'linear-gradient(155deg, #f79ab8 0%, #d45d8a 100%)', accent: '#d6608b', short: '樱花云' },
+};
+
+const ANIMAL_CARD_BG: Record<AnimalSpecies, string> = {
+  goose: 'linear-gradient(160deg, #ffbe5c 0%, #f07d38 100%)',
+  corgi: 'linear-gradient(160deg, #ffd166 0%, #e08434 100%)',
+  bunny: 'linear-gradient(160deg, #ffb4c8 0%, #e07094 100%)',
+  pig: 'linear-gradient(160deg, #ff9ebb 0%, #dc6388 100%)',
+  sheep: 'linear-gradient(160deg, #7ad2f0 0%, #4490bd 100%)',
+  cat: 'linear-gradient(160deg, #ffb36b 0%, #e36c24 100%)',
+  duck: 'linear-gradient(160deg, #ffe566 0%, #f0ab1d 100%)',
+  fox: 'linear-gradient(160deg, #ff9666 0%, #cf4c1e 100%)',
+  panda: 'linear-gradient(160deg, #86d496 0%, #3d7d52 100%)',
+  penguin: 'linear-gradient(160deg, #74c7f7 0%, #2b6fb3 100%)',
+  frog: 'linear-gradient(160deg, #8ee878 0%, #3c9b3c 100%)',
+  hamster: 'linear-gradient(160deg, #ffe094 0%, #d9913b 100%)',
+  shiba: 'linear-gradient(160deg, #ffbf75 0%, #cc6d29 100%)',
+  owl: 'linear-gradient(160deg, #c9a788 0%, #7a573d 100%)',
+  bull: 'linear-gradient(160deg, #f27466 0%, #a82822 100%)',
+};
+
+function renderStatBar(label: string, val: number, cls: string): string {
+  const pct = Math.round((val / 5) * 100);
+  return `
+    <div class="rc-stat-chip">
+      <span class="rc-stat-lbl">${label}</span>
+      <span class="rc-stat-bar"><i class="${cls}" style="width:${pct}%"></i></span>
+    </div>
+  `;
+}
+
+function renderBioRibbon(a: AnimalSpec): string {
+  const badges = a.shortcutBadges.map((b) => `<span class="rc-aff-chip">✓ ${b}</span>`).join('');
+  return `
+    <div class="rc-bio-top">
+      <div class="rc-bio-id">
+        <span class="rc-bio-name">${a.emoji} ${a.name}</span>
+        <span class="rc-bio-tagline">${a.tagline}</span>
+      </div>
+      <div class="rc-bio-stats">
+        ${renderStatBar('速', a.bars.speed, 'spd')}
+        ${renderStatBar('耐', a.bars.stamina, 'sta')}
+        ${renderStatBar('力', a.bars.power, 'pwr')}
+        ${renderStatBar('敏', a.bars.agility, 'agi')}
+      </div>
+    </div>
+    <div class="rc-aff-row">
+      <span class="rc-aff-head">专属捷径</span>
+      ${badges}
+    </div>
+    <div class="rc-bio-line">
+      <span class="rc-bio-feat"><em class="rc-tag-passive">天赋</em> <b>${a.passiveName}</b> · ${a.passiveDesc}</span>
+      <span class="rc-bio-feat"><em class="rc-tag-skill">大招</em> <b>${a.skillEmoji} ${a.skillName}</b> · ${a.skillDesc}</span>
+    </div>
+  `;
+}
+
+function renderFiveApples(): string {
+  return new Array(5)
+    .fill(0)
+    .map(() => `<span class="rc-apple-pip">${UI_ICONS.applePip}</span>`)
+    .join('');
+}
+
+export class RaceHud {
+  private root: HTMLElement;
+  private cb: RaceHudCallbacks;
+
+  private speedLinesEl!: HTMLElement;
+  private edgeAuraEl!: HTMLElement;
+  private selectWrap!: HTMLElement;
+  private pcTitleEl!: HTMLElement;
+  private pcTagEl!: HTMLElement;
+  private pcDescEl!: HTMLElement;
+  private pcBestEl!: HTMLElement;
+  private bioPanel!: HTMLElement;
+  private animalRowEl!: HTMLElement;
+  private p2PickRow!: HTMLElement;
+  private shortcutHintEl!: HTMLElement;
+  private race1pLayer!: HTMLElement;
+  private race2pLayer!: HTMLElement;
+
+  private rankMedalEl!: HTMLElement;
+  private rankVal!: HTMLElement;
+  private rankOrd!: HTMLElement;
+  private lapVal!: HTMLElement;
+  private timeVal!: HTMLElement;
+  private trackChip!: HTMLElement;
+  private itemBox!: HTMLElement;
+  private camBtn!: HTMLButtonElement;
+  private autoRunBtn!: HTMLButtonElement;
+  private muteBtn!: HTMLButtonElement;
+  private countdownEl!: HTMLElement;
+  private trickBanner!: HTMLElement;
+  private eventPill!: HTMLElement;
+  private bountyPill!: HTMLElement;
+  private lootBadge!: HTMLElement;
+  private whisperEl!: HTMLElement;
+  private speedEl!: HTMLElement;
+  private speedArcPath!: SVGPathElement;
+  private comboBadge!: HTMLElement;
+  private appleRow!: HTMLElement;
+  private staminaTrack!: HTMLElement;
+  private staminaFill!: HTMLElement;
+  private staminaLabel!: HTMLElement;
+  private staminaHealBadge!: HTMLElement;
+  private skillBtn!: HTMLButtonElement;
+  private skillFill!: HTMLElement;
+  private diveBtn!: HTMLButtonElement;
+  private diveFill!: HTMLElement;
+  private draftWrap!: HTMLElement;
+  private draftLabel!: HTMLElement;
+  private draftFill!: HTMLElement;
+  private minimapShortcutsG!: SVGGElement;
+  private minimapShadowPath!: SVGPathElement;
+  private minimapPath!: SVGPathElement;
+  private minimapStartDot!: SVGCircleElement;
+  private minimapDotsG!: SVGGElement;
+  private finishModal!: HTMLElement;
+
+  // Online Multiplayer Lobby UI Refs
+  private onlineCard!: HTMLElement;
+  private onlineSetupEl!: HTMLElement;
+  private onlineRoomEl!: HTMLElement;
+  private onlineCodeBadge!: HTMLElement;
+  private onlineStatusEl!: HTMLElement;
+  private onlineRosterEl!: HTMLElement;
+  private nickInput!: HTMLInputElement;
+  private codeInput!: HTMLInputElement;
+  private startBtn!: HTMLButtonElement;
+  private startBtnMain!: HTMLElement;
+  private startBtnSub!: HTMLElement;
+  private onlineDrawerOpen = false;
+  private lastOnlineRoomKey = '';
+
+  // Mobile Multi-Touch Virtual Gamepad Refs
+  private tSkillBtn!: HTMLButtonElement;
+  private tSkillIco!: HTMLElement;
+  private tSkillLbl!: HTMLElement;
+  private tDiveBtn!: HTMLButtonElement;
+  private tDiveLbl!: HTMLElement;
+  private tItemBtn!: HTMLButtonElement;
+  private tItemIco!: HTMLElement;
+  private tJumpBtn!: HTMLButtonElement;
+  private tJumpLbl!: HTMLElement;
+  private tSprintBtn!: HTMLButtonElement;
+  private tSprintLbl!: HTMLElement;
+
+  // 2P Split-Screen HUD containers
+  private splitP1Top!: HTMLElement;
+  private splitP2Top!: HTMLElement;
+  private splitP1Bot!: HTMLElement;
+  private splitP2Bot!: HTMLElement;
+
+  private whisperTimer: number | null = null;
+  private lastMinimapKey: string | null = null;
+  private lastSelectedBio: AnimalSpecies | null = null;
+  private lastItemKind: string | null = null;
+  private lastCountdownVal = 0;
+
+  constructor(container: HTMLElement, callbacks: RaceHudCallbacks) {
+    this.cb = callbacks;
+    this.root = document.createElement('div');
+    this.root.className = 'rc-root';
+    container.innerHTML = '';
+    container.appendChild(this.root);
+    this.buildDom();
+  }
+
+  private buildDom(): void {
+    const trackCards = TRACK_THEME_LIST.map((id) => {
+      const t = TRACK_THEMES[id];
+      const st = TRACK_UI_STYLE[id];
+      const svgPath = getTrackPreviewSvgPath(id, 42, 6);
+      return `
+        <button class="rc-track-card ${id === 'village' ? 'active' : ''}"
+                data-theme="${id}"
+                title="${t.name} · ${t.tag}"
+                style="--tk-bg:${st.bg};--tk-accent:${st.accent};">
+          <div class="rc-tk-svg-wrap">
+            <svg viewBox="0 0 42 42" aria-hidden="true">
+              <path d="${svgPath}" fill="none" stroke="rgba(16,24,28,0.4)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="${svgPath}" fill="none" stroke="#fffdf7" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+          <span class="rc-tk-name">${st.short}</span>
+        </button>
+      `;
+    }).join('');
+
+    const animalCards = ANIMAL_SPECS.map(
+      (a) => `
+      <button class="rc-animal-btn ${a.id === 'goose' ? 'active' : ''}"
+              data-species="${a.id}"
+              data-cat="${a.category}"
+              style="--ac-bg:${ANIMAL_CARD_BG[a.id]};">
+        <span class="rc-a-avatar">${renderAnimalAvatarSvg(a.id)}</span>
+        <span class="rc-a-name">${a.name}</span>
+      </button>
+    `,
+    ).join('');
+
+    const p2Cards = ANIMAL_SPECS.map(
+      (a) => `
+      <button class="rc-p2-btn ${a.id === 'corgi' ? 'active' : ''}" data-p2="${a.id}">${a.emoji} ${a.name}</button>
+    `,
+    ).join('');
+
+    const hatBtns = COSMETIC_HATS.map(
+      (h) => `
+      <button class="rc-hat-btn ${h.id === 'none' ? 'active' : ''}" data-hat="${h.id}">${h.emoji} ${h.name}</button>
+    `,
+    ).join('');
+
+    const defaultTrack = TRACK_THEMES.village;
+
+    this.root.innerHTML = `
+      <!-- Subtle Speed-Lines & Fever/Glide Screen-Edge Aura -->
+      <div class="rc-fx-layer">
+        <div class="rc-speed-lines" id="rc-speed-lines"></div>
+        <div class="rc-edge-aura" id="rc-edge-aura"></div>
+      </div>
+
+      <!-- FULL-BLEED CONSOLE ARCADE LOBBY (ZERO SAAS SIDEBAR — 85% OPEN SUNLIT 3D STAGE!) -->
+      <div class="rc-select-wrap" id="rc-select-wrap">
+        <!-- Top-Left: Floating Sculpted Arcade Wordmark + Quick Mode/Lap Switches -->
+        <div class="rc-logo-corner">
+          <div class="rc-logo-lockup">
+            <div class="rc-logo-eyebrow">${UI_ICONS.trophy} ANIMAL GRAND PRIX</div>
+            <h1 class="rc-logo-title">鹅冲冲!</h1>
+            <div class="rc-logo-sub">乡间动物喜剧大竞速</div>
+          </div>
+          <div class="rc-quick-switches">
+            <div class="rc-arcade-seg" id="rc-mode-toggle">
+              <button class="rc-mode-btn active" data-players="1">单人</button>
+              <button class="rc-mode-btn" data-players="2">双人分屏</button>
+              <button class="rc-mode-btn" data-mode="online" id="rc-mode-online">🌐 联机</button>
+            </div>
+            <div class="rc-arcade-seg" id="rc-lap-toggle">
+              <button class="rc-lap-btn active" data-laps="2">2 圈</button>
+              <button class="rc-lap-btn" data-laps="3">3 圈</button>
+            </div>
+          </div>
+
+          <!-- Compact Floating Online Multiplayer Room Card -->
+          <div class="rc-online-card hidden" id="rc-online-card">
+            <div class="rc-online-setup" id="rc-online-setup">
+              <div class="rc-online-row">
+                <input class="rc-online-input rc-nick" id="rc-nick-input" type="text" maxlength="10" placeholder="你的昵称" />
+                <button class="rc-online-btn create" id="rc-room-create" type="button">➕ 开房</button>
+              </div>
+              <div class="rc-online-row">
+                <input class="rc-online-input rc-code" id="rc-room-code-input" type="text" maxlength="6" placeholder="输入房间号如 G808" />
+                <button class="rc-online-btn join" id="rc-room-join" type="button">加入房间</button>
+              </div>
+            </div>
+            <div class="rc-online-room hidden" id="rc-online-room">
+              <div class="rc-online-code-bar">
+                <span class="rc-online-code-badge" id="rc-online-code-badge">🌐 房间 ----</span>
+                <button class="rc-online-btn copy" id="rc-room-copy" type="button">📋 邀请链接</button>
+                <button class="rc-online-btn leave" id="rc-room-leave" type="button">退出</button>
+              </div>
+              <div class="rc-online-roster" id="rc-online-roster"></div>
+              <div class="rc-online-status" id="rc-online-status">连接中…</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top-Right: Nintendo Cup Style Floating Circuit Switcher -->
+        <div class="rc-cup-corner">
+          <div class="rc-cup-banner">
+            <div class="rc-cup-banner-left">
+              <span class="rc-pc-title" id="rc-pc-title">${defaultTrack.emoji} ${defaultTrack.name}</span>
+              <span class="rc-pc-tag" id="rc-pc-tag">${defaultTrack.tag}</span>
+            </div>
+            <span class="rc-pc-best" id="rc-pc-best">${UI_ICONS.trophy} 待刷纪录</span>
+          </div>
+          <div class="rc-track-strip" id="rc-theme-row">${trackCards}</div>
+          <div class="rc-pc-desc" id="rc-pc-desc">${defaultTrack.desc}</div>
+        </div>
+
+        <!-- Bottom-Left/Center: Floating Pop-Out 15-Animal Arcade Carousel + Category Filter + 3D Hat Wardrobe -->
+        <div class="rc-racer-dock">
+          <div class="rc-wardrobe-row">
+            <div class="rc-cat-row" id="rc-cat-row">
+              <button class="rc-cat-btn active" data-cat="all">全部 15</button>
+              <button class="rc-cat-btn" data-cat="air_water">🪽 飞翔涉水</button>
+              <button class="rc-cat-btn" data-cat="agile">🐾 钻洞敏捷</button>
+              <button class="rc-cat-btn" data-cat="power">💥 蛮力重装</button>
+            </div>
+            <div class="rc-hat-row" id="rc-hat-row">
+              <span class="rc-hat-tag">3D头饰</span>
+              <div class="rc-hat-list">${hatBtns}</div>
+            </div>
+            <div class="rc-p2-row hidden" id="rc-p2-row">
+              <span class="rc-p2-tag">P2 右屏</span>
+              <div class="rc-p2-list">${p2Cards}</div>
+            </div>
+          </div>
+
+          <div class="rc-bio-ribbon" id="rc-bio-panel">${renderBioRibbon(ANIMAL_SPECS[0])}</div>
+          <div class="rc-carousel-shell">
+            <button class="rc-car-arrow" id="rc-car-prev" type="button" title="向左翻看动物">◀</button>
+            <div class="rc-animal-row" id="rc-animal-row">${animalCards}</div>
+            <button class="rc-car-arrow" id="rc-car-next" type="button" title="向右翻看动物">▶</button>
+          </div>
+        </div>
+
+        <!-- Bottom-Right: Juicy Skewed Arcade LAUNCH Button + Clean Key Hints -->
+        <div class="rc-launch-corner">
+          <button class="rc-go-btn" id="rc-start-btn">
+            <span class="rc-go-shine"></span>
+            <span class="rc-go-inner">
+              ${UI_ICONS.flag}
+              <span class="rc-go-main">开始起跑</span>
+              <em class="rc-go-sub">GO!</em>
+            </span>
+          </button>
+          <div class="rc-mini-controls" id="rc-select-controls">
+            <span><b>WASD</b> 转向</span>
+            <span><b>L/Shift</b> 拍打加速</span>
+            <span><b>F/I</b> 滑铲·压弯</span>
+            <span><b>Space</b> 跳</span>
+            <span><b>J/K</b> 道具·大招</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Shared Countdown, Mid-Air Trick & Event Whisper -->
+      <div class="rc-whisper hidden" id="rc-whisper"></div>
+      <div class="rc-countdown hidden" id="rc-countdown">3</div>
+      <div class="rc-trick-banner hidden" id="rc-trick-banner">✨ 空中快按跳键耍翻滚特技!!</div>
+
+      <!-- EXPRESSIVE MARIO-KART × SPLATOON ARCADE 1P IN-RACE HUD -->
+      <div class="rc-hud hidden" id="rc-hud-1p">
+        <!-- Top-Left: Giant Floating Sculptural Rank Number + Checkered Lap Ribbon -->
+        <div class="rc-tl-cluster">
+          <div class="rc-rank-group">
+            <div class="rc-rank-sculpt first" id="rc-rank-medal">
+              <span class="rc-rank-num" id="rc-rank-val">1</span>
+              <span class="rc-rank-ord" id="rc-rank-ord">st</span>
+            </div>
+            <div class="rc-lap-stack">
+              <div class="rc-lap-ribbon">
+                <span class="rc-lap-check"></span>
+                <span class="rc-lap-text" id="rc-lap-val">第 1 / 2 圈</span>
+                <span class="rc-time-text" id="rc-time-val">00:00.0</span>
+              </div>
+              <span class="rc-track-chip" id="rc-track-chip">🌿 英伦湖畔村 · 经典均衡</span>
+            </div>
+          </div>
+          <div class="rc-bounty-pill hidden" id="rc-bounty-pill"></div>
+          <div class="rc-event-pill hidden" id="rc-event-pill"></div>
+        </div>
+
+        <!-- Top-Center: Mario-Kart Spinning Sunburst Item Orb -->
+        <button class="rc-item-orb empty" id="rc-item-box" title="按 J / E / 左键使用野餐篮道具">
+          <span class="rc-orb-ring">
+            <span class="rc-orb-rays"></span>
+            <span class="rc-item-emoji">🧺</span>
+          </span>
+          <span class="rc-item-caption">空野餐篮</span>
+        </button>
+
+        <!-- Top-Right: Crisp White-Ringed Arcade Utility Circles -->
+        <div class="rc-top-right">
+          <button class="rc-pill-btn" id="rc-autorun-btn" title="自动前进开关 (T)">${UI_ICONS.bolt}<span>手动</span></button>
+          <button class="rc-pill-btn" id="rc-cam-btn" title="切换视角 (V)">${UI_ICONS.camera}<span>近景</span></button>
+          <button class="rc-icon-btn" id="rc-reset-btn" title="重新起跑">${UI_ICONS.replay}</button>
+          <button class="rc-icon-btn" id="rc-back-btn" title="返回选角选赛道">${UI_ICONS.home}</button>
+          <button class="rc-icon-btn" id="rc-mute-btn" title="开关音效">${UI_ICONS.soundOn}</button>
+        </div>
+
+        <!-- Bottom-Left: Sculptural Slanted Racing Telemetry Cluster (ZERO Beige SaaS Box!) -->
+        <div class="rc-bottom-left">
+          <div class="rc-shortcut-hint hidden" id="rc-shortcut-hint"></div>
+          <div class="rc-loot-pill hidden" id="rc-loot-badge"></div>
+          <div class="rc-draft-wrap hidden" id="rc-draft-wrap">
+            <span class="rc-draft-label" id="rc-draft-label">💨 蹭尾流加速</span>
+            <div class="rc-draft-track"><div class="rc-draft-fill" id="rc-draft-fill"></div></div>
+          </div>
+
+          <div class="rc-arcade-cluster">
+            <!-- Left: Glossy Arcade Speedometer + Slap Combo Badge + 5 Juicy Apples -->
+            <div class="rc-tach-pod">
+              <span class="rc-combo-badge hidden" id="rc-combo-badge">x2</span>
+              <div class="rc-speed-gauge">
+                <svg viewBox="0 0 88 50" class="rc-speed-svg" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="rc-speed-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+                      <stop offset="0%" stop-color="#34d399" />
+                      <stop offset="52%" stop-color="#fbbf24" />
+                      <stop offset="100%" stop-color="#ff4f28" />
+                    </linearGradient>
+                  </defs>
+                  <path d="M 10 42 A 34 34 0 0 1 78 42" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="8" stroke-linecap="round" />
+                  <path id="rc-speed-arc" d="M 10 42 A 34 34 0 0 1 78 42" fill="none" stroke="url(#rc-speed-grad)" stroke-width="8" stroke-linecap="round" stroke-dasharray="106.8" stroke-dashoffset="106.8" />
+                </svg>
+                <div class="rc-speed-readout">
+                  <span id="rc-speed-val">0</span>
+                  <small>km/h</small>
+                </div>
+              </div>
+              <div class="rc-apple-row" id="rc-apple-row" title="吃红苹果回 38% 体力！集满 5 颗变身巨兽！">${renderFiveApples()}</div>
+            </div>
+
+            <!-- Right: Slanted Arcade Big Skill + Glowing Energy Stamina Tube + Slide/Carve Pod -->
+            <div class="rc-action-stack">
+              <button class="rc-skill-pill ready" id="rc-skill-btn" title="按 K / Q / 鼠标右键释放动物大招">
+                <div class="rc-skill-fill" id="rc-skill-fill"></div>
+                <span id="rc-skill-label">🪽 霸道大鹅三连嘎</span>
+                <small id="rc-skill-cd">K / 右键</small>
+              </button>
+
+              <div class="rc-sub-row">
+                <div class="rc-stamina-wrap">
+                  <div class="rc-stamina-head-row">
+                    <span class="rc-stamina-head" id="rc-stamina-label">💨 体力 · 吃🍎回气</span>
+                    <span class="rc-stamina-heal hidden" id="rc-stamina-heal">🍎 +体力!</span>
+                  </div>
+                  <div class="rc-stamina-track" id="rc-stamina-track">
+                    <div class="rc-stamina-fill" id="rc-stamina-fill"></div>
+                  </div>
+                </div>
+                <button class="rc-dive-pill ready" id="rc-dive-btn" title="直道按 F/I 飞扑滑铲；弯道按住 F/I 极限压弯甩尾！">
+                  <div class="rc-dive-fill" id="rc-dive-fill"></div>
+                  <span id="rc-dive-label">滑铲/压弯</span>
+                  <small id="rc-dive-cd">F/I</small>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom-Center: Ultra-Clean Dark-Ink Key Hint Bar -->
+        <div class="rc-keybar">
+          <span><kbd>WASD</kbd>转向</span>
+          <span><kbd>L/Shift</kbd>拍打加速</span>
+          <span><kbd>F/I</kbd>滑铲/压弯</span>
+          <span><kbd>Space</kbd>跳/骑背</span>
+          <span><kbd>J</kbd>道具</span>
+          <span><kbd>K</kbd>大招</span>
+        </div>
+
+        <!-- Bottom-Right: Species-Aware Ecological Circuit Radar -->
+        <div class="rc-minimap">
+          <span class="rc-compass-n">N</span>
+          <svg id="rc-minimap-svg" viewBox="0 0 120 120">
+            <g id="rc-minimap-shortcuts"></g>
+            <path id="rc-minimap-shadow" fill="none" stroke="rgba(12,18,24,0.62)" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round" />
+            <path id="rc-minimap-path" fill="none" stroke="rgba(255,252,244,0.94)" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" />
+            <circle id="rc-minimap-start" cx="60" cy="60" r="4.2" fill="#ffcf48" stroke="#1b2229" stroke-width="1.8" />
+            <g id="rc-minimap-dots"></g>
+          </svg>
+          <span class="rc-mm-legend">✦ 亮线=专属捷径</span>
+        </div>
+
+        <!-- Mobile Multi-Touch Virtual Gamepad (Auto-shown on touch & mobile viewports!) -->
+        <div class="rc-touch-pad" id="rc-touch-pad">
+          <div class="rc-joy-zone">
+            <div class="rc-joy-base" id="rc-joy-base">
+              <span class="rc-joy-arrow left">◀</span>
+              <span class="rc-joy-arrow right">▶</span>
+              <div class="rc-joy-knob" id="rc-joy-knob"></div>
+            </div>
+          </div>
+
+          <div class="rc-touch-actions">
+            <button class="rc-tbtn rc-tbtn-item empty" id="rc-tbtn-item" type="button">
+              <span class="rc-tbtn-ico" id="rc-titem-ico">🧺</span>
+              <span class="rc-tbtn-lbl">道具</span>
+            </button>
+            <button class="rc-tbtn rc-tbtn-dive ready" id="rc-tbtn-dive" type="button">
+              <span class="rc-tbtn-ico">💨</span>
+              <span class="rc-tbtn-lbl" id="rc-tdive-lbl">滑铲/压弯</span>
+            </button>
+            <button class="rc-tbtn rc-tbtn-skill ready" id="rc-tbtn-skill" type="button">
+              <span class="rc-tbtn-ico" id="rc-tskill-ico">🪽</span>
+              <span class="rc-tbtn-lbl" id="rc-tskill-lbl">大招</span>
+            </button>
+            <button class="rc-tbtn rc-tbtn-sprint" id="rc-tbtn-sprint" type="button">
+              <span class="rc-tbtn-ico">👋</span>
+              <span class="rc-tbtn-lbl" id="rc-tsprint-lbl">拍打</span>
+            </button>
+            <button class="rc-tbtn rc-tbtn-jump" id="rc-tbtn-jump" type="button">
+              <span class="rc-tbtn-ico">⬆️</span>
+              <span class="rc-tbtn-lbl" id="rc-tjump-lbl">跳/滑翔</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2P Local Split-Screen HUD -->
+      <div class="rc-split-hud hidden" id="rc-hud-2p">
+        <div class="rc-split-divider"></div>
+        <div class="rc-split-actions">
+          <button class="rc-icon-btn" id="rc-2p-reset" title="重开双人赛">${UI_ICONS.replay}</button>
+          <button class="rc-icon-btn" id="rc-2p-back" title="返回选角">${UI_ICONS.home}</button>
+        </div>
+        <div class="rc-split-half left">
+          <div class="rc-split-top" id="rc-s1-top"></div>
+          <div class="rc-split-bot" id="rc-s1-bot"></div>
+          <div class="rc-split-keys">P1: <b>WASD</b> 跑 · <b>左Shift</b> 拍打 · <b>F</b> 滑铲/压弯 · <b>Space</b> 跳 · <b>E</b> 道具 · <b>Q</b> 大招</div>
+        </div>
+        <div class="rc-split-half right">
+          <div class="rc-split-top" id="rc-s2-top"></div>
+          <div class="rc-split-bot" id="rc-s2-bot"></div>
+          <div class="rc-split-keys">P2: <b>↑↓←→</b> 跑 · <b>L/右Shift</b> 拍打 · <b>I</b> 滑铲/压弯 · <b>Enter</b> 跳 · <b>J</b> 道具 · <b>K</b> 大招</div>
+        </div>
+      </div>
+
+      <!-- Finish-Line Weekend Gazette & Dual-Polaroid Modal -->
+      <div class="rc-modal-backdrop hidden" id="rc-finish-modal"></div>
+    `;
+
+    this.speedLinesEl = this.root.querySelector('#rc-speed-lines')!;
+    this.edgeAuraEl = this.root.querySelector('#rc-edge-aura')!;
+    this.selectWrap = this.root.querySelector('#rc-select-wrap')!;
+    this.pcTitleEl = this.root.querySelector('#rc-pc-title')!;
+    this.pcTagEl = this.root.querySelector('#rc-pc-tag')!;
+    this.pcDescEl = this.root.querySelector('#rc-pc-desc')!;
+    this.pcBestEl = this.root.querySelector('#rc-pc-best')!;
+    this.bioPanel = this.root.querySelector('#rc-bio-panel')!;
+    this.animalRowEl = this.root.querySelector('#rc-animal-row')!;
+    this.p2PickRow = this.root.querySelector('#rc-p2-row')!;
+    this.shortcutHintEl = this.root.querySelector('#rc-shortcut-hint')!;
+    this.race1pLayer = this.root.querySelector('#rc-hud-1p')!;
+    this.race2pLayer = this.root.querySelector('#rc-hud-2p')!;
+
+    this.rankMedalEl = this.root.querySelector('#rc-rank-medal')!;
+    this.rankVal = this.root.querySelector('#rc-rank-val')!;
+    this.rankOrd = this.root.querySelector('#rc-rank-ord')!;
+    this.lapVal = this.root.querySelector('#rc-lap-val')!;
+    this.timeVal = this.root.querySelector('#rc-time-val')!;
+    this.trackChip = this.root.querySelector('#rc-track-chip')!;
+    this.itemBox = this.root.querySelector('#rc-item-box')!;
+    this.camBtn = this.root.querySelector('#rc-cam-btn')!;
+    this.autoRunBtn = this.root.querySelector('#rc-autorun-btn')!;
+    this.muteBtn = this.root.querySelector('#rc-mute-btn')!;
+    this.countdownEl = this.root.querySelector('#rc-countdown')!;
+    this.trickBanner = this.root.querySelector('#rc-trick-banner')!;
+    this.eventPill = this.root.querySelector('#rc-event-pill')!;
+    this.bountyPill = this.root.querySelector('#rc-bounty-pill')!;
+    this.lootBadge = this.root.querySelector('#rc-loot-badge')!;
+    this.whisperEl = this.root.querySelector('#rc-whisper')!;
+    this.speedEl = this.root.querySelector('#rc-speed-val')!;
+    this.speedArcPath = this.root.querySelector('#rc-speed-arc')!;
+    this.comboBadge = this.root.querySelector('#rc-combo-badge')!;
+    this.appleRow = this.root.querySelector('#rc-apple-row')!;
+    this.staminaTrack = this.root.querySelector('#rc-stamina-track')!;
+    this.staminaFill = this.root.querySelector('#rc-stamina-fill')!;
+    this.staminaLabel = this.root.querySelector('#rc-stamina-label')!;
+    this.staminaHealBadge = this.root.querySelector('#rc-stamina-heal')!;
+    this.skillBtn = this.root.querySelector('#rc-skill-btn')!;
+    this.skillFill = this.root.querySelector('#rc-skill-fill')!;
+    this.diveBtn = this.root.querySelector('#rc-dive-btn')!;
+    this.diveFill = this.root.querySelector('#rc-dive-fill')!;
+    this.draftWrap = this.root.querySelector('#rc-draft-wrap')!;
+    this.draftLabel = this.root.querySelector('#rc-draft-label')!;
+    this.draftFill = this.root.querySelector('#rc-draft-fill')!;
+    this.minimapShortcutsG = this.root.querySelector('#rc-minimap-shortcuts')!;
+    this.minimapShadowPath = this.root.querySelector('#rc-minimap-shadow')!;
+    this.minimapPath = this.root.querySelector('#rc-minimap-path')!;
+    this.minimapStartDot = this.root.querySelector('#rc-minimap-start')!;
+    this.minimapDotsG = this.root.querySelector('#rc-minimap-dots')!;
+    this.finishModal = this.root.querySelector('#rc-finish-modal')!;
+    this.onlineCard = this.root.querySelector('#rc-online-card')!;
+    this.onlineSetupEl = this.root.querySelector('#rc-online-setup')!;
+    this.onlineRoomEl = this.root.querySelector('#rc-online-room')!;
+    this.onlineCodeBadge = this.root.querySelector('#rc-online-code-badge')!;
+    this.onlineStatusEl = this.root.querySelector('#rc-online-status')!;
+    this.onlineRosterEl = this.root.querySelector('#rc-online-roster')!;
+    this.nickInput = this.root.querySelector('#rc-nick-input')!;
+    this.codeInput = this.root.querySelector('#rc-room-code-input')!;
+    this.startBtn = this.root.querySelector('#rc-start-btn')!;
+    this.startBtnMain = this.root.querySelector('.rc-go-main')!;
+    this.startBtnSub = this.root.querySelector('.rc-go-sub')!;
+    this.tSkillBtn = this.root.querySelector('#rc-tbtn-skill')!;
+    this.tSkillIco = this.root.querySelector('#rc-tskill-ico')!;
+    this.tSkillLbl = this.root.querySelector('#rc-tskill-lbl')!;
+    this.tDiveBtn = this.root.querySelector('#rc-tbtn-dive')!;
+    this.tDiveLbl = this.root.querySelector('#rc-tdive-lbl')!;
+    this.tItemBtn = this.root.querySelector('#rc-tbtn-item')!;
+    this.tItemIco = this.root.querySelector('#rc-titem-ico')!;
+    this.tJumpBtn = this.root.querySelector('#rc-tbtn-jump')!;
+    this.tJumpLbl = this.root.querySelector('#rc-tjump-lbl')!;
+    this.tSprintBtn = this.root.querySelector('#rc-tbtn-sprint')!;
+    this.tSprintLbl = this.root.querySelector('#rc-tsprint-lbl')!;
+    this.splitP1Top = this.root.querySelector('#rc-s1-top')!;
+    this.splitP2Top = this.root.querySelector('#rc-s2-top')!;
+    this.splitP1Bot = this.root.querySelector('#rc-s1-bot')!;
+    this.splitP2Bot = this.root.querySelector('#rc-s2-bot')!;
+
+    this.root.querySelectorAll<HTMLButtonElement>('.rc-track-card').forEach((btn) => {
+      btn.addEventListener('click', () => this.cb.onSelectTheme(btn.dataset.theme as TrackThemeId));
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('.rc-mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.mode === 'online') {
+          this.onlineDrawerOpen = !this.onlineDrawerOpen;
+          this.onlineCard.classList.toggle('hidden', !this.onlineDrawerOpen);
+          btn.classList.toggle('active', this.onlineDrawerOpen);
+          return;
+        }
+        this.onlineDrawerOpen = false;
+        this.onlineCard.classList.add('hidden');
+        this.cb.onSetPlayerCount(Number(btn.dataset.players) === 2 ? 2 : 1);
+      });
+    });
+
+    this.nickInput.addEventListener('change', () => {
+      this.cb.onSetPlayerName(this.nickInput.value);
+    });
+    this.nickInput.addEventListener('keydown', (e) => e.stopPropagation());
+    this.codeInput.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') this.cb.onJoinOnlineRoom(this.codeInput.value);
+    });
+    this.root.querySelector('#rc-room-create')!.addEventListener('click', () => {
+      if (this.nickInput.value.trim()) this.cb.onSetPlayerName(this.nickInput.value);
+      this.cb.onCreateOnlineRoom();
+    });
+    this.root.querySelector('#rc-room-join')!.addEventListener('click', () => {
+      if (this.nickInput.value.trim()) this.cb.onSetPlayerName(this.nickInput.value);
+      this.cb.onJoinOnlineRoom(this.codeInput.value);
+    });
+    this.root.querySelector('#rc-room-leave')!.addEventListener('click', () => {
+      this.cb.onLeaveOnlineRoom();
+    });
+    this.root.querySelector('#rc-room-copy')!.addEventListener('click', async () => {
+      const code = this.onlineCodeBadge.dataset.code || '';
+      if (!code) return;
+      const url = getInviteShareUrl(code);
+      try {
+        await navigator.clipboard.writeText(url);
+        this.showWhisper(`📋 已复制房间【${code}】邀请链接！发给微信/QQ好友点开即联机！`);
+      } catch {
+        this.showWhisper(`🌐 邀请好友打开网址并输入房间号：${code}`);
+      }
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('.rc-cat-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cat = (btn.dataset.cat ?? 'all') as 'all' | AnimalCategory;
+        this.root.querySelectorAll<HTMLButtonElement>('.rc-cat-btn').forEach((b) => {
+          b.classList.toggle('active', b === btn);
+        });
+        this.root.querySelectorAll<HTMLButtonElement>('.rc-animal-btn').forEach((card) => {
+          const show = cat === 'all' || card.dataset.cat === cat;
+          card.classList.toggle('hidden', !show);
+        });
+        this.animalRowEl.scrollTo({ left: 0, behavior: 'smooth' });
+      });
+    });
+
+    this.root.querySelector('#rc-car-prev')!.addEventListener('click', () => {
+      this.animalRowEl.scrollBy({ left: -310, behavior: 'smooth' });
+    });
+    this.root.querySelector('#rc-car-next')!.addEventListener('click', () => {
+      this.animalRowEl.scrollBy({ left: 310, behavior: 'smooth' });
+    });
+    this.animalRowEl.addEventListener(
+      'wheel',
+      (e) => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          e.preventDefault();
+          this.animalRowEl.scrollLeft += e.deltaY * 0.85;
+        }
+      },
+      { passive: false },
+    );
+
+    this.root.querySelectorAll<HTMLButtonElement>('.rc-animal-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.cb.onSelectAnimal(btn.dataset.species as AnimalSpecies, 1);
+        btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('.rc-p2-btn').forEach((btn) => {
+      btn.addEventListener('click', () => this.cb.onSelectAnimal(btn.dataset.p2 as AnimalSpecies, 2));
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('.rc-hat-btn').forEach((btn) => {
+      btn.addEventListener('click', () => this.cb.onSelectHat(btn.dataset.hat as CosmeticHatId));
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('.rc-lap-btn').forEach((btn) => {
+      btn.addEventListener('click', () => this.cb.onSetLaps(Number(btn.dataset.laps) || 2));
+    });
+
+    this.root.querySelector('#rc-start-btn')!.addEventListener('click', () => {
+      this.finishModal.classList.add('hidden');
+      this.cb.onStartRace();
+    });
+
+    this.itemBox.addEventListener('click', () => this.cb.onUseItem());
+    this.skillBtn.addEventListener('click', () => this.cb.onUseSkill());
+    this.diveBtn.addEventListener('click', () => this.cb.onUseDive());
+    this.autoRunBtn.addEventListener('click', () => this.cb.onToggleAutoRun());
+    this.camBtn.addEventListener('click', () => this.cb.onToggleCamera());
+
+    const doReset = () => {
+      this.finishModal.classList.add('hidden');
+      this.cb.onStartRace();
+    };
+    const doBack = () => {
+      this.finishModal.classList.add('hidden');
+      this.cb.onReturnToSelect();
+    };
+    this.root.querySelector('#rc-reset-btn')!.addEventListener('click', doReset);
+    this.root.querySelector('#rc-back-btn')!.addEventListener('click', doBack);
+    this.root.querySelector('#rc-2p-reset')!.addEventListener('click', doReset);
+    this.root.querySelector('#rc-2p-back')!.addEventListener('click', doBack);
+
+    this.muteBtn.addEventListener('click', () => {
+      const m = !audio.isMuted();
+      audio.setMuted(m);
+      this.muteBtn.innerHTML = m ? UI_ICONS.soundOff : UI_ICONS.soundOn;
+    });
+
+    this.bindTouchControls();
+  }
+
+  private bindTouchControls(): void {
+    const joyBase = this.root.querySelector<HTMLElement>('#rc-joy-base')!;
+    const joyKnob = this.root.querySelector<HTMLElement>('#rc-joy-knob')!;
+    let joyPointerId: number | null = null;
+
+    const updateJoy = (clientX: number, clientY: number) => {
+      const rect = joyBase.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      const maxR = Math.max(24, rect.width * 0.35);
+      const dx = clientX - cx;
+      const dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      const clampedDist = Math.min(dist, maxR);
+      const ang = Math.atan2(dy, dx);
+      const kx = Math.cos(ang) * clampedDist;
+      const ky = Math.sin(ang) * clampedDist;
+      joyKnob.style.transform = `translate3d(${kx.toFixed(1)}px, ${ky.toFixed(1)}px, 0)`;
+
+      // Engine convention: steer > 0 = LEFT (KeyA), steer < 0 = RIGHT (KeyD)
+      const raw = -dx / maxR;
+      const steer = Math.abs(raw) < 0.08 ? 0 : Math.max(-1, Math.min(1, raw));
+      this.cb.onTouchSteer(steer);
+    };
+
+    const resetJoy = () => {
+      joyPointerId = null;
+      joyBase.classList.remove('active');
+      joyKnob.style.transform = 'translate3d(0, 0, 0)';
+      this.cb.onTouchSteer(0);
+    };
+
+    joyBase.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      audio.unlock();
+      joyPointerId = e.pointerId;
+      try {
+        joyBase.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore synthetic pointer capture failure
+      }
+      joyBase.classList.add('active');
+      updateJoy(e.clientX, e.clientY);
+    });
+    joyBase.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== joyPointerId) return;
+      e.preventDefault();
+      updateJoy(e.clientX, e.clientY);
+    });
+    joyBase.addEventListener('pointerup', (e) => {
+      if (e.pointerId === joyPointerId) resetJoy();
+    });
+    joyBase.addEventListener('pointercancel', (e) => {
+      if (e.pointerId === joyPointerId) resetJoy();
+    });
+    joyBase.addEventListener('lostpointercapture', () => {
+      if (joyPointerId !== null) resetJoy();
+    });
+
+    const bindHoldBtn = (btn: HTMLButtonElement, onHold: (held: boolean) => void) => {
+      let pid: number | null = null;
+      const release = () => {
+        if (pid === null) return;
+        pid = null;
+        btn.classList.remove('pressed');
+        onHold(false);
+      };
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        audio.unlock();
+        pid = e.pointerId;
+        try {
+          btn.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
+        btn.classList.add('pressed');
+        onHold(true);
+      });
+      btn.addEventListener('pointerup', (e) => {
+        if (e.pointerId === pid) release();
+      });
+      btn.addEventListener('pointercancel', (e) => {
+        if (e.pointerId === pid) release();
+      });
+      btn.addEventListener('lostpointercapture', release);
+    };
+
+    bindHoldBtn(this.tSprintBtn, (held) => this.cb.onTouchSprint(held));
+    bindHoldBtn(this.tDiveBtn, (held) => this.cb.onTouchCarve(held));
+    bindHoldBtn(this.tJumpBtn, (held) => this.cb.onTouchJump(held));
+
+    // Zero-latency tap triggers for Big Skill & Picnic Item!
+    this.tSkillBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      audio.unlock();
+      this.cb.onUseSkill();
+    });
+    this.tItemBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      audio.unlock();
+      this.cb.onUseItem();
+    });
+  }
+
+  public update(snap: RaceHudSnapshot): void {
+    const isSelect = snap.phase === 'select';
+    this.selectWrap.classList.toggle('hidden', !isSelect);
+    this.race1pLayer.classList.toggle('hidden', isSelect || snap.playerCount === 2);
+    this.race2pLayer.classList.toggle('hidden', isSelect || snap.playerCount === 1);
+
+    if (isSelect) {
+      this.speedLinesEl.style.opacity = '0';
+      this.edgeAuraEl.className = 'rc-edge-aura';
+      this.countdownEl.classList.add('hidden');
+      this.trickBanner.classList.add('hidden');
+
+      this.root.querySelectorAll<HTMLButtonElement>('.rc-track-card').forEach((b) => {
+        b.classList.toggle('active', b.dataset.theme === snap.themeId);
+      });
+      const onl = snap.online;
+      const isConn = onl.status === 'connected';
+      const isConnecting = onl.status === 'connecting';
+      const inOnlineMode = isConn || isConnecting || this.onlineDrawerOpen;
+      this.onlineCard.classList.toggle('hidden', !inOnlineMode);
+      this.root.querySelectorAll<HTMLButtonElement>('.rc-mode-btn').forEach((b) => {
+        if (b.dataset.mode === 'online') {
+          b.classList.toggle('active', inOnlineMode);
+        } else {
+          b.classList.toggle('active', !inOnlineMode && Number(b.dataset.players) === snap.playerCount);
+        }
+      });
+
+      if (document.activeElement !== this.nickInput && !this.nickInput.value) {
+        this.nickInput.value = snap.playerName;
+      }
+      const inRoom = isConn || isConnecting;
+      this.onlineSetupEl.classList.toggle('hidden', inRoom);
+      this.onlineRoomEl.classList.toggle('hidden', !inRoom);
+      if (inRoom) {
+        this.onlineCodeBadge.textContent = `🌐 房号 ${onl.roomCode ?? '----'}`;
+        this.onlineCodeBadge.dataset.code = onl.roomCode ?? '';
+        const roomKey = `${onl.status}_${onl.isHost}_${onl.errorMsg ?? ''}_${onl.players.map((p) => `${p.id}:${p.species}:${p.name}`).join('|')}`;
+        if (roomKey !== this.lastOnlineRoomKey) {
+          this.lastOnlineRoomKey = roomKey;
+          this.onlineRosterEl.innerHTML = onl.players
+            .map((p) => {
+              const sp = ANIMAL_SPECS.find((a) => a.id === p.species);
+              const isMe = p.id === onl.myPeerId;
+              const isHost = p.id === onl.hostId;
+              return `<span class="rc-online-peer ${isMe ? 'me' : ''}">${isHost ? '👑' : ''}${sp?.emoji ?? '🦢'} ${p.name}</span>`;
+            })
+            .join('');
+          this.onlineStatusEl.textContent = onl.errorMsg
+            ? `⚠️ ${onl.errorMsg}`
+            : isConnecting
+              ? '⏳ 正在连接云端联机房间…'
+              : onl.isHost
+                ? `👑 你是房主（${onl.players.length}/5人）· 点右下角发车！`
+                : `✅ 已加入房间（${onl.players.length}/5人）· 等待房主发车…`;
+        }
+      } else if (onl.errorMsg) {
+        this.lastOnlineRoomKey = '';
+      }
+
+      if (isConn && !onl.isHost) {
+        this.startBtn.disabled = true;
+        this.startBtnMain.textContent = '等待房主';
+        this.startBtnSub.textContent = 'WAIT';
+      } else {
+        this.startBtn.disabled = false;
+        this.startBtnMain.textContent = isConn ? '联机起跑' : '开始起跑';
+        this.startBtnSub.textContent = 'GO!';
+      }
+      this.root.querySelectorAll<HTMLButtonElement>('.rc-lap-btn').forEach((b) => {
+        b.classList.toggle('active', Number(b.dataset.laps) === snap.totalLaps);
+      });
+      this.root.querySelectorAll<HTMLButtonElement>('.rc-animal-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.species === snap.selectedSpecies);
+      });
+      this.root.querySelectorAll<HTMLButtonElement>('.rc-hat-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.hat === snap.selectedHat);
+      });
+      this.p2PickRow.classList.toggle('hidden', snap.playerCount !== 2);
+      this.root.querySelectorAll<HTMLButtonElement>('.rc-p2-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.p2 === snap.p2Species);
+        b.disabled = b.dataset.p2 === snap.selectedSpecies;
+      });
+
+      this.pcTitleEl.textContent = `${snap.themeEmoji} ${snap.themeName}`;
+      this.pcTagEl.textContent = snap.themeTag;
+      this.pcTagEl.style.background = TRACK_UI_STYLE[snap.themeId].accent;
+      this.pcDescEl.textContent = snap.themeDesc;
+      this.pcBestEl.innerHTML = snap.bestTimeSec
+        ? `${UI_ICONS.trophy} <b>${formatTime(snap.bestTimeSec)}</b>`
+        : `${UI_ICONS.trophy} 待刷纪录`;
+
+      const ctrlText = this.root.querySelector('#rc-select-controls');
+      if (ctrlText) {
+        ctrlText.innerHTML =
+          snap.playerCount === 2
+            ? `<span>P1 <b>WASD·Shift拍打·F·E/Q</b></span><span>P2 <b>方向键·L拍打·I·J/K</b></span>`
+            : `<span><b>WASD</b> 转向</span><span><b>L/Shift</b> 拍打加速</span><span><b>F/I</b> 滑铲·压弯</span><span><b>Space</b> 跳</span><span><b>J/K</b> 道具·大招</span>`;
+      }
+      if (this.lastSelectedBio !== snap.selectedSpecies) {
+        this.lastSelectedBio = snap.selectedSpecies;
+        const spec = ANIMAL_SPECS.find((a) => a.id === snap.selectedSpecies);
+        if (spec) this.bioPanel.innerHTML = renderBioRibbon(spec);
+      }
+      return;
+    }
+
+    if (snap.phase === 'countdown' && snap.countdownNum > 0) {
+      if (this.lastCountdownVal !== snap.countdownNum) {
+        this.lastCountdownVal = snap.countdownNum;
+        this.countdownEl.textContent = String(snap.countdownNum);
+        this.countdownEl.classList.remove('hidden');
+        this.countdownEl.style.animation = 'none';
+        void this.countdownEl.offsetWidth;
+        this.countdownEl.style.animation = '';
+      }
+    } else {
+      this.lastCountdownVal = 0;
+      this.countdownEl.classList.add('hidden');
+    }
+
+    const anyTrick = snap.p1.canAirTrick || Boolean(snap.p2 && snap.p2.canAirTrick);
+    this.trickBanner.classList.toggle('hidden', !anyTrick);
+
+    if (snap.playerCount === 2 && snap.p2) {
+      this.speedLinesEl.style.opacity = '0';
+      this.edgeAuraEl.className = 'rc-edge-aura';
+      this.renderSplitHalf(this.splitP1Top, this.splitP1Bot, snap.p1, snap.totalLaps, 'P1');
+      this.renderSplitHalf(this.splitP2Top, this.splitP2Bot, snap.p2, snap.totalLaps, 'P2');
+      return;
+    }
+
+    // 1P Arcade HUD Update
+    const p1 = snap.p1;
+    this.speedLinesEl.style.opacity =
+      snap.phase === 'racing' ? String((p1.speedIntensity * 0.72).toFixed(2)) : '0';
+    this.edgeAuraEl.className =
+      p1.feverActive
+        ? 'rc-edge-aura fever'
+        : p1.gliding
+          ? 'rc-edge-aura gliding'
+          : snap.lowGravity && snap.phase === 'racing'
+            ? 'rc-edge-aura lowgrav'
+            : 'rc-edge-aura';
+
+    this.rankVal.textContent = String(p1.rank);
+    this.rankOrd.textContent = ordinalSuffix(p1.rank);
+    this.rankMedalEl.className =
+      'rc-rank-sculpt ' + (p1.rank === 1 ? 'first' : p1.rank === 2 ? 'second' : p1.rank === 3 ? 'third' : 'pack');
+    this.lapVal.textContent = `LAP ${p1.lap}/${snap.totalLaps}`;
+    this.timeVal.textContent = formatTime(snap.raceTime);
+    this.trackChip.textContent = `${snap.themeEmoji} ${snap.themeName} · ${snap.themeTag}`;
+
+    this.speedEl.textContent = String(p1.speedKmh);
+    const arcPct = Math.min(1, p1.speedKmh / 74);
+    this.speedArcPath.style.strokeDashoffset = (106.8 * (1 - arcPct)).toFixed(1);
+    this.speedArcPath.style.stroke = p1.feverActive ? '#ffe04a' : 'url(#rc-speed-grad)';
+    if (p1.slapCombo >= 2 && p1.sprinting) {
+      this.comboBadge.textContent = p1.slapCombo >= 5 ? `🔥 x${p1.slapCombo}` : `⚡ x${p1.slapCombo}`;
+      this.comboBadge.className = `rc-combo-badge ${p1.slapCombo >= 4 ? 'hot' : ''}`;
+    } else {
+      this.comboBadge.className = 'rc-combo-badge hidden';
+    }
+
+    const camText = this.camBtn.querySelector('span');
+    if (camText) camText.textContent = snap.camMode === 'close' ? '近景' : '广角';
+    const autoText = this.autoRunBtn.querySelector('span');
+    if (autoText) autoText.textContent = snap.autoRun ? '自动跑' : '手动';
+    this.autoRunBtn.classList.toggle('active-toggle', snap.autoRun);
+
+    if (snap.bounty) {
+      this.bountyPill.textContent = snap.bounty.done
+        ? `🏅 悬赏达成：${snap.bounty.label}`
+        : `🎯 悬赏：${snap.bounty.label} (${snap.bounty.progress}/${snap.bounty.target})`;
+      this.bountyPill.classList.toggle('done', snap.bounty.done);
+      this.bountyPill.classList.remove('hidden');
+    } else {
+      this.bountyPill.classList.add('hidden');
+    }
+
+    if (snap.activeEventLabel) {
+      this.eventPill.textContent = snap.activeEventLabel;
+      this.eventPill.classList.remove('hidden');
+    } else {
+      this.eventPill.classList.add('hidden');
+    }
+
+    if (p1.nearShortcutHint && snap.phase === 'racing') {
+      this.shortcutHintEl.textContent = p1.nearShortcutHint.text;
+      this.shortcutHintEl.className = `rc-shortcut-hint ${p1.nearShortcutHint.unlocked ? 'unlocked' : 'locked'}`;
+    } else {
+      this.shortcutHintEl.className = 'rc-shortcut-hint hidden';
+    }
+
+    if (p1.ridingName) {
+      this.lootBadge.textContent = `🤠 骑在【${p1.ridingName}】背上蹭车！Space 蹬背弹射`;
+      this.lootBadge.classList.remove('hidden');
+    } else if (p1.stolenLoot) {
+      this.lootBadge.textContent = `🤏 顺走赃物：${p1.stolenLoot.emoji} ${p1.stolenLoot.name}`;
+      this.lootBadge.classList.remove('hidden');
+    } else {
+      this.lootBadge.classList.add('hidden');
+    }
+
+    const itemKey = p1.heldItem ? p1.heldItem.kind : null;
+    if (itemKey !== this.lastItemKind) {
+      this.lastItemKind = itemKey;
+      if (p1.heldItem) {
+        this.itemBox.className = 'rc-item-orb filled-pop';
+        this.itemBox.innerHTML = `
+          <span class="rc-orb-ring">
+            <span class="rc-orb-rays"></span>
+            <span class="rc-item-emoji">${p1.heldItem.emoji}</span>
+            <kbd class="rc-orb-key">J</kbd>
+          </span>
+          <span class="rc-item-caption">${p1.heldItem.name}</span>
+        `;
+      } else {
+        this.itemBox.className = 'rc-item-orb empty';
+        this.itemBox.innerHTML = `
+          <span class="rc-orb-ring">
+            <span class="rc-orb-rays"></span>
+            <span class="rc-item-emoji">🧺</span>
+          </span>
+          <span class="rc-item-caption">空野餐篮</span>
+        `;
+      }
+    }
+
+    const healing = p1.staminaHealFlash > 0.04;
+    const burning = !healing && p1.sprinting && p1.slapCombo >= 3;
+    this.staminaFill.style.width = `${Math.round(p1.staminaRatio * 100)}%`;
+    this.staminaFill.classList.toggle('low', !healing && (p1.staminaRatio < 0.28 || p1.panting));
+    this.staminaFill.classList.toggle('gliding', !healing && !burning && (p1.gliding || p1.diving || p1.carving));
+    this.staminaFill.classList.toggle('sprinting', !healing && p1.sprinting);
+    this.staminaFill.classList.toggle('burning', burning);
+    this.staminaFill.classList.toggle('healing', healing);
+    this.staminaTrack.classList.toggle('heal-flash', healing);
+    this.staminaTrack.classList.toggle('burning', burning);
+    this.staminaHealBadge.classList.toggle('hidden', !healing);
+
+    if (p1.panting) this.staminaLabel.textContent = '🥵 喘气中 · 吃🍎回气';
+    else if (p1.carving) {
+      this.staminaLabel.textContent =
+        p1.species === 'goose' || p1.species === 'duck' || p1.species === 'owl'
+          ? '🪽 45° 展翅压弯！'
+          : p1.species === 'bunny' || p1.species === 'frog'
+            ? '🐰 侧蹬急变向！'
+            : '🐾 四爪甩尾切弯！';
+    } else if (p1.diving) this.staminaLabel.textContent = '🐧 肚皮惯性滑铲中';
+    else if (p1.gliding) this.staminaLabel.textContent = '🪽 低空滑翔中！';
+    else if (p1.slapCombo >= 6) this.staminaLabel.textContent = '⚡ 6连拍超音速!!';
+    else if (p1.slapCombo >= 4) this.staminaLabel.textContent = `🔥 ${p1.slapCombo}连拍红温!`;
+    else if (p1.slapCombo >= 2) this.staminaLabel.textContent = `👋 ${p1.slapCombo}连拍加速!!`;
+    else if (p1.sprinting) this.staminaLabel.textContent = '👋 拍打加速中!';
+    else this.staminaLabel.textContent = '👋 连拍加速 · 🍎回气';
+
+    const skLabel = this.root.querySelector('#rc-skill-label');
+    const skCd = this.root.querySelector('#rc-skill-cd');
+    if (skLabel) skLabel.textContent = `${p1.skillEmoji} ${p1.skillName}`;
+    this.skillFill.style.width = `${Math.round(p1.skillCdRatio * 100)}%`;
+    if (p1.skillActive) {
+      this.skillBtn.className = 'rc-skill-pill active';
+      if (skCd) skCd.textContent = '生效中!';
+    } else if (p1.skillCdSec > 0.05) {
+      this.skillBtn.className = 'rc-skill-pill cooling';
+      if (skCd) skCd.textContent = `${p1.skillCdSec.toFixed(1)}s`;
+    } else {
+      this.skillBtn.className = 'rc-skill-pill ready';
+      if (skCd) skCd.textContent = 'K / 右键';
+    }
+
+    const diveLabel = this.root.querySelector('#rc-dive-label');
+    const diveCd = this.root.querySelector('#rc-dive-cd');
+    this.diveFill.style.width = `${Math.round(p1.diveCdRatio * 100)}%`;
+    if (p1.carving) {
+      this.diveBtn.className = 'rc-dive-pill active';
+      if (diveLabel) {
+        diveLabel.textContent =
+          p1.species === 'goose' ? '展翅压弯' : p1.species === 'bunny' ? '侧蹬变向' : '甩尾压弯';
+      }
+      if (diveCd) diveCd.textContent = '切弯!';
+    } else if (p1.diving) {
+      this.diveBtn.className = 'rc-dive-pill active';
+      if (diveLabel) diveLabel.textContent = '肚皮滑铲';
+      if (diveCd) diveCd.textContent = '滑行!';
+    } else if (p1.diveCdSec > 0.05) {
+      this.diveBtn.className = 'rc-dive-pill cooling';
+      if (diveLabel) diveLabel.textContent = '滑铲/压弯';
+      if (diveCd) diveCd.textContent = `${p1.diveCdSec.toFixed(1)}s`;
+    } else {
+      this.diveBtn.className = 'rc-dive-pill ready';
+      if (diveLabel) diveLabel.textContent = '滑铲/压弯';
+      if (diveCd) diveCd.textContent = 'F/I';
+    }
+
+    if (p1.feverActive) {
+      if (!this.appleRow.classList.contains('fever')) {
+        this.appleRow.className = 'rc-apple-row fever';
+        this.appleRow.textContent = '🌟 巨兽狂热!';
+      }
+    } else {
+      if (this.appleRow.classList.contains('fever') || this.appleRow.children.length !== 5) {
+        this.appleRow.className = 'rc-apple-row';
+        this.appleRow.innerHTML = renderFiveApples();
+      }
+      for (let i = 0; i < 5; i++) {
+        this.appleRow.children[i]?.classList.toggle('on', i < p1.appleCount);
+      }
+    }
+
+    if (p1.draftCharge > 0.08) {
+      this.draftWrap.classList.remove('hidden');
+      this.draftFill.style.width = `${Math.round(p1.draftCharge * 100)}%`;
+      const hot = p1.draftCharge >= 0.72;
+      this.draftFill.classList.toggle('hot', hot);
+      this.draftLabel.textContent = hot
+        ? `⚡ 蹭到【${p1.draftingName ?? '前车'}】尾流！冲劲暴涨·跳起骑背`
+        : `💨 紧跟【${p1.draftingName ?? '前车'}】蹭尾流中…`;
+    } else {
+      this.draftWrap.classList.add('hidden');
+    }
+
+    this.updateMinimap(snap);
+    this.updateTouchButtons(p1);
+  }
+
+  private updateTouchButtons(p1: PlayerHudUnit): void {
+    this.tSkillIco.textContent = p1.skillEmoji;
+    if (p1.skillActive) {
+      this.tSkillBtn.className = 'rc-tbtn rc-tbtn-skill active';
+      this.tSkillLbl.textContent = '生效中!';
+    } else if (p1.skillCdSec > 0.05) {
+      this.tSkillBtn.className = 'rc-tbtn rc-tbtn-skill cooling';
+      this.tSkillLbl.textContent = `${p1.skillCdSec.toFixed(1)}s`;
+    } else {
+      this.tSkillBtn.className = 'rc-tbtn rc-tbtn-skill ready';
+      this.tSkillLbl.textContent = '大招';
+    }
+
+    if (p1.carving) {
+      this.tDiveBtn.classList.add('active');
+      this.tDiveBtn.classList.remove('cooling');
+      this.tDiveLbl.textContent = '压弯中';
+    } else if (p1.diving) {
+      this.tDiveBtn.classList.add('active');
+      this.tDiveBtn.classList.remove('cooling');
+      this.tDiveLbl.textContent = '滑铲中';
+    } else if (p1.diveCdSec > 0.05) {
+      this.tDiveBtn.classList.add('cooling');
+      this.tDiveBtn.classList.remove('active');
+      this.tDiveLbl.textContent = `${p1.diveCdSec.toFixed(1)}s`;
+    } else {
+      this.tDiveBtn.classList.remove('active', 'cooling');
+      this.tDiveLbl.textContent = '滑铲/压弯';
+    }
+
+    if (p1.heldItem) {
+      this.tItemBtn.classList.remove('empty');
+      this.tItemBtn.classList.add('filled');
+      this.tItemIco.textContent = p1.heldItem.emoji;
+    } else {
+      this.tItemBtn.classList.add('empty');
+      this.tItemBtn.classList.remove('filled');
+      this.tItemIco.textContent = '🧺';
+    }
+
+    this.tJumpBtn.classList.toggle('trick-ready', p1.canAirTrick);
+    if (p1.canAirTrick) this.tJumpLbl.textContent = '✨ 特技!';
+    else if (p1.gliding) this.tJumpLbl.textContent = '🪽 滑翔';
+    else if (p1.species === 'goose' || p1.species === 'duck' || p1.species === 'owl') this.tJumpLbl.textContent = '跳/滑翔';
+    else if (p1.species === 'bunny' || p1.species === 'frog') this.tJumpLbl.textContent = '二段跳';
+    else this.tJumpLbl.textContent = '跳跃';
+
+    this.tSprintBtn.classList.toggle('active', p1.sprinting);
+    this.tSprintBtn.classList.toggle('hot', p1.slapCombo >= 4);
+    this.tSprintBtn.classList.toggle('cooling', p1.panting);
+    this.tSprintLbl.textContent = p1.slapCombo >= 2 ? `连拍 x${p1.slapCombo}` : '拍打';
+  }
+
+  private renderSplitHalf(
+    topEl: HTMLElement,
+    botEl: HTMLElement,
+    u: PlayerHudUnit,
+    totalLaps: number,
+    label: 'P1' | 'P2',
+  ): void {
+    topEl.innerHTML = `
+      <span class="rc-sp-badge ${label === 'P1' ? 'p1' : 'p2'}">${label} ${u.emoji} #${u.rank}</span>
+      <span class="rc-sp-pill">LAP ${u.lap}/${totalLaps}</span>
+      <span class="rc-sp-pill">${u.heldItem ? `${u.heldItem.emoji} ${u.heldItem.name}` : '🧺 空'}</span>
+      ${u.stolenLoot ? `<span class="rc-sp-loot">${u.stolenLoot.emoji}</span>` : ''}
+    `;
+    const skStatus = u.skillActive ? '生效!' : u.skillCdSec > 0.05 ? `${u.skillCdSec.toFixed(1)}s` : '就绪';
+    botEl.innerHTML = `
+      <div class="rc-sp-mini-row">
+        <span class="rc-sp-pill">${u.speedKmh} km/h</span>
+        <span class="rc-sp-pill">🍎 ${u.feverActive ? '巨兽!' : `${u.appleCount}/5`}</span>
+        <span class="rc-sp-pill">${u.skillEmoji} ${skStatus}</span>
+      </div>
+      <div class="rc-stamina-track" style="width:146px">
+        <div class="rc-stamina-fill ${u.panting ? 'low' : ''}" style="width:${Math.round(u.staminaRatio * 100)}%"></div>
+      </div>
+    `;
+  }
+
+  private updateMinimap(snap: RaceHudSnapshot): void {
+    const b = snap.minimapBounds;
+    const spanX = Math.max(1, b.maxX - b.minX);
+    const spanZ = Math.max(1, b.maxZ - b.minZ);
+    const scale = 92 / Math.max(spanX, spanZ);
+    const ox = (120 - spanX * scale) / 2;
+    const oz = (120 - spanZ * scale) / 2;
+    const toSvg = (x: number, z: number) => ({
+      sx: ox + (x - b.minX) * scale,
+      sy: oz + (z - b.minZ) * scale,
+    });
+
+    const mmKey = `${snap.themeId}_${snap.selectedSpecies}_${snap.minimapShortcuts.length}_${snap.minimapShortcuts[0]?.points[0]?.x.toFixed(0) ?? 0}`;
+    if (this.lastMinimapKey !== mmKey && snap.minimapTrack.length > 0) {
+      this.lastMinimapKey = mmKey;
+      const d =
+        snap.minimapTrack
+          .map((pt, i) => {
+            const { sx, sy } = toSvg(pt.x, pt.z);
+            return `${i === 0 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`;
+          })
+          .join(' ') + ' Z';
+      this.minimapShadowPath.setAttribute('d', d);
+      this.minimapPath.setAttribute('d', d);
+      // Highlight THIS animal's exclusive unlocked ecological shortcuts brightly; subtly dim locked habitats!
+      const sortedSc = [...snap.minimapShortcuts].sort((a, b) => Number(a.unlocked) - Number(b.unlocked));
+      this.minimapShortcutsG.innerHTML = sortedSc
+        .map((sc) => {
+          const sd = sc.points
+            .map((pt, i) => {
+              const { sx, sy } = toSvg(pt.x, pt.z);
+              return `${i === 0 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`;
+            })
+            .join(' ');
+          if (sc.unlocked) {
+            return `
+              <path d="${sd}" fill="none" stroke="rgba(255,250,210,0.9)" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="${sd}" fill="none" stroke="${sc.color}" stroke-width="3.6" stroke-dasharray="4.5 2.8" stroke-linecap="round" stroke-linejoin="round" />
+            `;
+          }
+          return `
+            <path d="${sd}" fill="none" stroke="rgba(16,24,34,0.42)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="${sd}" fill="none" stroke="${sc.color}" stroke-opacity="0.34" stroke-width="1.8" stroke-dasharray="2.5 3.5" stroke-linecap="round" stroke-linejoin="round" />
+          `;
+        })
+        .join('');
+      const st = toSvg(snap.minimapStart.x, snap.minimapStart.z);
+      this.minimapStartDot.setAttribute('cx', st.sx.toFixed(1));
+      this.minimapStartDot.setAttribute('cy', st.sy.toFixed(1));
+    }
+
+    this.minimapDotsG.innerHTML = snap.minimapDots
+      .map((dot) => {
+        const { sx, sy } = toSvg(dot.x, dot.z);
+        return dot.playerSlot > 0
+          ? `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="6.8" fill="#fffdf8" stroke="${dot.playerSlot === 1 ? '#ff4f33' : '#2f82e6'}" stroke-width="3" />`
+          : `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="4.2" fill="${dot.color}" stroke="#162028" stroke-width="1.4" />`;
+      })
+      .join('');
+  }
+
+  public showWhisper(text: string): void {
+    this.whisperEl.textContent = text;
+    this.whisperEl.classList.remove('hidden');
+    if (this.whisperTimer) window.clearTimeout(this.whisperTimer);
+    this.whisperTimer = window.setTimeout(() => {
+      this.whisperEl.classList.add('hidden');
+    }, 3400);
+  }
+
+  public showFinish(summary: RaceFinishSummary): void {
+    const medal = summary.rank === 1 ? '🥇' : summary.rank === 2 ? '🥈' : summary.rank === 3 ? '🥉' : '🏅';
+    const headlineTitle =
+      summary.playerCount === 2
+        ? `🏆 胜者：${summary.winnerLabel}！`
+        : `第 ${summary.rank} 名 · ${['冠军！', '亚军！', '季军！', '第四名', '第五名'][summary.rank - 1] ?? ''}`;
+
+    const rows = summary.standings
+      .map(
+        (s) => `
+        <div class="rc-st-row ${s.playerSlot > 0 ? 'me' : ''}">
+          <span class="rc-st-rank">#${s.rank}</span>
+          <span class="rc-st-avatar">${renderAnimalAvatarSvg(s.species)}</span>
+          <span class="rc-st-who">${s.name}${s.playerSlot === 1 ? ' (P1)' : s.playerSlot === 2 ? ' (P2)' : ''} ${s.loot ? s.loot.emoji : ''}</span>
+          <span class="rc-st-time">${s.finishTime !== null ? formatTime(s.finishTime) : '冲刺中'}</span>
+        </div>
+      `,
+      )
+      .join('');
+
+    const candidHtml = summary.candidMoment
+      ? `
+        <div class="rc-polaroid rc-pol-candid">
+          <span class="rc-pol-badge candid">最佳社死瞬间</span>
+          <img src="${summary.candidMoment.dataUrl}" alt="${summary.candidMoment.caption}" />
+          <div class="rc-pol-title">${summary.candidMoment.caption}</div>
+        </div>
+      `
+      : '';
+
+    this.finishModal.innerHTML = `
+      <div class="rc-finish-sheet">
+        <div class="rc-gazette-masthead">
+          <span class="rc-gazette-name">THE COUNTRYSIDE GAZETTE · 乡间动物竞速周末特刊</span>
+          <span class="rc-gazette-issue">${summary.themeName} 专版</span>
+        </div>
+
+        <div class="rc-finish-grid">
+          <div class="rc-finish-photo-col">
+            <div class="rc-polaroid">
+              <span class="rc-pol-badge">${summary.stolenLoot ? '赃物头版' : '冲线抓拍'}</span>
+              <img src="${summary.photoDataUrl}" alt="${summary.headline}" />
+              <div class="rc-pol-title">${summary.headline}</div>
+              <div class="rc-pol-sub">${summary.subline}</div>
+            </div>
+            ${candidHtml}
+            <a class="rc-dl-link" href="${summary.photoDataUrl}" download="goose_dash_finish.jpg">💾 保存冲线拍立得</a>
+          </div>
+
+          <div class="rc-finish-info-col">
+            <div class="rc-medal-head">
+              <span class="rc-medal">${medal}</span>
+              <div>
+                <h2>${headlineTitle} ${summary.bounty?.done ? '<span class="rc-bounty-medal">🏅 最佳整活王</span>' : ''}</h2>
+                <div class="rc-time-summary">
+                  ${summary.themeName} · 用时 <b>${formatTime(summary.finishTime)}</b>
+                  ${summary.isNewBest ? '<span class="rc-new-best">✨ 新纪录</span>' : summary.bestTime ? ` · 最佳 ${formatTime(summary.bestTime)}` : ''}
+                </div>
+              </div>
+            </div>
+            <div class="rc-standings">${rows}</div>
+            <div class="rc-finish-actions">
+              <button class="rc-start-btn" id="rc-again-btn">${UI_ICONS.flag}<span>再跑一局</span></button>
+              <button class="rc-sec-btn" id="rc-switch-btn">${UI_ICONS.home}<span>换赛道 / 换动物</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.finishModal.classList.remove('hidden');
+    this.finishModal.querySelector('#rc-again-btn')!.addEventListener('click', () => {
+      this.finishModal.classList.add('hidden');
+      this.cb.onStartRace();
+    });
+    this.finishModal.querySelector('#rc-switch-btn')!.addEventListener('click', () => {
+      this.finishModal.classList.add('hidden');
+      this.cb.onReturnToSelect();
+    });
+  }
+}

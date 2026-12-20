@@ -1,0 +1,4064 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { createAtmosphericSkyMaterial, createStylizedOceanMaterial } from './cinemaShaders';
+import { fabricMat, glossMat, matteMat, metalMat, plushMat, shinglePbrMat, softWaterMat, woodPbrMat } from './gooseArt';
+import { getBiomeGroundPbr, getBiomeRoadPbr, getWaterNormalMap, PbrTextureSet } from './pbrTextures';
+import {
+  createCheeseWheelMesh,
+  createDestructibleCrateStackMesh,
+  createGoldenAppleMesh,
+  createHayBaleMesh,
+  createMysteryGateMesh,
+  createPicnicItemBoxMesh,
+  createShortcutSignMesh,
+  createSkyBoostRingMesh,
+  createSweeperBarMesh,
+  createUpdraftColumnMesh,
+  createVillageLootMesh,
+  createVillageTractorMesh,
+  createWhoopeeCushionMesh,
+  EcoShortcutKind,
+  LootKind,
+} from './raceArt';
+
+/**
+ * 6 Radically Distinct Untitled-Goose-Game Style Matte-Pastel Storybook Circuits!
+ * Each track has its OWN unique spline layout, elevation rollercoaster, ground world
+ * (meadow / ocean / autumn canyon / alpine snow / desert dunes / floating cloud sky),
+ * bespoke 3D landmarks (lighthouse, boats, drive-through barn, snowmen, sandstone arch,
+ * cacti, hot-air balloons, sakura trees), AND distinct gameplay physics modifier!
+ */
+
+export type TrackThemeId =
+  | 'village'
+  | 'seaside_harbor'
+  | 'autumn_farm'
+  | 'snow_onsen'
+  | 'desert_canyon'
+  | 'sakura_sky';
+
+export interface TrackThemeMeta {
+  id: TrackThemeId;
+  name: string;
+  emoji: string;
+  tag: string;
+  desc: string;
+  skyHex: number;
+  groundHex: number;
+  hillHexA: number;
+  hillHexB: number;
+  roadHex: number;
+  curbHex: number;
+  waterHex: number;
+  fenceHex: number;
+  slippery: boolean;
+  lowGravity: boolean;
+  speedBonus: number;
+}
+
+export const TRACK_THEME_LIST: TrackThemeId[] = [
+  'village',
+  'seaside_harbor',
+  'autumn_farm',
+  'snow_onsen',
+  'desert_canyon',
+  'sakura_sky',
+];
+
+export const TRACK_THEMES: Record<TrackThemeId, TrackThemeMeta> = {
+  village: {
+    id: 'village',
+    name: '英伦湖畔村',
+    emoji: '🌿',
+    tag: '经典均衡',
+    desc: '经典乡间环道 · 鸭子池塘、陶红小屋与旋转大风车',
+    skyHex: 0x5ba8e2,
+    groundHex: 0x7cb856,
+    hillHexA: 0x67a34b,
+    hillHexB: 0x528b3f,
+    roadHex: 0xe6d6b8,
+    curbHex: 0xc9553b,
+    waterHex: 0x2a9cb2,
+    fenceHex: 0xf7f1e3,
+    slippery: false,
+    lowGravity: false,
+    speedBonus: 0,
+  },
+  seaside_harbor: {
+    id: 'seaside_harbor',
+    name: '阳光海港栈道',
+    emoji: '⚓',
+    tag: '跨海高速',
+    desc: '全海上木栈道 · 灯塔帆船、横行大螃蟹与海风加速！',
+    skyHex: 0x4ba1e6,
+    groundHex: 0x1b8aa8, // Rich sunlit Mediterranean turquoise ocean!
+    hillHexA: 0xebd29e, // Warm sunlit sand islands
+    hillHexB: 0xdcbf86,
+    roadHex: 0xc8955c, // Deep-grooved timber boardwalk!
+    curbHex: 0xd94e3c,
+    waterHex: 0x1a8aaa,
+    fenceHex: 0xf9f4ea,
+    slippery: false,
+    lowGravity: false,
+    speedBonus: 1.0,
+  },
+  autumn_farm: {
+    id: 'autumn_farm',
+    name: '秋日南瓜峡谷',
+    emoji: '🎃',
+    tag: '急弯隧道',
+    desc: '穿梭巨型红谷仓隧道 · 陡坡发卡弯与满地巨型南瓜王',
+    skyHex: 0xe89b5d,
+    groundHex: 0xb88640,
+    hillHexA: 0xa46d30,
+    hillHexB: 0xb85a2b,
+    roadHex: 0xdba972,
+    curbHex: 0xb53f2d,
+    waterHex: 0x448f98,
+    fenceHex: 0xdec096,
+    slippery: false,
+    lowGravity: false,
+    speedBonus: 0.4,
+  },
+  snow_onsen: {
+    id: 'snow_onsen',
+    name: '雪地温泉雪山',
+    emoji: '❄️',
+    tag: '冰雪滑铲',
+    desc: '高山之字盘山路 · 粉雪超远肚皮滑铲、胖雪人与温泉喷泉',
+    skyHex: 0x62a5de,
+    groundHex: 0xdceaf2,
+    hillHexA: 0xbed4e4,
+    hillHexB: 0xa4c1d6,
+    roadHex: 0xd0e2f0,
+    curbHex: 0x3b80ad,
+    waterHex: 0x2ec0cc,
+    fenceHex: 0xf8fbfc,
+    slippery: true,
+    lowGravity: false,
+    speedBonus: 0.5,
+  },
+  desert_canyon: {
+    id: 'desert_canyon',
+    name: '沙漠仙人掌峡谷',
+    emoji: '🏜️',
+    tag: '过山车跳坡',
+    desc: '剧烈起伏沙丘赛道 · 赤岩天然拱门、仙人掌与风滚草',
+    skyHex: 0xe89758,
+    groundHex: 0xd8995a,
+    hillHexA: 0xc26c3e,
+    hillHexB: 0xad552f,
+    roadHex: 0xcf844e,
+    curbHex: 0xf8ebd0,
+    waterHex: 0x30b2b0,
+    fenceHex: 0xb58050,
+    slippery: false,
+    lowGravity: false,
+    speedBonus: 0.6,
+  },
+  sakura_sky: {
+    id: 'sakura_sky',
+    name: '樱花浮空云端',
+    emoji: '🌸',
+    tag: '低重力飞翔',
+    desc: '云海上的四叶草浮空赛道 · 低重力超高飞跃与热气球！',
+    skyHex: 0x73b6ec,
+    groundHex: 0x99cae8, // Luminous sky-sea below floating clouds!
+    hillHexA: 0xfcf8fc,
+    hillHexB: 0xf0e7f5,
+    roadHex: 0xf4dfe3,
+    curbHex: 0xd96e8c,
+    waterHex: 0x5cc2dc,
+    fenceHex: 0xfff8fa,
+    slippery: false,
+    lowGravity: true,
+    speedBonus: 0.7,
+  },
+};
+
+export interface TrackFrame {
+  s: number;
+  point: THREE.Vector3;
+  tangent: THREE.Vector3;
+  right: THREE.Vector3;
+  y: number;
+}
+
+export interface BoostPad {
+  s: number;
+  lateral: number;
+  pos: THREE.Vector3;
+  radius: number;
+  mesh: THREE.Group;
+}
+
+export interface JumpPad {
+  s: number;
+  lateral: number;
+  pos: THREE.Vector3;
+  radius: number;
+  mesh: THREE.Group;
+}
+
+export interface MudPuddle {
+  s: number;
+  lateral: number;
+  pos: THREE.Vector3;
+  radius: number;
+}
+
+export interface SpecialLane {
+  kind: 'water_lane' | 'hedge_tunnel' | 'mud_shortcut' | 'updraft_ramp';
+  s: number;
+  lateral: number;
+  pos: THREE.Vector3;
+  radius: number;
+  length?: number;
+  clearanceY?: number;
+  dir?: THREE.Vector3;
+}
+
+export type ShortcutCorridorKind = EcoShortcutKind;
+
+export interface ShortcutCorridorFrame {
+  t: number;
+  point: THREE.Vector3;
+  tangent: THREE.Vector3;
+  right: THREE.Vector3;
+  y: number;
+}
+
+export interface ShortcutCorridor {
+  id: number;
+  kind: ShortcutCorridorKind;
+  label: string;
+  icon: string;
+  colorHex: string;
+  allowedLabel: string;
+  rejectMsg: string;
+  sStart: number;
+  sEnd: number;
+  sideSign: number; // +1 = right side of road, -1 = left side of road
+  halfWidth: number;
+  elevated: boolean;
+  gaps?: [number, number][];
+  entryPos: THREE.Vector3;
+  exitPos: THREE.Vector3;
+  frames: ShortcutCorridorFrame[];
+}
+
+export interface ShortcutProjection {
+  corridor: ShortcutCorridor;
+  t: number;
+  lateral: number;
+  frame: ShortcutCorridorFrame;
+}
+
+export interface SolidCollider {
+  x: number;
+  z: number;
+  y: number;
+  radius: number;
+  height: number;
+  kind: 'building' | 'pillar' | 'tree' | 'barrel' | 'rock';
+}
+
+export interface SmashGate {
+  id: number;
+  s: number;
+  lateral: number;
+  pos: THREE.Vector3;
+  halfWidth: number;
+  depth: number;
+  group: THREE.Group;
+  crates: {
+    mesh: THREE.Mesh;
+    homePos: THREE.Vector3;
+    homeRotY: number;
+    vel: THREE.Vector3;
+    angVel: THREE.Vector3;
+  }[];
+  brokenTimer: number;
+}
+
+export interface AerialRing {
+  id: number;
+  s: number;
+  lateral: number;
+  pos: THREE.Vector3;
+  radius: number;
+  mesh: THREE.Group;
+}
+
+export interface SweeperBar {
+  id: number;
+  s: number;
+  lateral: number;
+  pos: THREE.Vector3;
+  armLen: number;
+  angle: number;
+  angSpeed: number;
+  root: THREE.Group;
+  arm: THREE.Group;
+}
+
+export interface WhoopeePad {
+  id: number;
+  s: number;
+  lateral: number;
+  pos: THREE.Vector3;
+  radius: number;
+  mesh: THREE.Group;
+  squash: number;
+}
+
+export interface MysteryGate {
+  id: number;
+  s: number;
+  lateral: number;
+  pos: THREE.Vector3;
+  radius: number;
+  mesh: THREE.Group;
+}
+
+export interface RollingCheese {
+  id: number;
+  s: number;
+  lateral: number;
+  baseLat: number;
+  speed: number;
+  phase: number;
+  pos: THREE.Vector3;
+  mesh: THREE.Group;
+  radius: number;
+}
+
+export type TrackMutatorId =
+  | 'normal'
+  | 'apple_feast'
+  | 'bouncy_world'
+  | 'wind_storm'
+  | 'chaos_gadgets'
+  | 'item_party';
+
+export interface TrackMutatorMeta {
+  id: TrackMutatorId;
+  name: string;
+  emoji: string;
+  desc: string;
+}
+
+export const TRACK_MUTATORS: TrackMutatorMeta[] = [
+  { id: 'normal', name: '经典欢乐大乱斗', emoji: '🎲', desc: '全生态捷径、拳击大摆臂、放屁垫与盲盒门随机刷新！' },
+  { id: 'apple_feast', name: '苹果狂欢大丰收', emoji: '🍎', desc: '满地红苹果加倍刷新，全场疯狂吃果变巨兽！' },
+  { id: 'bouncy_world', name: '超级弹弹乐天地', emoji: '🎈', desc: '放屁垫与弹射蘑菇弹力 +25%，人人都能飞天夺空环！' },
+  { id: 'wind_storm', name: '呼啸大顺风局', emoji: '🌪️', desc: '全场顺风加速、风洞浮力大涨，滑翔动物起飞爽爆！' },
+  { id: 'chaos_gadgets', name: '整蛊机关大暴走', emoji: '🥊', desc: '额外刷出拳击大摆臂、滚滚巨型芝士与盲盒传送门！' },
+  { id: 'item_party', name: '野餐篮道具狂欢节', emoji: '🧺', desc: '野餐篮刷新速度快一倍，满场龙卷风肥皂泡蜜蜂齐飞！' },
+];
+
+export interface LootSpawn {
+  id: number;
+  kind: LootKind;
+  s: number;
+  lateral: number;
+  pos: THREE.Vector3;
+  mesh: THREE.Group;
+  respawnTimer: number;
+}
+
+export interface PicnicBoxSpawn {
+  id: number;
+  s: number;
+  lateral: number;
+  pos: THREE.Vector3;
+  mesh: THREE.Group;
+  respawnTimer: number;
+}
+
+export interface ApplePickup {
+  id: number;
+  s: number;
+  lateral: number;
+  pos: THREE.Vector3;
+  mesh: THREE.Group;
+  respawnTimer: number;
+}
+
+export interface RollingHayBale {
+  s: number;
+  phase: number;
+  speed: number;
+  amp: number;
+  pos: THREE.Vector3;
+  mesh: THREE.Group;
+  radius: number;
+}
+
+export interface CrossingChicken {
+  s: number;
+  phase: number;
+  speed: number;
+  amp: number;
+  pos: THREE.Vector3;
+  mesh: THREE.Group;
+  stunTimer: number;
+  isCrab?: boolean;
+}
+
+export interface TractorHazard {
+  active: boolean;
+  s: number;
+  lateral: number;
+  speed: number;
+  pos: THREE.Vector3;
+  mesh: THREE.Group;
+  radius: number;
+}
+
+export interface RaceTrack {
+  theme: TrackThemeMeta;
+  mutator: TrackMutatorMeta;
+  root: THREE.Group;
+  totalLength: number;
+  halfWidth: number;
+  samples: TrackFrame[];
+  minimapPoints: { x: number; z: number }[];
+  minimapShortcuts: { kind: ShortcutCorridorKind; color: string; points: { x: number; z: number }[] }[];
+  minimapBounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  boostPads: BoostPad[];
+  jumpPads: JumpPad[];
+  mudPuddles: MudPuddle[];
+  specialLanes: SpecialLane[];
+  shortcutPaths: ShortcutCorridor[];
+  solidColliders: SolidCollider[];
+  smashGates: SmashGate[];
+  aerialRings: AerialRing[];
+  sweeperBars: SweeperBar[];
+  whoopeePads: WhoopeePad[];
+  mysteryGates: MysteryGate[];
+  cheeseWheels: RollingCheese[];
+  lootSpawns: LootSpawn[];
+  itemBoxes: PicnicBoxSpawn[];
+  apples: ApplePickup[];
+  hayBales: RollingHayBale[];
+  chickens: CrossingChicken[];
+  tractor: TractorHazard;
+  hoseCenter: THREE.Vector3;
+  hoseRadius: number;
+  startLanterns: THREE.Mesh[];
+  windmillTurbo: boolean;
+  triggerSmashGate: (gate: SmashGate, impactDir: THREE.Vector3) => void;
+  sampleAt: (s: number) => TrackFrame;
+  projectToShortcut: (x: number, z: number) => ShortcutProjection | null;
+  projectToTrack: (x: number, z: number, hintS?: number) => {
+    s: number;
+    lateral: number;
+    frame: TrackFrame;
+  };
+  update: (time: number, dt: number) => void;
+}
+
+// ==================== PROCEDURAL STORYBOOK CANVAS TEXTURES (ZERO EXTERNAL ASSETS!) ====================
+let cachedBannerTex: THREE.CanvasTexture | null = null;
+let cachedChevronTex: THREE.CanvasTexture | null = null;
+let cachedWorldAoTex: THREE.CanvasTexture | null = null;
+
+function addWorldGroundAo(parent: THREE.Group, radius: number, y = 0.04): void {
+  if (!cachedWorldAoTex) {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d')!;
+    const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 31);
+    grad.addColorStop(0, 'rgba(14, 24, 18, 0.48)');
+    grad.addColorStop(0.55, 'rgba(14, 24, 18, 0.22)');
+    grad.addColorStop(1, 'rgba(14, 24, 18, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    cachedWorldAoTex = new THREE.CanvasTexture(c);
+  }
+  const disc = new THREE.Mesh(
+    new THREE.PlaneGeometry(radius * 2, radius * 2),
+    new THREE.MeshBasicMaterial({ map: cachedWorldAoTex, transparent: true, depthWrite: false }),
+  );
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = y;
+  parent.add(disc);
+}
+
+/** Sculpted organic multi-peak mountain ridge / coastal headland / desert mesa (zero pointy pyramid cones!) */
+function createRidgedMountain(
+  radius: number,
+  height: number,
+  baseHex: number,
+  midHex: number,
+  peakHex: number,
+  seed: number,
+  mesa = false,
+): THREE.Mesh {
+  const geo = mesa
+    ? new THREE.CylinderGeometry(radius * 0.56, radius, height, 24, 6, false)
+    : new THREE.SphereGeometry(radius, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.54);
+  const pos = geo.attributes.position;
+  const colArr = new Float32Array(pos.count * 3);
+  const cBase = new THREE.Color(baseHex);
+  const cMid = new THREE.Color(midHex);
+  const cPeak = new THREE.Color(peakHex);
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    if (!mesa) {
+      // Stretch hemisphere into natural sweeping multi-ridge mountain silhouette (soft sculpted summit, never sharp cone!)
+      const ny = Math.max(0, y / radius);
+      const ang = Math.atan2(z, x);
+      const ridge =
+        Math.sin(ang * 2 + seed) * 0.24 +
+        Math.cos(ang * 3 - seed * 1.4) * 0.14 +
+        Math.sin(ang * 5 + ny * 3.2 + seed) * 0.07;
+      const shoulder = Math.sin(ny * Math.PI * 0.5);
+      x *= 1.18 + ridge * (1 - ny * 0.35);
+      z *= 0.92 + ridge * 0.85 * (1 - ny * 0.35);
+      y = (shoulder * height * (0.86 + Math.sin(ang * 2 + seed) * 0.14 + Math.cos(ang * 3 + seed) * 0.08)) - height * 0.12;
+      pos.setXYZ(i, x, y, z);
+
+      const t = THREE.MathUtils.clamp((y + height * 0.12) / height, 0, 1);
+      if (t < 0.45) tmp.copy(cBase).lerp(cMid, t / 0.45);
+      else tmp.copy(cMid).lerp(cPeak, (t - 0.45) / 0.55);
+    } else {
+      const t = THREE.MathUtils.clamp((y + height * 0.5) / height, 0, 1);
+      const ang = Math.atan2(z, x);
+      const ridge = Math.sin(ang * 3 + seed) * 0.15 + Math.cos(ang * 5 - seed) * 0.08;
+      x *= 1 + ridge * (1 - t * 0.4);
+      z *= 1 + ridge * (1 - t * 0.4);
+      pos.setXYZ(i, x, y, z);
+      if (t < 0.45) tmp.copy(cBase).lerp(cMid, t / 0.45);
+      else tmp.copy(cMid).lerp(cPeak, (t - 0.45) / 0.55);
+    }
+    colArr[i * 3] = tmp.r;
+    colArr[i * 3 + 1] = tmp.g;
+    colArr[i * 3 + 2] = tmp.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+  geo.computeVertexNormals();
+  return new THREE.Mesh(
+    geo,
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.92,
+      metalness: 0.0,
+      envMapIntensity: 0.45,
+    }),
+  );
+}
+
+let cachedFoamRingTex: THREE.CanvasTexture | null = null;
+function getSoftSurfFoamTexture(): THREE.CanvasTexture {
+  if (cachedFoamRingTex) return cachedFoamRingTex;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 42, 64, 64, 63);
+  grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
+  grad.addColorStop(0.32, 'rgba(240, 252, 255, 0.72)');
+  grad.addColorStop(0.58, 'rgba(255, 255, 255, 0.92)');
+  grad.addColorStop(0.82, 'rgba(220, 248, 255, 0.25)');
+  grad.addColorStop(1.0, 'rgba(220, 248, 255, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  cachedFoamRingTex = new THREE.CanvasTexture(c);
+  return cachedFoamRingTex;
+}
+
+/** Graceful sloped LatheGeometry sandy beach island with feathered animated ocean surf foam rings! */
+function createSlopedSandIsland(radius: number): { group: THREE.Group; foamA: THREE.Mesh; foamB: THREE.Mesh } {
+  const group = new THREE.Group();
+  const pts = [
+    new THREE.Vector2(0.0, 1.35),
+    new THREE.Vector2(radius * 0.45, 1.22),
+    new THREE.Vector2(radius * 0.78, 0.85),
+    new THREE.Vector2(radius * 0.96, 0.25),
+    new THREE.Vector2(radius * 1.15, -0.55),
+  ];
+  const sandMesh = new THREE.Mesh(
+    new THREE.LatheGeometry(pts, 28),
+    matteMat(0xeed7a3, 0.88),
+  );
+  sandMesh.receiveShadow = true;
+  group.add(sandMesh);
+
+  // Two soft feathered gradient surf-foam waves lapping the sandy shoreline!
+  const foamTex = getSoftSurfFoamTexture();
+  const makeFoam = (outerR: number, opacity: number) => {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(outerR * 2, outerR * 2),
+      new THREE.MeshBasicMaterial({
+        map: foamTex,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+      }),
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0.09;
+    return m;
+  };
+  const foamA = makeFoam(radius * 1.18, 0.65);
+  const foamB = makeFoam(radius * 1.26, 0.42);
+  group.add(foamA, foamB);
+  return { group, foamA, foamB };
+}
+
+/** Gliding 3D white Coastal Seagull with animated flapping wings! */
+function createSeagullMesh(): { root: THREE.Group; wingL: THREE.Mesh; wingR: THREE.Mesh } {
+  const root = new THREE.Group();
+  const white = matteMat(0xfdfcf8, 0.72);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.55, 6, 10), white);
+  body.rotation.x = Math.PI / 2;
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.2, 6), glossMat(0xf08c32, 0.25));
+  beak.rotation.x = Math.PI / 2;
+  beak.position.z = 0.4;
+  const wGeo = new THREE.BoxGeometry(0.85, 0.04, 0.26);
+  wGeo.translate(0.42, 0, 0);
+  const wingR = new THREE.Mesh(wGeo, white);
+  wingR.position.set(0.06, 0.04, 0);
+  const wGeoL = new THREE.BoxGeometry(0.85, 0.04, 0.26);
+  wGeoL.translate(-0.42, 0, 0);
+  const wingL = new THREE.Mesh(wGeoL, white);
+  wingL.position.set(-0.06, 0.04, 0);
+  root.add(body, beak, wingL, wingR);
+  return { root, wingL, wingR };
+}
+
+/** Builds a crossed 3-blade stylized 3D grass tuft geometry for wind-swaying InstancedMesh! */
+function createGrassTuftGeometry(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const bladeSpecs = [
+    { rot: 0, tilt: 0.16, h: 0.62, w: 0.15, offX: 0, offZ: 0 },
+    { rot: 2.09, tilt: 0.22, h: 0.52, w: 0.14, offX: 0.08, offZ: 0.05 },
+    { rot: 4.18, tilt: 0.2, h: 0.56, w: 0.14, offX: -0.07, offZ: 0.06 },
+  ];
+  for (const b of bladeSpecs) {
+    const c = Math.cos(b.rot);
+    const s = Math.sin(b.rot);
+    const lx = -b.w * c + b.offX;
+    const lz = -b.w * s + b.offZ;
+    const rx = b.w * c + b.offX;
+    const rz = b.w * s + b.offZ;
+    const tx = b.offX + s * b.tilt;
+    const tz = b.offZ - c * b.tilt;
+    positions.push(lx, 0, lz, rx, 0, rz, tx, b.h, tz);
+    uvs.push(0, 0, 1, 0, 0.5, 1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Custom GLSL Wind-Swaying Sunlit 3D Grass Material (Breath of the Wild × Animal Crossing!) */
+function createSwayingGrassMaterial(baseHex: number, tipHex: number, sunDir: THREE.Vector3): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uBaseColor: { value: new THREE.Color(baseHex) },
+      uTipColor: { value: new THREE.Color(tipHex) },
+      uSunDir: { value: sunDir.clone().normalize() },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      varying float vH;
+      varying vec3 vColorTint;
+
+      void main() {
+        vH = uv.y;
+        #ifdef USE_INSTANCING_COLOR
+          vColorTint = instanceColor;
+        #else
+          vColorTint = vec3(1.0);
+        #endif
+
+        vec3 p = position;
+        vec4 worldBase = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        // Rolling meadow wind wave bending only the upper blade tips!
+        float gust = sin(uTime * 2.3 + worldBase.x * 0.22 + worldBase.z * 0.19) * 0.16
+                   + cos(uTime * 3.7 + worldBase.x * 0.45) * 0.05;
+        p.x += gust * uv.y * uv.y;
+        p.z += gust * 0.55 * uv.y * uv.y;
+
+        vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uBaseColor;
+      uniform vec3 uTipColor;
+      varying float vH;
+      varying vec3 vColorTint;
+
+      void main() {
+        // Rich AO darkened roots -> glowing sunlit golden-green tips!
+        vec3 col = mix(uBaseColor * 0.72, uTipColor * 1.15, smoothstep(0.0, 1.0, vH));
+        col *= vColorTint;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+}
+
+function getStartBannerTexture(): THREE.CanvasTexture {
+  if (cachedBannerTex) return cachedBannerTex;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 96;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#fcf8ee';
+  ctx.fillRect(0, 0, 512, 96);
+  ctx.fillStyle = '#cf5c43';
+  ctx.fillRect(0, 0, 512, 12);
+  ctx.fillRect(0, 84, 512, 12);
+  // Mini checkered side patches
+  for (let r = 0; r < 4; r++) {
+    for (let col = 0; col < 3; col++) {
+      ctx.fillStyle = (r + col) % 2 === 0 ? '#27302d' : '#fcf8ee';
+      ctx.fillRect(10 + col * 14, 20 + r * 14, 14, 14);
+      ctx.fillRect(460 + col * 14, 20 + r * 14, 14, 14);
+    }
+  }
+  ctx.fillStyle = '#252e2b';
+  ctx.font = '900 36px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('GOOSE GRAND PRIX', 256, 50);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedBannerTex = tex;
+  return tex;
+}
+
+function getChevronSignTexture(): THREE.CanvasTexture {
+  if (cachedChevronTex) return cachedChevronTex;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#f8f2e4';
+  ctx.fillRect(0, 0, 128, 64);
+  ctx.strokeStyle = '#cf5c43';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 120, 56);
+  ctx.strokeStyle = '#cf5c43';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  [36, 68, 100].forEach((x) => {
+    ctx.beginPath();
+    ctx.moveTo(x - 14, 16);
+    ctx.lineTo(x, 32);
+    ctx.lineTo(x - 14, 48);
+    ctx.stroke();
+  });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedChevronTex = tex;
+  return tex;
+}
+
+function createWildflowerPatch(colors: number[]): THREE.Group {
+  const g = new THREE.Group();
+  const leafMat = matteMat(0x639854);
+  const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), leafMat);
+  tuft.scale.set(1.25, 0.42, 1.25);
+  tuft.position.y = 0.12;
+  g.add(tuft);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const fl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), glossMat(colors[i % colors.length], 0.35));
+    fl.position.set(Math.cos(a) * 0.28, 0.28 + (i % 2) * 0.08, Math.sin(a) * 0.28);
+    g.add(fl);
+  }
+  return g;
+}
+
+function createStoneLantern(): THREE.Group {
+  const g = new THREE.Group();
+  const stone = matteMat(0x9ca4a8, 0.9);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 0.4, 8), stone);
+  base.position.y = 0.2;
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 1.1, 8), stone);
+  post.position.y = 0.95;
+  const glow = new THREE.Mesh(
+    new THREE.BoxGeometry(0.48, 0.52, 0.48),
+    new THREE.MeshBasicMaterial({ color: 0xffe69c }),
+  );
+  glow.position.y = 1.72;
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.48, 6), stone);
+  roof.position.y = 2.18;
+  g.add(base, post, glow, roof);
+  return g;
+}
+
+function createBeachUmbrella(colorA: number): THREE.Group {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 8), woodPbrMat(0xf2e2c8));
+  pole.position.y = 1.3;
+  pole.castShadow = true;
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(1.75, 0.65, 10), fabricMat(colorA));
+  cap.position.y = 2.55;
+  cap.castShadow = true;
+  cap.receiveShadow = true;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.72, 0.06, 6, 16), fabricMat(0xfdfaf2));
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 2.24;
+  g.add(pole, cap, rim);
+  return g;
+}
+
+// ==================== BESPOKE TOYBOX LANDMARK BUILDERS FOR ALL 6 WORLDS ====================
+function createTree(scale: number, color: number, style: 'round' | 'pine' | 'palm' | 'sakura' | 'cactus'): THREE.Group {
+  const g = new THREE.Group();
+  if (style !== 'palm') addWorldGroundAo(g, 1.55 * scale);
+  if (style === 'cactus') {
+    const cMat = matteMat(0x699d62, 0.84);
+    const main = new THREE.Mesh(new THREE.CapsuleGeometry(0.42 * scale, 2.55 * scale, 10, 16), cMat);
+    main.position.y = 1.48 * scale;
+    main.castShadow = true;
+    const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.28 * scale, 1.05 * scale, 8, 12), cMat);
+    armL.position.set(-0.68 * scale, 1.62 * scale, 0);
+    armL.rotation.z = 0.55;
+    armL.castShadow = true;
+    const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.26 * scale, 0.92 * scale, 8, 12), cMat);
+    armR.position.set(0.66 * scale, 1.98 * scale, 0);
+    armR.rotation.z = -0.5;
+    armR.castShadow = true;
+    // Blooming Cactus Crown Flower!
+    const fCol = glossMat(0xf47a96, 0.35);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.14 * scale, 8, 8), fCol);
+      p.position.set(Math.cos(a) * 0.14 * scale, 2.95 * scale, Math.sin(a) * 0.14 * scale);
+      g.add(p);
+    }
+    const center = new THREE.Mesh(new THREE.SphereGeometry(0.11 * scale, 8, 8), glossMat(0xf6cf55, 0.3));
+    center.position.y = 2.98 * scale;
+    g.add(main, armL, armR, center);
+    return g;
+  }
+
+  if (style === 'palm') {
+    // Gracefully Curved Segmented Coconut Palm Trunk + Coconuts!
+    const trunkCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0.12 * scale, 1.2 * scale, 0.05 * scale),
+      new THREE.Vector3(-0.18 * scale, 2.6 * scale, -0.05 * scale),
+      new THREE.Vector3(-0.42 * scale, 3.8 * scale, 0),
+    ]);
+    const trunk = new THREE.Mesh(new THREE.TubeGeometry(trunkCurve, 14, 0.24 * scale, 12, false), matteMat(0xb88959, 0.9));
+    trunk.castShadow = true;
+    g.add(trunk);
+    // 3 Cute Coconuts tucked under the fronds
+    const cocoMat = matteMat(0x6e4a2f, 0.8);
+    [-0.18, 0.14, 0.0].forEach((cx, idx) => {
+      const coco = new THREE.Mesh(new THREE.SphereGeometry(0.22 * scale, 10, 8), cocoMat);
+      coco.position.set((-0.42 + cx) * scale, 3.65 * scale, (idx === 2 ? 0.18 : -0.1) * scale);
+      g.add(coco);
+    });
+    const frondMat = matteMat(0x6ca45c, 0.82);
+    const frondLight = matteMat(0x82b86c, 0.82);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      const fg = new THREE.Group();
+      fg.position.set(-0.42 * scale, 3.82 * scale, 0);
+      fg.rotation.y = a;
+      const fCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0.9 * scale, 0.35 * scale, 0),
+        new THREE.Vector3(1.9 * scale, -0.25 * scale, 0),
+      ]);
+      const leaf = new THREE.Mesh(new THREE.TubeGeometry(fCurve, 10, 0.16 * scale, 8, false), i % 2 === 0 ? frondMat : frondLight);
+      leaf.scale.set(1, 0.36, 1.65);
+      leaf.castShadow = true;
+      fg.add(leaf);
+      g.add(fg);
+    }
+    return g;
+  }
+
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22 * scale, 0.38 * scale, 2.25 * scale, 14),
+    woodPbrMat(style === 'sakura' ? 0xb59084 : 0xd0a884),
+  );
+  trunk.position.y = 1.12 * scale;
+  trunk.castShadow = true;
+  trunk.receiveShadow = true;
+  g.add(trunk);
+
+  if (style === 'pine') {
+    // Lush Smooth Bell-Skirted Storybook Pine (LatheGeometry, zero sharp 9-sided cones!)
+    const baseCol = new THREE.Color(color);
+    const lightCol = baseCol.clone().offsetHSL(0.01, 0.04, 0.08);
+    const snowMat = matteMat(0xf8fbfe, 0.88);
+    [
+      [1.3, 1.62, 1.9, baseCol],
+      [2.45, 1.28, 1.65, baseCol.clone().lerp(lightCol, 0.45)],
+      [3.45, 0.9, 1.38, lightCol],
+    ].forEach(([py, r, h, col]) => {
+      const rNum = r as number;
+      const hNum = h as number;
+      const pts = [
+        new THREE.Vector2(0.0, hNum * scale),
+        new THREE.Vector2(rNum * 0.38 * scale, hNum * 0.65 * scale),
+        new THREE.Vector2(rNum * 0.82 * scale, hNum * 0.25 * scale),
+        new THREE.Vector2(rNum * scale, 0),
+        new THREE.Vector2(rNum * 0.85 * scale, -0.1 * scale),
+      ];
+      const tier = new THREE.Mesh(new THREE.LatheGeometry(pts, 20), matteMat((col as THREE.Color).getHex(), 0.86));
+      tier.position.y = (py as number) * scale;
+      tier.castShadow = true;
+      tier.receiveShadow = true;
+      // Soft rounded snow frost cap hugging each tier!
+      const cap = new THREE.Mesh(
+        new THREE.SphereGeometry(rNum * 0.56 * scale, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        snowMat,
+      );
+      cap.scale.set(1, 0.72, 1);
+      cap.position.y = ((py as number) + hNum * 0.56) * scale;
+      g.add(tier, cap);
+    });
+    return g;
+  }
+
+  // Multi-Shade Layered Velvety Foliage Canopy (catches dappled Golden-Hour sunlight + rich emerald shadows!)
+  const mainCol = new THREE.Color(color);
+  const topCol = mainCol.clone().offsetHSL(0.015, 0.08, 0.09);
+  const lowCol = mainCol.clone().offsetHSL(-0.01, 0.02, -0.09);
+  const mMain = plushMat(mainCol.getHex(), 0.86);
+  const mTop = plushMat(topCol.getHex(), 0.82);
+  const mLow = plushMat(lowCol.getHex(), 0.9);
+  [
+    [0, 2.95, 0, 1.32, mTop],
+    [-0.82, 2.38, 0.36, 0.94, mMain],
+    [0.84, 2.42, -0.28, 0.98, mMain],
+    [0.14, 2.52, 0.8, 0.88, mLow],
+    [-0.22, 2.44, -0.78, 0.86, mLow],
+  ].forEach(([px, py, pz, r, mat]) => {
+    const s = new THREE.Mesh(new THREE.SphereGeometry((r as number) * scale, 16, 12), mat as THREE.Material);
+    s.position.set((px as number) * scale, (py as number) * scale, (pz as number) * scale);
+    s.castShadow = true;
+    s.receiveShadow = true;
+    g.add(s);
+  });
+  return g;
+}
+
+function createPastelCottage(wallColor: number, roofColor: number): THREE.Group {
+  const g = new THREE.Group();
+  addWorldGroundAo(g, 4.4);
+  const body = new THREE.Mesh(new RoundedBoxGeometry(6.2, 4.0, 4.8, 4, 0.16), matteMat(wallColor, 0.88));
+  body.position.y = 2.0;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  const plinth = new THREE.Mesh(new RoundedBoxGeometry(6.5, 0.52, 5.1, 2, 0.06), matteMat(0x9a9387, 0.92));
+  plinth.position.y = 0.26;
+  plinth.receiveShadow = true;
+  // Sculpted 3-channel PBR Roof Shingles (tinted to biome roof color!)
+  const roofTint = new THREE.Color(roofColor).lerp(new THREE.Color(0xffffff), 0.35).getHex();
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(5.35, 2.75, 4), shinglePbrMat(roofTint));
+  roof.rotation.y = Math.PI / 4;
+  roof.scale.set(1.08, 1, 0.86);
+  roof.position.y = 5.3;
+  roof.castShadow = true;
+  roof.receiveShadow = true;
+  // Cozy Stone Chimney
+  const chimney = new THREE.Mesh(new RoundedBoxGeometry(0.95, 2.2, 0.95, 2, 0.08), matteMat(0xa89b8d));
+  chimney.position.set(1.85, 5.2, -0.7);
+  chimney.castShadow = true;
+  const door = new THREE.Mesh(new RoundedBoxGeometry(1.18, 2.1, 0.18, 3, 0.06), woodPbrMat(0xbc9068));
+  door.position.set(0, 1.08, 2.42);
+  door.castShadow = true;
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), metalMat(0xf0c756));
+  knob.position.set(0.36, 1.05, 2.54);
+  [-1.85, 1.85].forEach((wx) => {
+    const f = new THREE.Mesh(new RoundedBoxGeometry(1.25, 1.15, 0.18, 2, 0.04), woodPbrMat(0x88b094));
+    f.position.set(wx, 2.3, 2.4);
+    const gl = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.86, 0.2), glossMat(0xffe9b5, 0.12));
+    gl.position.set(wx, 2.3, 2.42);
+    const sill = new THREE.Mesh(new RoundedBoxGeometry(1.38, 0.22, 0.36, 2, 0.04), woodPbrMat(0xd4a472));
+    sill.position.set(wx, 1.66, 2.5);
+    g.add(f, gl, sill);
+  });
+  g.add(plinth, body, roof, chimney, door, knob);
+  return g;
+}
+
+function createLighthouse(): THREE.Group {
+  const g = new THREE.Group();
+  const white = matteMat(0xfdfaf2, 0.82);
+  const red = matteMat(0xd95845, 0.82);
+  const iron = matteMat(0x2e353d, 0.65);
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 3.05, 1.1, 20), matteMat(0x9a968e));
+  plinth.position.y = 0.55;
+  g.add(plinth);
+  for (let i = 0; i < 5; i++) {
+    const rBot = 2.45 - i * 0.22;
+    const rTop = 2.23 - i * 0.22;
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, 2.3, 24), i % 2 === 0 ? white : red);
+    seg.position.y = 1.65 + i * 2.3;
+    seg.castShadow = true;
+    g.add(seg);
+  }
+  const deck = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.6, 0.28, 22), iron);
+  deck.position.y = 12.1;
+  const rail = new THREE.Mesh(new THREE.TorusGeometry(1.68, 0.07, 8, 24), iron);
+  rail.rotation.x = Math.PI / 2;
+  rail.position.y = 12.65;
+  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 1.75, 20), glossMat(0xfff1a8, 0.12));
+  lantern.position.y = 13.05;
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.85, 20), red);
+  cap.position.y = 14.75;
+  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), metalMat(0xf0c756));
+  finial.position.y = 15.75;
+  g.add(deck, rail, lantern, cap, finial);
+  return g;
+}
+
+function createSailboat(sailColor: number): THREE.Group {
+  const g = new THREE.Group();
+  const hull = new THREE.Mesh(new RoundedBoxGeometry(2.3, 0.92, 4.7, 4, 0.34), glossMat(0xfbf5e8, 0.28));
+  hull.position.y = 0.26;
+  hull.castShadow = true;
+  hull.receiveShadow = true;
+  const stripe = new THREE.Mesh(new RoundedBoxGeometry(2.36, 0.22, 4.3, 2, 0.06), glossMat(0x36668a, 0.26));
+  stripe.position.y = 0.44;
+  const deck = new THREE.Mesh(new RoundedBoxGeometry(1.9, 0.14, 3.9, 2, 0.05), woodPbrMat(0xe6be8a));
+  deck.position.y = 0.72;
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.0, 12), woodPbrMat(0xc49464));
+  mast.position.y = 2.9;
+  mast.castShadow = true;
+  const sail = new THREE.Mesh(new THREE.ConeGeometry(1.9, 4.0, 4), fabricMat(sailColor));
+  sail.position.set(0, 3.15, 0.3);
+  sail.scale.set(0.16, 1, 1.18);
+  sail.castShadow = true;
+  const jib = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.8, 4), fabricMat(0xfdfaf2));
+  jib.position.set(0, 2.55, -1.1);
+  jib.scale.set(0.14, 1, 0.9);
+  const flag = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.7, 3), fabricMat(0xe05d4b));
+  flag.rotation.z = -Math.PI / 2;
+  flag.position.set(0.32, 5.25, 0);
+  g.add(hull, stripe, deck, mast, sail, jib, flag);
+  return g;
+}
+
+function createSnowman(): THREE.Group {
+  const g = new THREE.Group();
+  const snow = matteMat(0xfdfeff, 0.88);
+  const coal = glossMat(0x23272c, 0.22);
+  const b1 = new THREE.Mesh(new THREE.SphereGeometry(1.32, 20, 16), snow);
+  b1.position.y = 1.12;
+  b1.castShadow = true;
+  const b2 = new THREE.Mesh(new THREE.SphereGeometry(0.95, 20, 16), snow);
+  b2.position.y = 2.68;
+  b2.castShadow = true;
+  const b3 = new THREE.Mesh(new THREE.SphereGeometry(0.65, 18, 14), snow);
+  b3.position.y = 3.92;
+  b3.castShadow = true;
+  // Coal eyes, buttons & rosy cheeks!
+  [-0.22, 0.22].forEach((ex) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), coal);
+    eye.position.set(ex, 4.05, 0.57);
+    const blush = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), matteMat(0xf49ba2));
+    blush.scale.set(1.2, 0.7, 0.35);
+    blush.position.set(ex * 1.45, 3.86, 0.56);
+    g.add(eye, blush);
+  });
+  [2.95, 2.55, 2.15].forEach((by) => {
+    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), coal);
+    btn.position.set(0, by, 0.92);
+    g.add(btn);
+  });
+  // Twig Arms
+  const twigMat = matteMat(0x7b563a);
+  [-1, 1].forEach((side) => {
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 1.35, 6, 8), twigMat);
+    arm.position.set(side * 1.32, 2.85, 0);
+    arm.rotation.z = side * 1.18;
+    g.add(arm);
+  });
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.15, 10, 20), fabricMat(0xd14c3c));
+  scarf.rotation.x = Math.PI / 2;
+  scarf.position.y = 3.38;
+  const scarfEnd = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.72, 0.12, 2, 0.04), fabricMat(0xd14c3c));
+  scarfEnd.position.set(0.42, 3.05, 0.45);
+  scarfEnd.rotation.z = 0.22;
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.7, 12), glossMat(0xf07e34, 0.34));
+  nose.rotation.x = Math.PI / 2;
+  nose.position.set(0, 3.92, 0.72);
+  const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.5, 0.7, 18), fabricMat(0x2e343c));
+  hat.position.set(0.05, 4.72, 0);
+  hat.rotation.z = -0.08;
+  const hatRib = new THREE.Mesh(new THREE.CylinderGeometry(0.505, 0.505, 0.14, 18), fabricMat(0xd14c3c));
+  hatRib.position.set(0.02, 4.48, 0);
+  hatRib.rotation.z = -0.08;
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.78, 0.1, 20), fabricMat(0x2e343c));
+  brim.position.set(0.02, 4.4, 0);
+  brim.rotation.z = -0.08;
+  g.add(b1, b2, b3, scarf, scarfEnd, nose, hat, hatRib, brim);
+  return g;
+}
+
+function createHotAirBalloon(colorA: number, colorB: number): THREE.Group {
+  const g = new THREE.Group();
+  const basket = new THREE.Mesh(new RoundedBoxGeometry(1.45, 1.15, 1.45, 3, 0.12), matteMat(0xa87c50));
+  const env1 = new THREE.Mesh(new THREE.SphereGeometry(3.25, 24, 20), fabricMat(colorA));
+  env1.scale.set(1, 1.2, 1);
+  env1.position.y = 5.45;
+  const band = new THREE.Mesh(new THREE.TorusGeometry(3.22, 0.36, 12, 28), fabricMat(colorB));
+  band.rotation.x = Math.PI / 2;
+  band.position.y = 5.45;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.85, 0.85, 16), fabricMat(colorB));
+  neck.position.y = 1.95;
+  // 4 Suspension ropes connecting basket to balloon!
+  [
+    [-0.55, -0.55],
+    [0.55, -0.55],
+    [-0.55, 0.55],
+    [0.55, 0.55],
+  ].forEach(([rx, rz]) => {
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.45, 6), matteMat(0x7c5a3f));
+    rope.position.set(rx, 1.2, rz);
+    g.add(rope);
+  });
+  g.add(basket, env1, band, neck);
+  return g;
+}
+
+function createFluffyCloud(scale = 1): THREE.Group {
+  const g = new THREE.Group();
+  const mat = matteMat(0xfbfdff);
+  [
+    [0, 0, 0, 3.4],
+    [-2.6, -0.3, 0.6, 2.5],
+    [2.7, -0.2, -0.4, 2.6],
+    [0.4, 0.8, 1.6, 2.2],
+  ].forEach(([cx, cy, cz, r]) => {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(r * scale, 10, 8), mat);
+    s.position.set(cx * scale, cy * scale, cz * scale);
+    g.add(s);
+  });
+  return g;
+}
+
+function createGiantPumpkin(scale = 1): THREE.Group {
+  const g = new THREE.Group();
+  const orange = matteMat(0xe07b3c);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const lobe = new THREE.Mesh(new THREE.SphereGeometry(1.4 * scale, 10, 8), orange);
+    lobe.scale.set(0.75, 0.88, 0.85);
+    lobe.position.set(Math.cos(a) * 0.42 * scale, 1.2 * scale, Math.sin(a) * 0.42 * scale);
+    lobe.castShadow = true;
+    g.add(lobe);
+  }
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.25 * scale, 0.6 * scale, 8), matteMat(0x5e7d4e));
+  stem.position.y = 2.45 * scale;
+  g.add(stem);
+  return g;
+}
+
+function createDriveThroughArch(halfWidth: number, style: 'barn' | 'torii' | 'sandstone' | 'sakura_gate'): THREE.Group {
+  const g = new THREE.Group();
+  if (style === 'barn') {
+    const red = matteMat(0xb84c38);
+    const white = matteMat(0xf5efe2);
+    [-halfWidth - 1.0, halfWidth + 1.0].forEach((px) => {
+      const wall = new THREE.Mesh(new RoundedBoxGeometry(1.4, 6.2, 10.0, 2, 0.08), red);
+      wall.position.set(px, 3.1, 0);
+      wall.castShadow = true;
+      g.add(wall);
+    });
+    const roofL = new THREE.Mesh(new RoundedBoxGeometry(halfWidth + 2.8, 0.55, 10.8, 2, 0.05), matteMat(0x6e4f3c));
+    roofL.position.set(-halfWidth * 0.52, 7.6, 0);
+    roofL.rotation.z = 0.36;
+    const roofR = roofL.clone();
+    roofR.position.x = halfWidth * 0.52;
+    roofR.rotation.z = -0.36;
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(halfWidth * 2 + 2.4, 0.4, 0.3), white);
+    trim.position.set(0, 6.0, 5.1);
+    g.add(roofL, roofR, trim);
+  } else if (style === 'sandstone') {
+    const rock = matteMat(0xc97b52);
+    [-halfWidth - 1.4, halfWidth + 1.4].forEach((px) => {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.6, 7.4, 8), rock);
+      col.position.set(px, 3.7, 0);
+      col.castShadow = true;
+      g.add(col);
+    });
+    const span = new THREE.Mesh(new RoundedBoxGeometry(halfWidth * 2 + 5.6, 2.4, 3.4, 3, 0.6), rock);
+    span.position.set(0, 7.4, 0);
+    span.castShadow = true;
+    g.add(span);
+  } else if (style === 'torii') {
+    const red = matteMat(0xc95244);
+    const dark = matteMat(0x2e3338);
+    [-halfWidth - 0.8, halfWidth + 0.8].forEach((px) => {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 6.8, 12), red);
+      p.position.set(px, 3.4, 0);
+      p.castShadow = true;
+      g.add(p);
+    });
+    const beam1 = new THREE.Mesh(new RoundedBoxGeometry(halfWidth * 2 + 3.4, 0.55, 0.7, 2, 0.06), red);
+    beam1.position.y = 5.4;
+    const topCap = new THREE.Mesh(new RoundedBoxGeometry(halfWidth * 2 + 4.8, 0.75, 1.0, 2, 0.08), dark);
+    topCap.position.y = 6.95;
+    g.add(beam1, topCap);
+  } else {
+    const cream = matteMat(0xfbf7f2);
+    const pink = matteMat(0xe08ca0);
+    [-halfWidth - 0.9, halfWidth + 0.9].forEach((px) => {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.58, 6.2, 12), cream);
+      p.position.set(px, 3.1, 0);
+      g.add(p);
+    });
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(halfWidth + 0.9, 0.42, 10, 24, Math.PI), pink);
+    arch.position.y = 5.8;
+    g.add(arch);
+  }
+  return g;
+}
+
+function createWindmill(capColor: number): { group: THREE.Group; blades: THREE.Group } {
+  const group = new THREE.Group();
+  addWorldGroundAo(group, 3.3);
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.35, 8.8, 16), matteMat(0xf2ebe0));
+  tower.position.y = 4.4;
+  tower.castShadow = true;
+  tower.receiveShadow = true;
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(1.85, 2.2, 16), shinglePbrMat(capColor));
+  cap.position.y = 9.8;
+  cap.castShadow = true;
+  group.add(tower, cap);
+
+  const blades = new THREE.Group();
+  blades.position.set(0, 8.0, 1.65);
+  const armMat = woodPbrMat(0xc99c6e);
+  const sailMat = fabricMat(0xfbf8ef);
+  for (let i = 0; i < 4; i++) {
+    const bg = new THREE.Group();
+    bg.rotation.z = (i * Math.PI) / 2;
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.9, 0.14), armMat);
+    spar.position.y = 2.45;
+    const sail = new THREE.Mesh(new THREE.BoxGeometry(1.15, 3.6, 0.06), sailMat);
+    sail.position.set(0.55, 2.9, 0.04);
+    bg.add(spar, sail);
+    blades.add(bg);
+  }
+  group.add(blades);
+  return { group, blades };
+}
+
+function createCrabOrChickenMesh(isCrab: boolean): THREE.Group {
+  const g = new THREE.Group();
+  if (isCrab) {
+    const red = matteMat(0xe05d4b);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 10), red);
+    body.scale.set(1.3, 0.65, 0.95);
+    body.position.y = 0.34;
+    body.castShadow = true;
+    [-0.55, 0.55].forEach((cx) => {
+      const claw = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), red);
+      claw.position.set(cx, 0.52, 0.38);
+      g.add(claw);
+    });
+    [-0.16, 0.16].forEach((ex) => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), matteMat(0x1f2429));
+      eye.position.set(ex, 0.66, 0.25);
+      g.add(eye);
+    });
+    g.add(body);
+    return g;
+  }
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), matteMat(0xfbf7ee));
+  body.scale.set(0.9, 0.85, 1.25);
+  body.position.y = 0.42;
+  body.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), matteMat(0xfbf7ee));
+  head.position.set(0, 0.72, 0.25);
+  const comb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), matteMat(0xd45248));
+  comb.scale.set(0.5, 1.2, 1.3);
+  comb.position.set(0, 0.9, 0.24);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 8), matteMat(0xef9c38));
+  beak.rotation.x = Math.PI / 2;
+  beak.position.set(0, 0.7, 0.45);
+  g.add(body, head, comb, beak);
+  return g;
+}
+
+function createTumbleweedMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const twig = matteMat(0xb88b54);
+  const ball = new THREE.Mesh(new THREE.DodecahedronGeometry(0.88, 1), twig);
+  ball.castShadow = true;
+  g.add(ball);
+  return g;
+}
+
+function createBoostPadMesh(themeId: TrackThemeId): THREE.Group {
+  const g = new THREE.Group();
+  const baseColor =
+    themeId === 'snow_onsen'
+      ? 0x5ca7c2
+      : themeId === 'sakura_sky'
+        ? 0xe08ca0
+        : themeId === 'seaside_harbor'
+          ? 0x4ca3ad
+          : 0x6e9d5c;
+  const base = new THREE.Mesh(new RoundedBoxGeometry(2.6, 0.08, 3.6, 2, 0.03), matteMat(baseColor));
+  base.position.y = 0.04;
+  g.add(base);
+  const chevMat = new THREE.MeshStandardMaterial({
+    color: 0xffdf5c,
+    emissive: 0xffb024,
+    emissiveIntensity: 0.72,
+    roughness: 0.25,
+    metalness: 0.1,
+  });
+  [-0.95, 0, 0.95].forEach((cz) => {
+    const l = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.05, 0.28), chevMat);
+    l.position.set(-0.42, 0.09, cz);
+    l.rotation.y = 0.55;
+    const r = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.05, 0.28), chevMat);
+    r.position.set(0.42, 0.09, cz);
+    r.rotation.y = -0.55;
+    g.add(l, r);
+  });
+  return g;
+}
+
+function createJumpPadMesh(themeId: TrackThemeId): THREE.Group {
+  const g = new THREE.Group();
+  if (themeId === 'snow_onsen') {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.24, 8, 16), matteMat(0x8e867c));
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.14;
+    const pool = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.14, 16), softWaterMat(0x76d1d8, 0.9));
+    pool.position.y = 0.1;
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.65, 10, 8), softWaterMat(0xffffff, 0.55));
+    puff.position.y = 0.55;
+    g.add(rim, pool, puff);
+    return g;
+  }
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.0, 0.24, 16), matteMat(0xf4ead5));
+  stem.position.y = 0.12;
+  const capCol =
+    themeId === 'sakura_sky'
+      ? 0xe87b98
+      : themeId === 'desert_canyon'
+        ? 0xe08e45
+        : themeId === 'seaside_harbor'
+          ? 0x5ca7c2
+          : 0xd65f4b;
+  const cap = new THREE.Mesh(
+    new THREE.SphereGeometry(1.38, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.42),
+    glossMat(capCol, 0.24),
+  );
+  cap.position.y = 0.02;
+  cap.castShadow = true;
+  cap.receiveShadow = true;
+  const dotMat = matteMat(0xfbf9f3);
+  [
+    [0, 0.62, 0],
+    [-0.58, 0.48, 0.42],
+    [0.56, 0.48, -0.4],
+  ].forEach(([dx, dy, dz]) => {
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), dotMat);
+    dot.scale.set(1, 0.45, 1);
+    dot.position.set(dx, dy, dz);
+    g.add(dot);
+  });
+  g.add(stem, cap);
+  return g;
+}
+
+// ==================== 6 MASSIVE GRAND-TOUR SCALE UNIQUE SPLINE CIRCUITS (~960-1,040m PER LAP!) ====================
+function getSplineForTheme(themeId: TrackThemeId): THREE.Vector3[] {
+  const scalePts = (raw: [number, number, number][], hScale = 2.82, yScale = 1.48) =>
+    raw.map(([x, y, z]) => new THREE.Vector3(x * hScale, y * yScale, z * hScale));
+
+  switch (themeId) {
+    case 'seaside_harbor':
+      // Sweeping 660m coastal bay, lighthouse peninsula & double ocean S-curves!
+      return scalePts([
+        [0, 1.2, 28],
+        [0, 1.2, -16],
+        [28, 2.4, -46],
+        [20, 3.0, -82],
+        [-18, 2.2, -88],
+        [-48, 1.4, -56],
+        [-28, 1.8, -24],
+        [-58, 1.3, 6],
+        [-48, 2.2, 42],
+        [-22, 2.4, 68],
+        [10, 1.5, 56],
+      ]);
+    case 'autumn_farm':
+      // Epic 670m Pumpkin Canyon with long barn straight, double hairpins & cliffside bends!
+      return scalePts([
+        [0, 0, 28],
+        [0, 0, -20],
+        [-28, 1.6, -48],
+        [-68, 4.0, -60],
+        [-94, 3.0, -30],
+        [-56, 1.0, -10],
+        [-88, 1.8, 22],
+        [-74, 4.4, 62],
+        [-32, 3.0, 74],
+        [8, 0.8, 54],
+      ]);
+    case 'snow_onsen':
+      // Alpine 680m mountain switchback climbing up to 7.4m elevation!
+      return scalePts([
+        [0, 0, 28],
+        [0, 1.0, -14],
+        [-28, 3.2, -38],
+        [-4, 5.0, -72],
+        [-46, 5.8, -86],
+        [-76, 3.8, -50],
+        [-44, 2.0, -16],
+        [-78, 2.8, 20],
+        [-54, 4.4, 62],
+        [-14, 2.2, 66],
+        [4, 0.6, 48],
+      ]);
+    case 'desert_canyon':
+      // Wild 660m Rollercoaster Dune Valley (0.3m -> 6.8m -> 0.5m -> 6.2m!)
+      return scalePts([
+        [0, 0.2, 28],
+        [0, 3.0, -14],
+        [-20, 5.2, -52],
+        [-60, 1.2, -66],
+        [-94, 4.2, -28],
+        [-80, 0.5, 20],
+        [-48, 4.8, 48],
+        [-16, 1.4, 78],
+        [22, 3.4, 64],
+        [16, 0.8, 44],
+      ]);
+    case 'sakura_sky':
+      // Soaring 690m Cloud Cloverleaf floating high above the sky sea!
+      return scalePts([
+        [0, 3.0, 28],
+        [0, 3.8, -14],
+        [32, 5.4, -38],
+        [12, 6.8, -76],
+        [-24, 4.8, -48],
+        [-64, 6.0, -64],
+        [-82, 4.0, -20],
+        [-46, 3.2, 12],
+        [-64, 5.2, 54],
+        [-18, 4.5, 70],
+        [8, 3.4, 50],
+      ]);
+    default:
+      // Grand 640m English Lakeside Village Country Loop!
+      return scalePts([
+        [0, 0, 28],
+        [0, 0, -8],
+        [-6, 0.8, -40],
+        [-28, 1.6, -64],
+        [-64, 0.8, -54],
+        [-84, 0.2, -24],
+        [-62, 0.4, 6],
+        [-78, 1.2, 36],
+        [-56, 2.4, 64],
+        [-20, 1.8, 68],
+        [6, 0.6, 52],
+      ]);
+  }
+}
+
+/**
+ * Generates a normalized SVG path string of a track's authentic 2D silhouette
+ * so each Track Card in the lobby displays its genuine circuit shape!
+ */
+export function getTrackPreviewSvgPath(themeId: TrackThemeId, size = 56, pad = 7): string {
+  const ctrl = getSplineForTheme(themeId);
+  const curve = new THREE.CatmullRomCurve3(ctrl, true, 'catmullrom', 0.45);
+  const pts: { x: number; z: number }[] = [];
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  const count = 48;
+  for (let i = 0; i < count; i++) {
+    const p = curve.getPointAt(i / count);
+    pts.push({ x: p.x, z: p.z });
+    minX = Math.min(minX, p.x);
+    maxX = Math.max(maxX, p.x);
+    minZ = Math.min(minZ, p.z);
+    maxZ = Math.max(maxZ, p.z);
+  }
+  const spanX = Math.max(1, maxX - minX);
+  const spanZ = Math.max(1, maxZ - minZ);
+  const scale = (size - pad * 2) / Math.max(spanX, spanZ);
+  const ox = (size - spanX * scale) * 0.5;
+  const oz = (size - spanZ * scale) * 0.5;
+  return (
+    pts
+      .map((p, i) => {
+        const sx = ox + (p.x - minX) * scale;
+        const sy = oz + (p.z - minZ) * scale;
+        return `${i === 0 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`;
+      })
+      .join(' ') + ' Z'
+  );
+}
+
+export function buildRaceTrack(
+  themeId: TrackThemeId = 'village',
+  mutatorId: TrackMutatorId = 'normal',
+  seed?: number,
+): RaceTrack {
+  // Deterministic Mulberry32 PRNG so online multiplayer rooms generate the 100% identical randomized track!
+  let rngState = (seed ?? Math.floor(Math.random() * 0x7fffffff)) >>> 0;
+  const rand = (): number => {
+    rngState = (rngState + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(rngState ^ (rngState >>> 15), 1 | rngState);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const theme = TRACK_THEMES[themeId];
+  const mutator = TRACK_MUTATORS.find((m) => m.id === mutatorId) ?? TRACK_MUTATORS[0];
+  const root = new THREE.Group();
+  const halfWidth = 7.6;
+
+  const ctrl = getSplineForTheme(themeId);
+  const curve = new THREE.CatmullRomCurve3(ctrl, true, 'catmullrom', 0.45);
+  const totalLength = curve.getLength();
+
+  const N = 640;
+  const samples: TrackFrame[] = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < N; i++) {
+    const u = i / N;
+    const pt = curve.getPointAt(u);
+    const tan = curve.getTangentAt(u).normalize();
+    const right = new THREE.Vector3().crossVectors(tan, up).normalize();
+    samples.push({ s: u * totalLength, point: pt, tangent: tan, right, y: pt.y });
+  }
+
+  const sampleAt = (rawS: number): TrackFrame => {
+    const s = ((rawS % totalLength) + totalLength) % totalLength;
+    const fIdx = (s / totalLength) * N;
+    const i0 = Math.floor(fIdx) % N;
+    const i1 = (i0 + 1) % N;
+    const frac = fIdx - Math.floor(fIdx);
+    const a = samples[i0];
+    const b = samples[i1];
+    const point = new THREE.Vector3().lerpVectors(a.point, b.point, frac);
+    const tangent = new THREE.Vector3().lerpVectors(a.tangent, b.tangent, frac).normalize();
+    const right = new THREE.Vector3().crossVectors(tangent, up).normalize();
+    return { s, point, tangent, right, y: point.y };
+  };
+
+  const projectToTrack = (x: number, z: number, hintS?: number) => {
+    let bestIdx = 0;
+    let bestD2 = Infinity;
+    if (hintS !== undefined) {
+      const center = Math.floor(((((hintS % totalLength) + totalLength) % totalLength) / totalLength) * N);
+      for (let off = -64; off <= 64; off++) {
+        const idx = (center + off + N) % N;
+        const p = samples[idx].point;
+        const d2 = (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z);
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestIdx = idx;
+        }
+      }
+      // Global fallback if far from hintS (e.g. exiting a 90m deep shortcut or Ninja Cat blink!)
+      if (bestD2 > (halfWidth + 12) * (halfWidth + 12)) {
+        for (let idx = 0; idx < N; idx++) {
+          const p = samples[idx].point;
+          const d2 = (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z);
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestIdx = idx;
+          }
+        }
+      }
+    } else {
+      for (let idx = 0; idx < N; idx++) {
+        const p = samples[idx].point;
+        const d2 = (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z);
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestIdx = idx;
+        }
+      }
+    }
+    const f = samples[bestIdx];
+    const along = (x - f.point.x) * f.tangent.x + (z - f.point.z) * f.tangent.z;
+    const refinedS = (((f.s + along) % totalLength) + totalLength) % totalLength;
+    const refined = sampleAt(refinedS);
+    const lat = (x - refined.point.x) * refined.right.x + (z - refined.point.z) * refined.right.z;
+    return { s: refinedS, lateral: lat, frame: refined };
+  };
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  const minimapPoints: { x: number; z: number }[] = [];
+  for (let i = 0; i < N; i += 3) {
+    const p = samples[i].point;
+    minimapPoints.push({ x: p.x, z: p.z });
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.z < minZ) minZ = p.z;
+    if (p.z > maxZ) maxZ = p.z;
+  }
+
+  const worldCx = (minX + maxX) * 0.5;
+  const worldCz = (minZ + maxZ) * 0.5;
+
+  // ==================== 1. VOLUMETRIC GLSL ATMOSPHERIC SKY + SCULPTED RIDGED MOUNTAINS + OCEAN/GROUND ====================
+  const sunDir = new THREE.Vector3(26, 13.5, -14).normalize();
+  const baseSky = new THREE.Color(theme.skyHex);
+  const zenithHex = baseSky.clone().offsetHSL(0.01, 0.18, -0.2).getHex();
+  const midHex = baseSky.clone().offsetHSL(0, 0.08, -0.02).getHex();
+  const horizonHex = baseSky.clone().lerp(new THREE.Color(0xffe6ba), 0.58).getHex();
+  const cloudHex = themeId === 'sakura_sky' ? 0xfff0f5 : themeId === 'autumn_farm' || themeId === 'desert_canyon' ? 0xffe8cc : 0xfffdf6;
+
+  const skyMat = createAtmosphericSkyMaterial(zenithHex, midHex, horizonHex, cloudHex, sunDir);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(720, 36, 24), skyMat);
+  skyDome.position.set(worldCx, 18, worldCz);
+  root.add(skyDome);
+
+  // Sculpted Vertex-Colored Organic Mountain Ranges / Coastal Cliffs / Terraced Mesas ringing the massive Grand-Tour horizon!
+  const mBaseHex = new THREE.Color(theme.skyHex).lerp(new THREE.Color(theme.hillHexB), 0.42).getHex();
+  const mMidHex = new THREE.Color(theme.hillHexA).lerp(new THREE.Color(theme.skyHex), 0.26).getHex();
+  const mPeakHex =
+    themeId === 'snow_onsen'
+      ? 0xf7fbff
+      : themeId === 'desert_canyon'
+        ? 0xdf925c
+        : themeId === 'sakura_sky'
+          ? 0xfff6fa
+          : new THREE.Color(theme.hillHexA).offsetHSL(0.01, 0.08, 0.08).getHex();
+
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2 + (i % 2) * 0.05;
+    const dist = 405 + (i % 3) * 48;
+    const mH =
+      themeId === 'snow_onsen'
+        ? 64 + (i % 4) * 18
+        : themeId === 'desert_canyon'
+          ? 52 + (i % 3) * 16
+          : 40 + (i % 4) * 14;
+    const mR = 58 + (i % 4) * 15;
+    const mMesh = createRidgedMountain(
+      mR,
+      mH,
+      mBaseHex,
+      mMidHex,
+      mPeakHex,
+      i * 1.9 + 0.7,
+      themeId === 'desert_canyon',
+    );
+    mMesh.position.set(
+      worldCx + Math.cos(a) * dist,
+      themeId === 'sakura_sky' ? -24 : themeId === 'desert_canyon' ? mH * 0.36 - 6.0 : -3.0,
+      worldCz + Math.sin(a) * dist,
+    );
+    root.add(mMesh);
+  }
+
+  const groundY = themeId === 'sakura_sky' ? -7.5 : themeId === 'seaside_harbor' ? -0.25 : -0.15;
+  const animatedWaterNormals: THREE.Texture[] = [getWaterNormalMap()];
+  let oceanShaderMat: THREE.ShaderMaterial | null = null;
+  let grassShaderMat: THREE.ShaderMaterial | null = null;
+  const surfFoams: { a: THREE.Mesh; b: THREE.Mesh; phase: number }[] = [];
+  const circlingBirds: {
+    bird: { root: THREE.Group; wingL: THREE.Mesh; wingR: THREE.Mesh };
+    cx: number;
+    cz: number;
+    cy: number;
+    rad: number;
+    speed: number;
+    phase: number;
+  }[] = [];
+
+  const basePlaneMat =
+    themeId === 'seaside_harbor'
+      ? (() => {
+          oceanShaderMat = createStylizedOceanMaterial(0x28b8c8, 0x0e6a92, horizonHex, sunDir);
+          return oceanShaderMat;
+        })()
+      : (() => {
+          const gpbr = getBiomeGroundPbr(themeId, theme.groundHex);
+          return new THREE.MeshStandardMaterial({
+            map: gpbr.map,
+            normalMap: gpbr.normalMap,
+            normalScale: new THREE.Vector2(1.1, 1.1),
+            roughnessMap: gpbr.roughnessMap,
+            roughness: 1.0,
+            metalness: 0.0,
+            envMapIntensity: 0.65,
+          });
+        })();
+  const basePlane = new THREE.Mesh(
+    themeId === 'seaside_harbor' ? new THREE.PlaneGeometry(1500, 1500, 96, 96) : new THREE.PlaneGeometry(1500, 1500),
+    basePlaneMat,
+  );
+  basePlane.rotation.x = -Math.PI / 2;
+  basePlane.position.set(worldCx, groundY, worldCz);
+  basePlane.receiveShadow = themeId !== 'seaside_harbor';
+  root.add(basePlane);
+
+  const solidColliders: SolidCollider[] = [];
+
+  // ==================== 1B. DISCOVER 8 SPECIES-EXCLUSIVE ECOLOGICAL SHORTCUT WONDERS (~105-140m EACH!) ====================
+  const shortcutPaths: ShortcutCorridor[] = [];
+  const minimapShortcuts: { kind: ShortcutCorridorKind; color: string; points: { x: number; z: number }[] }[] = [];
+  const corridorBlueprint: {
+    kind: ShortcutCorridorKind;
+    uMin: number;
+    uMax: number;
+    icon: string;
+    label: string;
+    colorHex: string;
+    allowedLabel: string;
+    rejectMsg: string;
+    elevated: boolean;
+    yDelta: number;
+    gaps?: [number, number][];
+  }[] = [
+    {
+      kind: 'river_dive',
+      uMin: 0.030,
+      uMax: 0.140,
+      icon: '🌊',
+      label: '跳崖深水暗河',
+      colorHex: '#0284c7',
+      allowedLabel: '鸭/鹅/企鹅/蛙',
+      rejectMsg: '🛟 不会游泳！救生圈把你捞回岸上（仅限鸭/鹅/企鹅/蛙）',
+      elevated: false,
+      yDelta: -2.15,
+    },
+    {
+      kind: 'bamboo_climb',
+      uMin: 0.148,
+      uMax: 0.258,
+      icon: '🎋',
+      label: '翠绿竹林天梯',
+      colorHex: '#16a34a',
+      allowedLabel: '熊猫/橘猫/赤狐',
+      rejectMsg: '🎋 竹竿太滑爬不上去！一屁股滑回地面（仅限熊猫/橘猫/赤狐）',
+      elevated: true,
+      yDelta: 4.8,
+    },
+    {
+      kind: 'burrow_warren',
+      uMin: 0.266,
+      uMax: 0.376,
+      icon: '🕳️',
+      label: '地下兔洞密道',
+      colorHex: '#84cc16',
+      allowedLabel: '兔/仓鼠/柯基/猫/狐',
+      rejectMsg: '🕳️ 洞口太小卡肚皮啦！啵的一声弹出来（仅限钻洞小动物）',
+      elevated: false,
+      yDelta: -0.55,
+    },
+    {
+      kind: 'boulder_smash',
+      uMin: 0.384,
+      uMax: 0.494,
+      icon: '🪨',
+      label: '巨石绝壁破墙路',
+      colorHex: '#f59e0b',
+      allowedLabel: '大牛/小猪/熊猫',
+      rejectMsg: '🪨 巨石纹丝不动！咣当被弹回主道（仅限大牛/小猪/熊猫破石）',
+      elevated: false,
+      yDelta: 0.18,
+    },
+    {
+      kind: 'sky_thermal',
+      uMin: 0.502,
+      uMax: 0.612,
+      icon: '💨',
+      label: '悬崖断桥滑翔道',
+      colorHex: '#06b6d4',
+      allowedLabel: '猫头鹰/鹅/鸭/蛙/兔',
+      rejectMsg: '💨 飞不过云端断桥！降落伞把你吹回地面（仅限飞天/二段跳）',
+      elevated: true,
+      yDelta: 6.8,
+      gaps: [
+        [0.33, 0.44],
+        [0.64, 0.75],
+      ],
+    },
+    {
+      kind: 'glacier_slide',
+      uMin: 0.620,
+      uMax: 0.730,
+      icon: '🧊',
+      label: '极地冰川滑道',
+      colorHex: '#38bdf8',
+      allowedLabel: '企鹅/柴犬/柯基/小羊',
+      rejectMsg: '🧊 冰道太滑站不住！原地劈叉滑回岸边（仅限企鹅/柴犬/柯基/小羊）',
+      elevated: false,
+      yDelta: 0.22,
+    },
+    {
+      kind: 'mud_geyser',
+      uMin: 0.738,
+      uMax: 0.848,
+      icon: '🟤',
+      label: '冒泡温泉泥沼',
+      colorHex: '#b45309',
+      allowedLabel: '小猪/熊猫/跳跳蛙',
+      rejectMsg: '🟤 泥潭太深拔不出脚！啵唧弹回干地（仅限小猪/熊猫/跳跳蛙）',
+      elevated: false,
+      yDelta: -0.45,
+    },
+    {
+      kind: 'alpine_ridge',
+      uMin: 0.856,
+      uMax: 0.966,
+      icon: '⛰️',
+      label: '羊肠陡坡峭壁道',
+      colorHex: '#ec4899',
+      allowedLabel: '小羊/大牛/柴犬/仓鼠',
+      rejectMsg: '⛰️ 峭壁太陡爬不上去！咕噜滚回草坡（仅限小羊/大牛/柴犬/仓鼠）',
+      elevated: true,
+      yDelta: 6.2,
+    },
+  ];
+
+  const shortcutSpanU = 0.088; // Cuts across ~88-95m of main road & swings 32-40m off-road (~115-140m eco adventure!)
+  const minDistToOtherRoad = (px: number, pz: number, sA: number, sB: number): number => {
+    let bestSq = Infinity;
+    for (let i = 0; i < N; i += 3) {
+      const sp = samples[i];
+      const inOwn = sp.s >= sA - 28 && sp.s <= sB + 28;
+      if (inOwn) continue;
+      const dx = px - sp.point.x;
+      const dz = pz - sp.point.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestSq) bestSq = d2;
+    }
+    for (const prev of shortcutPaths) {
+      for (let k = 0; k < prev.frames.length; k += 4) {
+        const pp = prev.frames[k].point;
+        const dx = px - pp.x;
+        const dz = pz - pp.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestSq) bestSq = d2;
+      }
+    }
+    return Math.sqrt(bestSq);
+  };
+
+  corridorBlueprint.forEach((bp, idx) => {
+    let bestU = bp.uMin;
+    let bestRatio = 999;
+    const steps = 8;
+    for (let k = 0; k <= steps; k++) {
+      const uA = bp.uMin + (k / steps) * Math.max(0.004, bp.uMax - bp.uMin - shortcutSpanU);
+      const uB = uA + shortcutSpanU;
+      const pA = sampleAt(uA * totalLength).point;
+      const pB = sampleAt(uB * totalLength).point;
+      const chordD = Math.hypot(pB.x - pA.x, pB.z - pA.z);
+      const arcD = shortcutSpanU * totalLength;
+      const ratio = chordD / Math.max(1, arcD);
+      if (ratio < bestRatio) {
+        bestRatio = ratio;
+        bestU = uA;
+      }
+    }
+    const sStart = bestU * totalLength;
+    const sEnd = (bestU + shortcutSpanU) * totalLength;
+    const fA = sampleAt(sStart);
+    const fB = sampleAt(sEnd);
+    const f1 = sampleAt((bestU + shortcutSpanU * 0.32) * totalLength);
+    const f2 = sampleAt((bestU + shortcutSpanU * 0.68) * totalLength);
+    const fMid = sampleAt((bestU + shortcutSpanU * 0.5) * totalLength);
+
+    const chordMid = new THREE.Vector3().lerpVectors(fA.point, fB.point, 0.5);
+    const dotRight = (chordMid.x - fMid.point.x) * fMid.right.x + (chordMid.z - fMid.point.z) * fMid.right.z;
+
+    let chosenSide = dotRight >= 0 ? 1 : -1;
+    let bestScore = -1e9;
+    const deepSwing = halfWidth + 32.0;
+    for (const side of [-1, 1]) {
+      const c1 = f1.point.clone().addScaledVector(f1.right, side * deepSwing);
+      const c2 = f2.point.clone().addScaledVector(f2.right, side * deepSwing);
+      const clear1 = minDistToOtherRoad(c1.x, c1.z, sStart, sEnd);
+      const clear2 = minDistToOtherRoad(c2.x, c2.z, sStart, sEnd);
+      const minClear = Math.min(clear1, clear2);
+      const insideBonus = dotRight * side > 0 ? 24 : 0;
+      const score = Math.min(60, minClear) + insideBonus;
+      if (score > bestScore) {
+        bestScore = score;
+        chosenSide = side;
+      }
+    }
+    const sideSign = chosenSide;
+
+    const p0 = fA.point.clone().addScaledVector(fA.right, sideSign * (halfWidth - 0.9));
+    const p2 = fB.point.clone().addScaledVector(fB.right, sideSign * (halfWidth - 0.9));
+    const chord1 = new THREE.Vector3().lerpVectors(p0, p2, 0.32);
+    const chord2 = new THREE.Vector3().lerpVectors(p0, p2, 0.68);
+    const swing1 = f1.point.clone().addScaledVector(f1.right, sideSign * (halfWidth + 29.0));
+    const swing2 = f2.point.clone().addScaledVector(f2.right, sideSign * (halfWidth + 33.5));
+    const useChordBias = dotRight * sideSign > 6.0;
+    const w1 = useChordBias ? chord1.clone().lerp(swing1, 0.58) : swing1;
+    const w2 = useChordBias ? chord2.clone().lerp(swing2, 0.58) : swing2;
+    w1.y = f1.y + bp.yDelta;
+    w2.y = f2.y + bp.yDelta;
+
+    const cCurve = new THREE.CatmullRomCurve3([p0, w1, w2, p2], false, 'centripetal', 0.5);
+    const segs = 48;
+    const frames: ShortcutCorridorFrame[] = [];
+    const miniPts: { x: number; z: number }[] = [];
+    for (let m = 0; m <= segs; m++) {
+      const t = m / segs;
+      const pt = cCurve.getPoint(t);
+      const tan = cCurve.getTangent(t).normalize();
+      const rt = new THREE.Vector3().crossVectors(tan, up).normalize();
+      frames.push({ t, point: pt, tangent: tan, right: rt, y: pt.y });
+      if (m % 2 === 0) {
+        miniPts.push({ x: pt.x, z: pt.z });
+        if (pt.x < minX) minX = pt.x;
+        if (pt.x > maxX) maxX = pt.x;
+        if (pt.z < minZ) minZ = pt.z;
+        if (pt.z > maxZ) maxZ = pt.z;
+      }
+    }
+    shortcutPaths.push({
+      id: idx + 1,
+      kind: bp.kind,
+      label: bp.label,
+      icon: bp.icon,
+      colorHex: bp.colorHex,
+      allowedLabel: bp.allowedLabel,
+      rejectMsg: bp.rejectMsg,
+      sStart,
+      sEnd,
+      sideSign,
+      halfWidth: 4.15,
+      elevated: bp.elevated,
+      gaps: bp.gaps,
+      entryPos: p0.clone(),
+      exitPos: p2.clone(),
+      frames,
+    });
+    minimapShortcuts.push({ kind: bp.kind, color: bp.colorHex, points: miniPts });
+  });
+
+  const projectToShortcut = (x: number, z: number): ShortcutProjection | null => {
+    let best: ShortcutProjection | null = null;
+    let bestDistSq = Infinity;
+    for (const cor of shortcutPaths) {
+      const maxR = cor.halfWidth + 2.8;
+      const maxR2 = maxR * maxR;
+      for (let i = 0; i < cor.frames.length; i++) {
+        const fr = cor.frames[i];
+        const dx = x - fr.point.x;
+        const dz = z - fr.point.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < maxR2 && d2 < bestDistSq) {
+          bestDistSq = d2;
+          const lat = dx * fr.right.x + dz * fr.right.z;
+          best = { corridor: cor, t: fr.t, lateral: lat, frame: fr };
+        }
+      }
+    }
+    return best;
+  };
+
+  /**
+   * Global spatial clearance check against BOTH the main road spline AND all 5 off-road shortcut corridors!
+   * Guarantees zero cottages, trees, cliffs, islands, or grass ever clip onto the main road OR any shortcut!
+   */
+  const minDistSqToRoad = (x: number, z: number): number => {
+    let best = Infinity;
+    for (let i = 0; i < N; i += 2) {
+      const p = samples[i].point;
+      const dx = x - p.x;
+      const dz = z - p.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < best) best = d2;
+    }
+    for (const cor of shortcutPaths) {
+      for (let k = 0; k < cor.frames.length; k += 2) {
+        const p = cor.frames[k].point;
+        const dx = x - p.x;
+        const dz = z - p.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < best) best = d2;
+      }
+    }
+    return best;
+  };
+  const isClearOfRoad = (x: number, z: number, objRadius: number): boolean => {
+    const minReq = halfWidth + 1.9 + objRadius;
+    return minDistSqToRoad(x, z) >= minReq * minReq;
+  };
+  const registerCollider = (
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    height: number,
+    kind: SolidCollider['kind'],
+  ) => {
+    // Never register a solid obstacle inside any branching ecological shortcut corridor!
+    const scCheck = projectToShortcut(x, z);
+    if (scCheck && Math.abs(scCheck.lateral) < scCheck.corridor.halfWidth + 1.1) return;
+    solidColliders.push({ x, y, z, radius, height, kind });
+  };
+
+  // 1200 Wind-Swaying Stylized 3D Grass Blade Clusters lining the massive Grand-Tour verges (ZERO road clipping!)
+  if (themeId !== 'seaside_harbor' && themeId !== 'sakura_sky') {
+    const grassCount = 1200;
+    const gBaseHex =
+      themeId === 'autumn_farm'
+        ? 0xa4742c
+        : themeId === 'desert_canyon'
+          ? 0x9b7a42
+          : themeId === 'snow_onsen'
+            ? 0x568478
+            : 0x4b853c;
+    const gTipHex =
+      themeId === 'autumn_farm'
+        ? 0xe8ab48
+        : themeId === 'desert_canyon'
+          ? 0xd6b062
+          : themeId === 'snow_onsen'
+            ? 0xdfeff7
+            : 0xa4d65e;
+    grassShaderMat = createSwayingGrassMaterial(gBaseHex, gTipHex, sunDir);
+    const grassInst = new THREE.InstancedMesh(createGrassTuftGeometry(), grassShaderMat, grassCount);
+    const dummy = new THREE.Object3D();
+    const tint = new THREE.Color();
+    let placedGrass = 0;
+    for (let g = 0; g < grassCount * 2 && placedGrass < grassCount; g++) {
+      const f = samples[Math.floor((g / grassCount) * N) % N];
+      const side = g % 2 === 0 ? -1 : 1;
+      const h1 = Math.sin(g * 12.9898) * 43758.5453;
+      const r1 = h1 - Math.floor(h1);
+      const h2 = Math.sin(g * 78.233) * 43758.5453;
+      const r2 = h2 - Math.floor(h2);
+      const lat = side * (halfWidth + 2.25 + r1 * 8.5);
+      const p = f.point.clone().addScaledVector(f.right, lat);
+      if (!isClearOfRoad(p.x, p.z, 0.35)) continue;
+      dummy.position.set(p.x, f.y - 0.04, p.z);
+      dummy.rotation.set(0, r2 * Math.PI * 2, 0);
+      const sc = 0.72 + r1 * 0.85;
+      dummy.scale.set(sc, sc * (0.8 + r2 * 0.5), sc);
+      dummy.updateMatrix();
+      grassInst.setMatrixAt(placedGrass, dummy.matrix);
+      tint.setRGB(0.88 + r1 * 0.24, 0.92 + r2 * 0.18, 0.85 + r1 * 0.16);
+      grassInst.setColorAt(placedGrass, tint);
+      placedGrass++;
+    }
+    grassInst.count = placedGrass;
+    grassInst.instanceMatrix.needsUpdate = true;
+    if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
+    root.add(grassInst);
+  }
+
+  // ==================== 2. 512px 3-CHANNEL PBR ROAD RIBBON, STRIPED CURBS, PILINGS & FENCES ====================
+  const buildRibbon = (
+    innerW: number,
+    outerW: number,
+    yOff: number,
+    color: number,
+    striped = false,
+    pbr?: PbrTextureSet,
+    vScale = 0.22,
+    dashed = false,
+  ) => {
+    const posArr: number[] = [];
+    const normArr: number[] = [];
+    const uvArr: number[] = [];
+    const colArr: number[] = [];
+    const idxArr: number[] = [];
+    const cA = new THREE.Color(pbr ? 0xffffff : color);
+    const cB = new THREE.Color(0xfaf6ec);
+
+    for (let i = 0; i <= N; i++) {
+      const f = samples[i % N];
+      const pL = f.point.clone().addScaledVector(f.right, innerW);
+      const pR = f.point.clone().addScaledVector(f.right, outerW);
+      pL.y = f.y + yOff;
+      pR.y = f.y + yOff;
+      posArr.push(pL.x, pL.y, pL.z, pR.x, pR.y, pR.z);
+      normArr.push(0, 1, 0, 0, 1, 0);
+      const vCoord = i * vScale;
+      uvArr.push(0, vCoord, 1, vCoord);
+      const col = striped && Math.floor(i / 2) % 2 === 0 ? cA : striped ? cB : cA;
+      colArr.push(col.r, col.g, col.b, col.r, col.g, col.b);
+
+      if (i < N && (!dashed || Math.floor(i / 2) % 2 === 0)) {
+        const base = i * 2;
+        idxArr.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normArr, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
+    geo.setIndex(idxArr);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(
+      geo,
+      new THREE.MeshStandardMaterial({
+        map: pbr ? pbr.map : null,
+        normalMap: pbr ? pbr.normalMap : null,
+        normalScale: pbr ? new THREE.Vector2(1.45, 1.45) : undefined,
+        roughnessMap: pbr ? pbr.roughnessMap : null,
+        vertexColors: true,
+        roughness: pbr ? 1.0 : themeId === 'snow_onsen' ? 0.48 : 0.82,
+        metalness: 0.0,
+        envMapIntensity: pbr ? 0.98 : 0.65,
+        side: THREE.DoubleSide,
+      }),
+    );
+    mesh.receiveShadow = true;
+    root.add(mesh);
+  };
+
+  // Solid underside apron on elevated tracks (Seaside Pier & Sakura Sky!)
+  if (themeId === 'seaside_harbor' || themeId === 'sakura_sky') {
+    buildRibbon(-halfWidth - 0.9, halfWidth + 0.9, -0.35, themeId === 'seaside_harbor' ? 0x7a5638 : 0xe6d6dc, false);
+  } else {
+    buildRibbon(-halfWidth - 1.5, halfWidth + 1.5, 0.01, theme.hillHexA, false);
+  }
+  const roadPbr = getBiomeRoadPbr(themeId);
+  buildRibbon(-halfWidth, halfWidth, 0.05, theme.roadHex, false, roadPbr, 0.22);
+  buildRibbon(-halfWidth - 0.75, -halfWidth, 0.075, theme.curbHex, true);
+  buildRibbon(halfWidth, halfWidth + 0.75, 0.075, theme.curbHex, true);
+  // Crisp dashed center road stripe (cleanly skips Village cobblestones so masonry flows naturally!)
+  if (themeId !== 'village' && themeId !== 'seaside_harbor') {
+    buildRibbon(-0.14, 0.14, 0.08, 0xfcf8ee, false, undefined, 0.22, true);
+  }
+
+  // Fence rails + harbor wooden dock pilings — AUTOMATICALLY OPENS WIDE GATE GAPS FOR ALL 5 OFF-ROAD SHORTCUTS!!
+  const isFenceOpening = (sampleS: number, sideSign: number, worldPt?: THREE.Vector3): boolean => {
+    for (const cor of shortcutPaths) {
+      if (cor.sideSign !== sideSign) continue;
+      const dStart = Math.abs(sampleS - cor.sStart);
+      const dEnd = Math.abs(sampleS - cor.sEnd);
+      if (Math.min(dStart, totalLength - dStart) < 16.0 || Math.min(dEnd, totalLength - dEnd) < 16.0) {
+        return true;
+      }
+    }
+    if (worldPt) {
+      const sc = projectToShortcut(worldPt.x, worldPt.z);
+      if (sc && Math.abs(sc.lateral) < sc.corridor.halfWidth + 2.0) return true;
+    }
+    return false;
+  };
+  const postGeo = new RoundedBoxGeometry(0.24, 0.98, 0.24, 2, 0.03);
+  const postMat = themeId === 'autumn_farm' || themeId === 'desert_canyon'
+    ? woodPbrMat(0xebd2b0)
+    : matteMat(theme.fenceHex, 0.72);
+  const pilingMat = woodPbrMat(0xb68a62);
+  for (let i = 0; i < N; i += 4) {
+    const f = samples[i];
+    const fNext = samples[(i + 4) % N];
+    [-halfWidth - 1.25, halfWidth + 1.25].forEach((side) => {
+      const sSign = side >= 0 ? 1 : -1;
+      const p0 = f.point.clone().addScaledVector(f.right, side);
+      const p1 = fNext.point.clone().addScaledVector(fNext.right, side);
+      if (isFenceOpening(f.s, sSign, p0)) return;
+      const post = new THREE.Mesh(postGeo, postMat);
+      post.position.set(p0.x, f.y + 0.49, p0.z);
+      post.castShadow = true;
+      post.receiveShadow = true;
+      root.add(post);
+
+      if (themeId === 'seaside_harbor' && i % 8 === 0) {
+        const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, f.y + 1.4, 10), pilingMat);
+        piling.position.set(p0.x, f.y * 0.5 - 0.3, p0.z);
+        piling.castShadow = true;
+        root.add(piling);
+      }
+
+      if (!isFenceOpening(fNext.s, sSign, p1)) {
+        const segLen = p0.distanceTo(p1);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, segLen), postMat);
+        rail.position.set((p0.x + p1.x) / 2, (f.y + fNext.y) / 2 + 0.72, (p0.z + p1.z) / 2);
+        rail.lookAt(p1.x, fNext.y + 0.72, p1.z);
+        rail.castShadow = true;
+        rail.receiveShadow = true;
+        root.add(rail);
+      }
+    });
+  }
+
+  // ==================== 3. DELUXE START / FINISH ARCH + BANNER + FLORAL PLANTERS ====================
+  const sf = sampleAt(0);
+  const archGroup = new THREE.Group();
+  archGroup.position.copy(sf.point);
+  archGroup.rotation.y = Math.atan2(sf.tangent.x, sf.tangent.z);
+
+  const woodMat = themeId === 'sakura_sky' ? matteMat(0xfdf9f4, 0.65) : woodPbrMat(0xdcb488);
+  const stoneFoot = matteMat(0x9a948a, 0.88);
+  const flowerCols =
+    themeId === 'sakura_sky'
+      ? [0xf59ab4, 0xffd5e2, 0xfdf9f4]
+      : themeId === 'snow_onsen'
+        ? [0x82c4dc, 0xfdfeff, 0xd85c48]
+        : [0xe66552, 0xf5cc58, 0xfdf9f4];
+  [-halfWidth - 0.68, halfWidth + 0.68].forEach((px) => {
+    const foot = new THREE.Mesh(new RoundedBoxGeometry(1.1, 0.9, 1.1, 3, 0.1), stoneFoot);
+    foot.position.set(px, 0.45, 0);
+    foot.castShadow = true;
+    const pillar = new THREE.Mesh(new RoundedBoxGeometry(0.58, 6.4, 0.58, 3, 0.08), woodMat);
+    pillar.position.set(px, 3.2, 0);
+    pillar.castShadow = true;
+    const cap = new THREE.Mesh(new RoundedBoxGeometry(0.84, 0.24, 0.84, 2, 0.05), woodMat);
+    cap.position.set(px, 6.48, 0);
+    // Flanking floral planter box!
+    const planter = new THREE.Mesh(new RoundedBoxGeometry(0.95, 0.55, 0.95, 3, 0.08), matteMat(0xc86b4e));
+    planter.position.set(px, 0.28, 1.05);
+    const flPatch = createWildflowerPatch(flowerCols);
+    flPatch.position.set(px, 0.52, 1.05);
+    flPatch.scale.setScalar(1.05);
+    archGroup.add(foot, pillar, cap, planter, flPatch);
+    // Register solid world-space collider for each Start/Finish pillar so racers never clip into pillars!
+    const wp = sf.point.clone().addScaledVector(sf.right, px);
+    registerCollider(wp.x, sf.y, wp.z, 0.68, 6.4, 'pillar');
+  });
+  const topBeam = new THREE.Mesh(new RoundedBoxGeometry(halfWidth * 2 + 2.5, 0.78, 0.62, 3, 0.08), woodMat);
+  topBeam.position.set(0, 6.1, 0);
+  topBeam.castShadow = true;
+  archGroup.add(topBeam);
+
+  // Illustrated Cloth Banner ("GOOSE GRAND PRIX") hanging beneath top beam!
+  const banner = new THREE.Mesh(
+    new THREE.BoxGeometry(halfWidth * 1.45, 1.25, 0.1),
+    new THREE.MeshStandardMaterial({ map: getStartBannerTexture(), roughness: 0.88 }),
+  );
+  banner.position.set(0, 5.2, 0.05);
+  banner.castShadow = true;
+  archGroup.add(banner);
+
+  const pennantCols = [theme.curbHex, 0xf2c96d, 0x6fa4be, 0x7ca96b, 0xfbf8ef];
+  const warmBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfff2c2,
+    emissive: 0xffbf48,
+    emissiveIntensity: 2.1,
+    roughness: 0.2,
+  });
+  for (let i = -5; i <= 5; i++) {
+    const pen = new THREE.Mesh(
+      new THREE.ConeGeometry(0.38, 0.76, 3),
+      fabricMat(pennantCols[(i + 5) % pennantCols.length]),
+    );
+    pen.rotation.x = Math.PI;
+    const py = 4.32 - Math.cos(i * 0.28) * 0.22;
+    pen.position.set(i * 1.05, py, 0.16);
+    archGroup.add(pen);
+    // Warm golden festoon lantern bulbs catching soft cinema bloom!
+    if (i % 2 === 0) {
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), warmBulbMat);
+      bulb.position.set(i * 1.05, py + 0.36, 0.22);
+      archGroup.add(bulb);
+    }
+  }
+
+  const startLanterns: THREE.Mesh[] = [];
+  const cageMat = metalMat(0x363d44, 0.45, 0.6);
+  [-1.7, 0, 1.7].forEach((lx) => {
+    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.22, 14), cageMat);
+    housing.rotation.x = Math.PI / 2;
+    housing.position.set(lx, 6.1, 0.34);
+    const l = new THREE.Mesh(
+      new THREE.SphereGeometry(0.35, 14, 12),
+      new THREE.MeshBasicMaterial({ color: 0x4b5563 }),
+    );
+    l.position.set(lx, 6.1, 0.48);
+    archGroup.add(housing, l);
+    startLanterns.push(l);
+  });
+
+  for (let c = 0; c < 14; c++) {
+    for (let r = 0; r < 2; r++) {
+      const sq = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.04, 0.95),
+        matteMat((c + r) % 2 === 0 ? 0x242a2f : 0xfbf8f0, 0.65),
+      );
+      sq.position.set(-halfWidth + 0.56 + c * 0.96, 0.06, -0.48 + r * 0.96);
+      sq.receiveShadow = true;
+      archGroup.add(sq);
+    }
+  }
+  root.add(archGroup);
+
+  // Automatic Painted Corner Warning Chevron Signs (`>>>`) on sharp turns + Biome Roadside Flair!
+  const chevronMat = new THREE.MeshStandardMaterial({ map: getChevronSignTexture(), roughness: 0.72 });
+  const signPostMat = woodPbrMat(0xc49568);
+  let lastSignI = -16;
+  for (let i = 8; i < N - 8; i += 4) {
+    const fPrev = samples[(i - 4 + N) % N];
+    const fCurr = samples[i];
+    const fNext = samples[(i + 4) % N];
+    const crossY = fPrev.tangent.z * fNext.tangent.x - fPrev.tangent.x * fNext.tangent.z;
+    if (Math.abs(crossY) > 0.24 && i - lastSignI >= 16) {
+      lastSignI = i;
+      const outerSide = crossY > 0 ? -1 : 1; // outer shoulder of the turn!
+      const signG = new THREE.Group();
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.75, 8), signPostMat);
+      post.position.y = 0.88;
+      const board = new THREE.Mesh(new RoundedBoxGeometry(1.75, 0.88, 0.12, 2, 0.04), chevronMat);
+      board.position.y = 1.65;
+      if (crossY < 0) board.rotation.y = Math.PI;
+      board.castShadow = true;
+      signG.add(post, board);
+      const sp = fCurr.point.clone().addScaledVector(fCurr.right, outerSide * (halfWidth + 2.15));
+      if (isClearOfRoad(sp.x, sp.z, 0.55)) {
+        signG.position.set(sp.x, fCurr.y, sp.z);
+        signG.rotation.y = Math.atan2(-fCurr.tangent.x, -fCurr.tangent.z);
+        root.add(signG);
+        registerCollider(sp.x, fCurr.y, sp.z, 0.35, 2.0, 'pillar');
+      }
+    } else if (i % 12 === 0) {
+      // Cute biome-specific roadside accents (verified clear of every road segment!)
+      const side = i % 24 === 0 ? -1 : 1;
+      const dp = fCurr.point.clone().addScaledVector(fCurr.right, side * (halfWidth + 2.65));
+      if (!isClearOfRoad(dp.x, dp.z, 0.65)) continue;
+      if (themeId === 'snow_onsen') {
+        const lan = createStoneLantern();
+        lan.position.set(dp.x, fCurr.y, dp.z);
+        root.add(lan);
+        registerCollider(dp.x, fCurr.y, dp.z, 0.65, 2.4, 'pillar');
+      } else if (themeId === 'seaside_harbor') {
+        if (i % 36 === 0) {
+          const up = fCurr.point.clone().addScaledVector(fCurr.right, side * (halfWidth + 7.2));
+          if (isClearOfRoad(up.x, up.z, 1.8)) {
+            const umb = createBeachUmbrella(i % 72 === 0 ? 0xe05d4b : 0x4b99b5);
+            umb.position.set(up.x, -0.1, up.z);
+            root.add(umb);
+          }
+        }
+      } else if (themeId !== 'desert_canyon') {
+        const patch = createWildflowerPatch(flowerCols);
+        patch.position.set(dp.x, fCurr.y, dp.z);
+        patch.scale.setScalar(1.2);
+        root.add(patch);
+      }
+    }
+  }
+
+  // Living Ambient Floating 3D World Particles (Sakura Petals / Snowflakes / Autumn Leaves / Sunlit Pollen!)
+  interface AmbientMote {
+    mesh: THREE.Mesh;
+    baseX: number;
+    baseZ: number;
+    y: number;
+    fallSpeed: number;
+    swayAmp: number;
+    phase: number;
+  }
+  const ambientMotes: AmbientMote[] = [];
+  const moteCount = themeId === 'sakura_sky' ? 56 : themeId === 'snow_onsen' ? 60 : themeId === 'autumn_farm' ? 44 : 30;
+  const moteGeo =
+    themeId === 'snow_onsen'
+      ? new THREE.SphereGeometry(0.11, 6, 6)
+      : themeId === 'sakura_sky' || themeId === 'autumn_farm'
+        ? new THREE.BoxGeometry(0.24, 0.04, 0.16)
+        : new THREE.SphereGeometry(0.08, 6, 6);
+  const motePalette =
+    themeId === 'sakura_sky'
+      ? [0xf9b8ca, 0xffdde7, 0xf290ae]
+      : themeId === 'snow_onsen'
+        ? [0xffffff, 0xe8f5fc]
+        : themeId === 'autumn_farm'
+          ? [0xe87b35, 0xf0b844, 0xc94f3a]
+          : [0xfff6c4, 0xffffff];
+  const moteMats = motePalette.map(
+    (col) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85 }),
+  );
+  for (let m = 0; m < moteCount; m++) {
+    const f = samples[Math.floor((m / moteCount) * N) % N];
+    const bx = f.point.x + (Math.random() - 0.5) * 28;
+    const bz = f.point.z + (Math.random() - 0.5) * 28;
+    const y = f.y + 1.5 + Math.random() * 14;
+    const mesh = new THREE.Mesh(moteGeo, moteMats[m % moteMats.length]);
+    mesh.position.set(bx, y, bz);
+    root.add(mesh);
+    ambientMotes.push({
+      mesh,
+      baseX: bx,
+      baseZ: bz,
+      y,
+      fallSpeed: themeId === 'snow_onsen' ? 1.4 : themeId === 'sakura_sky' ? 1.1 : 0.75,
+      swayAmp: 1.6 + Math.random() * 1.4,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  // ==================== 4. WORLD-SPECIFIC BESPOKE SET-PIECE LANDMARKS! ====================
+  const floaters: { obj: THREE.Object3D; baseY: number; phase: number; amp: number }[] = [];
+  let windmillBlades: THREE.Group | null = null;
+
+  // Safe anti-clipping placement helper: validates clearance against ALL road curves AND registers solid collider!
+  const placeBeside = (
+    u: number,
+    latOffset: number,
+    obj: THREE.Object3D,
+    faceRoad = true,
+    yAdjust = 0,
+    colliderRadius = 1.6,
+    colliderKind: SolidCollider['kind'] = 'tree',
+  ) => {
+    const f = sampleAt(u * totalLength);
+    const sign = latOffset >= 0 ? 1 : -1;
+    let chosenLat = latOffset;
+    let p = f.point.clone().addScaledVector(f.right, chosenLat);
+    // If inside a hairpin bend overlaps another road segment, try shifting further out or flipping side!
+    if (!isClearOfRoad(p.x, p.z, colliderRadius + 0.6)) {
+      const tryFurther = f.point.clone().addScaledVector(f.right, chosenLat + sign * 6.5);
+      const tryOpposite = f.point.clone().addScaledVector(f.right, -chosenLat);
+      if (isClearOfRoad(tryFurther.x, tryFurther.z, colliderRadius + 0.6)) {
+        p = tryFurther;
+        chosenLat += sign * 6.5;
+      } else if (isClearOfRoad(tryOpposite.x, tryOpposite.z, colliderRadius + 0.6)) {
+        p = tryOpposite;
+        chosenLat = -chosenLat;
+      } else {
+        return; // Strictly skip rather than ever letting a building or tree clip onto the road!
+      }
+    }
+    const baseY = (themeId === 'seaside_harbor' || themeId === 'sakura_sky' ? 0 : f.y) + yAdjust;
+    obj.position.set(p.x, baseY, p.z);
+    if (faceRoad) {
+      obj.rotation.y = Math.atan2(f.tangent.x, f.tangent.z) + (chosenLat > 0 ? -Math.PI / 2 : Math.PI / 2);
+    }
+    root.add(obj);
+    registerCollider(p.x, baseY, p.z, colliderRadius, 5.5, colliderKind);
+  };
+
+  const registerArchPillars = (f: TrackFrame) => {
+    [-halfWidth - 1.15, halfWidth + 1.15].forEach((px) => {
+      const wp = f.point.clone().addScaledVector(f.right, px);
+      registerCollider(wp.x, f.y, wp.z, 0.95, 7.0, 'pillar');
+    });
+  };
+
+  if (themeId === 'village') {
+    placeBeside(0.03, 16.5, createPastelCottage(0xf4ede0, 0xc96a4b), true, 0, 3.6, 'building');
+    placeBeside(0.09, 17.0, createPastelCottage(0xeee7d8, 0x6f8f7a), true, 0, 3.6, 'building');
+    placeBeside(0.45, -17.0, createPastelCottage(0xf7efe2, 0xb85e44), true, 0, 3.6, 'building');
+    placeBeside(0.76, 17.5, createPastelCottage(0xefe8da, 0x5c8598), true, 0, 3.6, 'building');
+    const pondMat = softWaterMat(theme.waterHex, 0.94, 8);
+    if (pondMat.normalMap) animatedWaterNormals.push(pondMat.normalMap);
+    if (isClearOfRoad(-96, -86, 26)) {
+      const pond = new THREE.Mesh(new THREE.CylinderGeometry(28, 28, 0.14, 28), pondMat);
+      pond.scale.set(1.35, 1, 0.85);
+      pond.position.set(-96, -0.02, -86);
+      pond.receiveShadow = true;
+      root.add(pond);
+    }
+    const wm = createWindmill(0xc96a4b);
+    if (isClearOfRoad(-98, 90, 4.6)) {
+      wm.group.position.set(-98, 0.2, 90);
+      wm.group.rotation.y = 0.55;
+      root.add(wm.group);
+      registerCollider(-98, 0.2, 90, 3.8, 12.0, 'building');
+    }
+    windmillBlades = wm.blades;
+    for (let k = 0; k < 42; k++) {
+      const u = (k + 0.5) / 42;
+      const side = k % 2 === 0 ? 15.2 : -15.2;
+      placeBeside(u, side, createTree(1.3 + (k % 3) * 0.18, [0x769966, 0x85a873, 0x6c905e][k % 3], 'round'), false, 0, 1.3, 'tree');
+    }
+  } else if (themeId === 'seaside_harbor') {
+    [
+      [52, -66, 20],
+      [-46, -118, 22],
+      [-82, 32, 20],
+      [-28, 118, 19],
+    ].forEach(([ix, iz, ir], idx) => {
+      if (!isClearOfRoad(ix, iz, ir * 0.65)) return;
+      const { group, foamA, foamB } = createSlopedSandIsland(ir);
+      group.position.set(ix, -0.25, iz);
+      root.add(group);
+      surfFoams.push({ a: foamA, b: foamB, phase: idx * 1.3 });
+    });
+    if (isClearOfRoad(-46, -118, 3.8)) {
+      const lh = createLighthouse();
+      lh.position.set(-46, 0.85, -118);
+      root.add(lh);
+      registerCollider(-46, 0.85, -118, 3.4, 14.0, 'building');
+    }
+    for (let b = 0; b < 8; b++) {
+      const bird = createSeagullMesh();
+      root.add(bird.root);
+      circlingBirds.push({
+        bird,
+        cx: -46,
+        cz: -118,
+        cy: 15.5 + b * 1.6,
+        rad: 18 + b * 5.2,
+        speed: 0.4 + b * 0.07,
+        phase: b * 1.1,
+      });
+    }
+    [
+      [72, -28, 0xfbf8f0],
+      [-12, -214, 0xf2c96d],
+      [-170, -44, 0xd65f4b],
+      [-148, 132, 0xfbf8f0],
+      [60, 96, 0x7cb8cc],
+      [-40, 18, 0xf2c96d],
+    ].forEach(([bx, bz, col], idx) => {
+      if (!isClearOfRoad(bx, bz, 3.4)) return;
+      const boat = createSailboat(col);
+      boat.position.set(bx, -0.05, bz);
+      boat.rotation.y = idx * 1.1;
+      root.add(boat);
+      floaters.push({ obj: boat, baseY: -0.05, phase: idx * 1.4, amp: 0.22 });
+    });
+    for (let k = 0; k < 28; k++) {
+      const u = (k + 0.3) / 28;
+      const palm = createTree(1.3, 0x6fa161, 'palm');
+      placeBeside(u, k % 2 === 0 ? 15.2 : -15.2, palm, false, 0.2, 1.2, 'tree');
+    }
+  } else if (themeId === 'autumn_farm') {
+    [0.16, 0.62].forEach((u) => {
+      const bf = sampleAt(u * totalLength);
+      const barn = createDriveThroughArch(halfWidth, 'barn');
+      barn.position.copy(bf.point);
+      barn.rotation.y = Math.atan2(bf.tangent.x, bf.tangent.z);
+      root.add(barn);
+      registerArchPillars(bf);
+    });
+    const wm = createWindmill(0x785642);
+    if (isClearOfRoad(-96, 60, 4.6)) {
+      wm.group.position.set(-96, 0.2, 60);
+      root.add(wm.group);
+      registerCollider(-96, 0.2, 60, 3.8, 12.0, 'building');
+    }
+    windmillBlades = wm.blades;
+    for (let k = 0; k < 42; k++) {
+      const u = (k + 0.4) / 42;
+      const side = k % 2 === 0 ? 14.8 : -14.8;
+      if (k % 3 === 0) {
+        placeBeside(u, side, createGiantPumpkin(1.2 + (k % 2) * 0.4), false, 0, 1.5, 'rock');
+      } else {
+        placeBeside(u, side, createTree(1.4, [0xd47a44, 0xde9b4e, 0xb86442][k % 3], 'round'), false, 0, 1.3, 'tree');
+      }
+    }
+  } else if (themeId === 'snow_onsen') {
+    [0.32, 0.78].forEach((u) => {
+      const tf = sampleAt(u * totalLength);
+      const torii = createDriveThroughArch(halfWidth, 'torii');
+      torii.position.copy(tf.point);
+      torii.rotation.y = Math.atan2(tf.tangent.x, tf.tangent.z);
+      root.add(torii);
+      registerArchPillars(tf);
+    });
+    placeBeside(0.04, 18.0, createPastelCottage(0xa67e5c, 0xf2f6f8), true, 0, 3.6, 'building');
+    placeBeside(0.54, 18.0, createPastelCottage(0x9c7454, 0xf2f6f8), true, 0, 3.6, 'building');
+    placeBeside(0.89, -18.0, createPastelCottage(0x9c7454, 0xf2f6f8), true, 0, 3.6, 'building');
+    for (let k = 0; k < 44; k++) {
+      const u = (k + 0.25) / 44;
+      const side = k % 2 === 0 ? 14.8 : -14.8;
+      if (k % 4 === 1) {
+        placeBeside(u, side, createSnowman(), true, 0, 1.4, 'rock');
+      } else {
+        placeBeside(u, side, createTree(1.35 + (k % 3) * 0.16, [0x587f74, 0x688f84, 0x4d7369][k % 3], 'pine'), false, 0, 1.35, 'tree');
+      }
+    }
+  } else if (themeId === 'desert_canyon') {
+    [0.2, 0.52, 0.78].forEach((u) => {
+      const af = sampleAt(u * totalLength);
+      const arch = createDriveThroughArch(halfWidth, 'sandstone');
+      arch.position.copy(af.point);
+      arch.rotation.y = Math.atan2(af.tangent.x, af.tangent.z);
+      root.add(arch);
+      registerArchPillars(af);
+    });
+    [
+      [96, -78, 22, 20],
+      [-90, -60, 18, 16],
+      [-268, 6, 26, 24],
+      [-108, 236, 24, 21],
+      [98, 132, 20, 18],
+    ].forEach(([bx, bz, br, bh]) => {
+      if (!isClearOfRoad(bx, bz, br)) return;
+      const butte = new THREE.Mesh(new THREE.CylinderGeometry(br * 0.72, br, bh, 9), matteMat(0xc97b52));
+      butte.position.set(bx, bh * 0.5 - 0.5, bz);
+      butte.castShadow = true;
+      root.add(butte);
+      registerCollider(bx, 0, bz, br * 0.92, bh, 'rock');
+    });
+    for (let k = 0; k < 44; k++) {
+      const u = (k + 0.3) / 44;
+      const side = k % 2 === 0 ? 14.6 : -14.6;
+      placeBeside(u, side, createTree(1.35, 0x6e9c65, k % 5 === 0 ? 'palm' : 'cactus'), false, 0, 1.2, 'tree');
+    }
+  } else if (themeId === 'sakura_sky') {
+    [0.24, 0.68].forEach((u) => {
+      const gf = sampleAt(u * totalLength);
+      const gate = createDriveThroughArch(halfWidth, 'sakura_gate');
+      gate.position.copy(gf.point);
+      gate.rotation.y = Math.atan2(gf.tangent.x, gf.tangent.z);
+      root.add(gate);
+      registerArchPillars(gf);
+    });
+    for (let c = 0; c < 40; c++) {
+      const cl = createFluffyCloud(1.8 + (c % 3) * 0.6);
+      const f = sampleAt((c / 40) * totalLength);
+      cl.position.set(f.point.x + (c % 2 === 0 ? 19 : -19), -2.5 - (c % 3) * 1.4, f.point.z);
+      root.add(cl);
+      floaters.push({ obj: cl, baseY: cl.position.y, phase: c * 0.9, amp: 0.45 });
+    }
+    [
+      [60, 16, -52, 0xe87b98, 0xfbf8f0],
+      [-92, 19, -154, 0x76b8d4, 0xf5ce5c],
+      [-186, 17, 50, 0xf2b86d, 0xfbf8f0],
+      [46, 18, 104, 0x9ec488, 0xfbf8f0],
+      [-64, 20, 12, 0xf7a8c4, 0xfff8e6],
+      [-132, 18, -98, 0x7bc2e6, 0xfbf8f0],
+    ].forEach(([bx, by, bz, cA, cB], idx) => {
+      const bal = createHotAirBalloon(cA, cB);
+      bal.position.set(bx, by, bz);
+      root.add(bal);
+      floaters.push({ obj: bal, baseY: by, phase: idx * 1.6, amp: 1.1 });
+    });
+    for (let k = 0; k < 36; k++) {
+      const u = (k + 0.35) / 36;
+      const side = k % 2 === 0 ? 15.0 : -15.0;
+      const f = sampleAt(u * totalLength);
+      const p = f.point.clone().addScaledVector(f.right, side);
+      if (!isClearOfRoad(p.x, p.z, 2.8)) continue;
+      const isle = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 1.6, 1.2, 10), matteMat(0x9bc48c));
+      isle.position.set(p.x, f.y - 0.6, p.z);
+      const sak = createTree(1.25, k % 2 === 0 ? 0xf2b5c4 : 0xf7cbd6, 'sakura');
+      sak.position.set(p.x, f.y, p.z);
+      root.add(isle, sak);
+      registerCollider(p.x, f.y, p.z, 1.25, 4.5, 'tree');
+    }
+  }
+
+  // Overhead Colorful Festival Pennant Garlands spanning 5 scenic main-road straights (Mario Kart × Goose Game charm!)
+  const festCols = [0xf43f5e, 0xf59e0b, 0x10b981, 0x3b82f6, 0xfbf8ef, 0xec4899];
+  const festPoleMat = woodPbrMat(0xc49568);
+  const festBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3c4,
+    emissive: 0xffb703,
+    emissiveIntensity: 1.9,
+    roughness: 0.2,
+  });
+  for (const u of [0.14, 0.35, 0.56, 0.77, 0.94]) {
+    const gf = sampleAt(u * totalLength);
+    const gg = new THREE.Group();
+    gg.position.copy(gf.point);
+    gg.rotation.y = Math.atan2(gf.tangent.x, gf.tangent.z);
+    const spanX = halfWidth + 1.45;
+    [-spanX, spanX].forEach((px) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 6.2, 8), festPoleMat);
+      pole.position.set(px, 3.1, 0);
+      pole.castShadow = true;
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), glossMat(0xf59e0b, 0.25));
+      finial.position.set(px, 6.25, 0);
+      gg.add(pole, finial);
+    });
+    const ropePts: THREE.Vector3[] = [];
+    for (let s = 0; s <= 12; s++) {
+      const frac = s / 12;
+      const rx = THREE.MathUtils.lerp(-spanX, spanX, frac);
+      const sag = Math.sin(frac * Math.PI) * 1.15;
+      ropePts.push(new THREE.Vector3(rx, 5.95 - sag, 0));
+    }
+    const ropeGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ropePts), 16, 0.045, 6, false);
+    gg.add(new THREE.Mesh(ropeGeo, matteMat(0x5c4028)));
+    for (let fIdx = 1; fIdx < 12; fIdx++) {
+      const p = ropePts[fIdx];
+      const flag = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.85, 3), fabricMat(festCols[fIdx % festCols.length]));
+      flag.rotation.x = Math.PI;
+      flag.position.set(p.x, p.y - 0.44, 0);
+      gg.add(flag);
+      if (fIdx % 2 === 1) {
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), festBulbMat);
+        bulb.position.set(p.x, p.y + 0.06, 0.12);
+        gg.add(bulb);
+      }
+    }
+    root.add(gg);
+  }
+
+  // Soft background framing hills for land tracks (scaled cleanly outside the 1,000m Grand-Tour corridor!)
+  if (themeId !== 'seaside_harbor' && themeId !== 'sakura_sky') {
+    [
+      [182, -94, 58, 17.5, theme.hillHexA],
+      [170, 194, 58, 18.0, theme.hillHexB],
+      [-342, -98, 66, 21.5, theme.hillHexA],
+      [-336, 152, 62, 19.5, theme.hillHexB],
+      [-104, -318, 70, 21.5, theme.hillHexA],
+      [-74, 326, 70, 20.5, theme.hillHexB],
+    ].forEach(([hx, hz, r, h, c]) => {
+      if (!isClearOfRoad(hx, hz, r * 0.72)) return;
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), matteMat(c));
+      hill.scale.set(1.25, h / r, 1.0);
+      hill.position.set(hx, -h * 0.25, hz);
+      root.add(hill);
+    });
+  }
+
+  // ==================== 5. 2 FULL RANDOMIZED SETS OF ECOLOGICAL SHORTCUTS + 4 SKY RINGS + COMEDY CONTRAPTIONS ====================
+  const specialLanes: SpecialLane[] = [];
+  const smashGates: SmashGate[] = [];
+  const aerialRings: AerialRing[] = [];
+  const sweeperBars: SweeperBar[] = [];
+  const whoopeePads: WhoopeePad[] = [];
+  const mysteryGates: MysteryGate[] = [];
+  const cheeseWheels: RollingCheese[] = [];
+  const updraftMeshes: THREE.Group[] = [];
+  const shortcutSpinners: THREE.Object3D[] = [];
+  const swayingBamboos: { obj: THREE.Object3D; phase: number }[] = [];
+  const mudSteamPuffs: { obj: THREE.Object3D; baseY: number; phase: number }[] = [];
+  const randSide = () => (rand() < 0.5 ? -1 : 1);
+  let sgId = 1;
+
+  // 5D. 💨 TWO MAIN-ROAD THERMAL UPDRAFT VORTEXES + 4 AERIAL SKY BOOST RINGS!
+  let ringId = 1;
+  for (const u of [0.39, 0.89]) {
+    const s = u * totalLength;
+    const f = sampleAt(s);
+    const lat = randSide() * 3.4;
+    const pos = f.point.clone().addScaledVector(f.right, lat);
+    const updraft = createUpdraftColumnMesh();
+    updraft.position.set(pos.x, f.y + 0.05, pos.z);
+    root.add(updraft);
+    updraftMeshes.push(updraft);
+
+    const sign = createShortcutSignMesh('💨', '风洞飞天', '#0891b2');
+    sign.position.set(pos.x, f.y + 4.3, pos.z);
+    root.add(sign);
+
+    specialLanes.push({ kind: 'updraft_ramp', s, lateral: lat, pos, radius: 3.1 });
+
+    const ringS = (s + 13.5) % totalLength;
+    const rf = sampleAt(ringS);
+    const rPos = rf.point.clone().addScaledVector(rf.right, lat);
+    rPos.y = rf.y + 3.95;
+    const ringMesh = createSkyBoostRingMesh();
+    ringMesh.position.copy(rPos);
+    ringMesh.rotation.y = Math.atan2(rf.tangent.x, rf.tangent.z);
+    root.add(ringMesh);
+    aerialRings.push({ id: ringId++, s: ringS, lateral: lat, pos: rPos, radius: 2.85, mesh: ringMesh });
+  }
+  for (const u of [0.23, 0.72]) {
+    const ringS = u * totalLength;
+    const rf = sampleAt(ringS);
+    const rPos = rf.point.clone();
+    rPos.y = rf.y + 3.6;
+    const ringMesh = createSkyBoostRingMesh();
+    ringMesh.position.copy(rPos);
+    ringMesh.rotation.y = Math.atan2(rf.tangent.x, rf.tangent.z);
+    root.add(ringMesh);
+    aerialRings.push({ id: ringId++, s: ringS, lateral: 0, pos: rPos, radius: 2.85, mesh: ringMesh });
+  }
+
+  // 5F. 🥊 SLAPSTICK SPINNING BOXING-GLOVE SWEEPER BARS (randomly spun each race — jump over or slide under!)
+  const sweeperUs = mutatorId === 'chaos_gadgets' ? [0.16, 0.42, 0.64, 0.86] : [0.18, 0.52, 0.85];
+  sweeperUs.forEach((u, idx) => {
+    const s = (u + (rand() - 0.5) * 0.025) * totalLength;
+    const f = sampleAt(s);
+    const lat = (rand() - 0.5) * 3.2;
+    const pos = f.point.clone().addScaledVector(f.right, lat);
+    const { root: sRoot, arm } = createSweeperBarMesh();
+    sRoot.position.set(pos.x, f.y + 0.04, pos.z);
+    root.add(sRoot);
+    registerCollider(pos.x, f.y, pos.z, 0.75, 1.5, 'pillar');
+    sweeperBars.push({
+      id: idx + 1,
+      s,
+      lateral: lat,
+      pos: new THREE.Vector3(pos.x, f.y, pos.z),
+      armLen: 4.1,
+      angle: rand() * Math.PI * 2,
+      angSpeed: (idx % 2 === 0 ? 1 : -1) * (1.55 + rand() * 0.55),
+      root: sRoot,
+      arm,
+    });
+  });
+
+  // 5G. 💨 GIANT PINK WHOOPEE-CUSHION BOUNCE PADS (cartoon BRRAAAP-BOING launch!)
+  const whoopeeCount = mutatorId === 'bouncy_world' ? 7 : 5;
+  for (let w = 0; w < whoopeeCount; w++) {
+    const u = 0.09 + (w / whoopeeCount) * 0.84 + (rand() - 0.5) * 0.03;
+    const s = u * totalLength;
+    const f = sampleAt(s);
+    const lat = (rand() - 0.5) * (halfWidth * 1.15);
+    const pos = f.point.clone().addScaledVector(f.right, lat);
+    pos.y = f.y + 0.05;
+    const mesh = createWhoopeeCushionMesh();
+    mesh.position.copy(pos);
+    mesh.rotation.y = Math.atan2(f.tangent.x, f.tangent.z);
+    root.add(mesh);
+    whoopeePads.push({ id: w + 1, s, lateral: lat, pos, radius: 1.55, mesh, squash: 1 });
+  }
+
+  // 5H. 🎯 MYSTERY COMEDY ROULETTE GATES (pass through for Giant / Tiny Speedy / Rocket / Free Item / Banana troll!)
+  const gateUs = mutatorId === 'chaos_gadgets' ? [0.14, 0.36, 0.61, 0.81] : [0.25, 0.59, 0.88];
+  gateUs.forEach((u, idx) => {
+    const s = u * totalLength;
+    const f = sampleAt(s);
+    const lat = randSide() * 2.3;
+    const pos = f.point.clone().addScaledVector(f.right, lat);
+    const mesh = createMysteryGateMesh();
+    mesh.position.set(pos.x, f.y + 0.04, pos.z);
+    mesh.rotation.y = Math.atan2(f.tangent.x, f.tangent.z);
+    root.add(mesh);
+    [-1.75, 1.75].forEach((sideOff) => {
+      const wp = pos.clone().addScaledVector(f.right, sideOff);
+      registerCollider(wp.x, f.y, wp.z, 0.36, 3.8, 'pillar');
+    });
+    const sign = createShortcutSignMesh('🎯', '盲盒随机门', '#7c3aed');
+    sign.position.set(pos.x, f.y + 4.9, pos.z);
+    root.add(sign);
+    mysteryGates.push({ id: idx + 1, s, lateral: lat, pos: new THREE.Vector3(pos.x, f.y, pos.z), radius: 2.1, mesh });
+  });
+
+  // 5I. 🧀 ROLLING GIANT SWISS CHEESE WHEELS rumbling down the Grand-Prix track!
+  const cheeseCount = mutatorId === 'chaos_gadgets' ? 5 : 3;
+  for (let c = 0; c < cheeseCount; c++) {
+    const s = ((0.18 + c * (0.76 / cheeseCount)) % 1) * totalLength;
+    const f = sampleAt(s);
+    const baseLat = (c % 2 === 0 ? -1 : 1) * 2.5;
+    const pos = f.point.clone().addScaledVector(f.right, baseLat);
+    pos.y = f.y + 1.08;
+    const mesh = createCheeseWheelMesh();
+    mesh.position.copy(pos);
+    root.add(mesh);
+    cheeseWheels.push({
+      id: c + 1,
+      s,
+      lateral: baseLat,
+      baseLat,
+      speed: c % 2 === 0 ? 11.5 : -9.5, // Some roll WITH traffic, some roll HEAD-ON down hills!!
+      phase: c * 1.7,
+      pos,
+      mesh,
+      radius: 1.15,
+    });
+  }
+
+  // ==================== 6. BOOST PADS, JUMP PADS, MUD & HOSE (SCALED FOR 650m GRAND-PRIX!) ====================
+  const boostPads: BoostPad[] = [];
+  const boostSpecs: [number, number][] = [
+    [0.05, -2.0], [0.13, 2.1], [0.21, -0.5], [0.30, 2.2],
+    [0.39, -2.4], [0.48, 0.0], [0.56, 2.3], [0.65, -2.1],
+    [0.73, 1.8], [0.81, -2.0], [0.89, 0.0], [0.95, 1.8],
+  ];
+  for (const [u, lat] of boostSpecs) {
+    const s = u * totalLength;
+    const f = sampleAt(s);
+    const pos = f.point.clone().addScaledVector(f.right, lat);
+    pos.y = f.y + 0.05;
+    const mesh = createBoostPadMesh(themeId);
+    mesh.position.copy(pos);
+    mesh.rotation.y = Math.atan2(f.tangent.x, f.tangent.z);
+    root.add(mesh);
+    boostPads.push({ s, lateral: lat, pos, radius: 2.05, mesh });
+  }
+
+  const jumpPads: JumpPad[] = [];
+  const jumpSpecs: [number, number][] =
+    themeId === 'sakura_sky' || themeId === 'desert_canyon' || mutatorId === 'bouncy_world'
+      ? [
+          [0.10, 0.0], [0.26, 0.0], [0.43, 1.8], [0.58, -1.6], [0.73, 0.0], [0.87, -1.4], [0.94, 0.0],
+        ]
+      : [
+          [0.26, 0.0], [0.44, 1.8], [0.62, -1.6], [0.73, 0.0], [0.88, -1.4],
+        ];
+  for (const [u, lat] of jumpSpecs) {
+    const s = u * totalLength;
+    const f = sampleAt(s);
+    const pos = f.point.clone().addScaledVector(f.right, lat);
+    pos.y = f.y + 0.05;
+    const mesh = createJumpPadMesh(themeId);
+    mesh.position.copy(pos);
+    root.add(mesh);
+    jumpPads.push({ s, lateral: lat, pos, radius: 1.75, mesh });
+  }
+
+  const mudPuddles: MudPuddle[] = [];
+  const mudMat = matteMat(0x7c5a41);
+  for (const [u, lat, rad] of [
+    [0.20, -2.2, 2.5],
+    [0.48, -1.9, 2.6],
+    [0.66, 2.2, 2.7],
+    [0.86, -2.0, 2.5],
+  ] as [number, number, number][]) {
+    const s = u * totalLength;
+    const f = sampleAt(s);
+    const pos = f.point.clone().addScaledVector(f.right, lat);
+    pos.y = f.y + 0.068;
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 1.04, 0.05, 18), mudMat);
+    m.scale.set(1.15, 1, 0.82);
+    m.position.copy(pos);
+    root.add(m);
+    mudPuddles.push({ s, lateral: lat, pos, radius: rad });
+  }
+
+  const hf = sampleAt(0.41 * totalLength);
+  const hoseCenter = hf.point.clone().addScaledVector(hf.right, 1.6);
+  const hoseRadius = 2.8;
+  const splashPool = new THREE.Mesh(new THREE.CircleGeometry(hoseRadius, 20), softWaterMat(theme.waterHex, 0.65));
+  splashPool.rotation.x = -Math.PI / 2;
+  splashPool.position.set(hoseCenter.x, hf.y + 0.075, hoseCenter.z);
+  root.add(splashPool);
+
+  const hoseOrigin = hf.point.clone().addScaledVector(hf.right, halfWidth + 1.6);
+  hoseOrigin.y = hf.y + 1.1;
+  const jetDrops: { m: THREE.Mesh; p: number }[] = [];
+  const dropMat = softWaterMat(theme.waterHex, 0.86);
+  for (let i = 0; i < 12; i++) {
+    const dm = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 7), dropMat);
+    root.add(dm);
+    jetDrops.push({ m: dm, p: i / 12 });
+  }
+
+  // ==================== 7. LOOT BARRELS, BASKETS, APPLES, ROLLING HAZARDS & CHICKENS/CRABS ====================
+  const lootSpawns: LootSpawn[] = [];
+  ([
+    [0.12, 4.4, 'baguette'],
+    [0.29, -4.3, 'sunhat'],
+    [0.47, 4.4, 'toupee'],
+    [0.64, -4.4, 'baguette'],
+    [0.79, 4.3, 'sunhat'],
+    [0.92, 4.2, 'trophy'],
+  ] as [number, number, LootKind][]).forEach(([u, lat, kind], i) => {
+    const s = u * totalLength;
+    const f = sampleAt(s);
+    const pos = f.point.clone().addScaledVector(f.right, lat);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.72, 12), woodPbrMat(0xd4a472));
+    barrel.position.set(pos.x, f.y + 0.36, pos.z);
+    barrel.castShadow = true;
+    barrel.receiveShadow = true;
+    root.add(barrel);
+    registerCollider(pos.x, f.y, pos.z, 0.52, 0.78, 'barrel');
+
+    const mesh = createVillageLootMesh(kind);
+    const itemPos = new THREE.Vector3(pos.x, f.y + 0.92, pos.z);
+    mesh.position.copy(itemPos);
+    root.add(mesh);
+    lootSpawns.push({ id: i + 1, kind, s, lateral: lat, pos: itemPos, mesh, respawnTimer: 0 });
+  });
+
+  const itemBoxes: PicnicBoxSpawn[] = [];
+  let boxId = 1;
+  for (const u of [0.08, 0.22, 0.36, 0.50, 0.65, 0.79, 0.92]) {
+    const s = u * totalLength;
+    const f = sampleAt(s);
+    [-3.6, 0, 3.6].forEach((lat) => {
+      const pos = f.point.clone().addScaledVector(f.right, lat);
+      pos.y = f.y + 0.85;
+      const mesh = createPicnicItemBoxMesh();
+      mesh.position.copy(pos);
+      root.add(mesh);
+      itemBoxes.push({ id: boxId++, s, lateral: lat, pos, mesh, respawnTimer: 0 });
+    });
+  }
+
+  const apples: ApplePickup[] = [];
+  let appleId = 1;
+  const appleCount = mutatorId === 'apple_feast' ? 50 : 34;
+  for (let a = 0; a < appleCount; a++) {
+    const u = (0.03 + (a / appleCount) * 0.94) % 1;
+    const s = u * totalLength;
+    const f = sampleAt(s);
+    const lat = Math.sin(a * 1.9) * (halfWidth * 0.58);
+    const pos = f.point.clone().addScaledVector(f.right, lat);
+    pos.y = f.y + 0.65;
+    const mesh = createGoldenAppleMesh();
+    mesh.position.copy(pos);
+    root.add(mesh);
+    apples.push({ id: appleId++, s, lateral: lat, pos, mesh, respawnTimer: 0 });
+  }
+  // Bonus Sky Apples perched inside EVERY Aerial Boost Ring!
+  for (const ar of aerialRings) {
+    const pos = ar.pos.clone();
+    const mesh = createGoldenAppleMesh();
+    mesh.position.copy(pos);
+    root.add(mesh);
+    apples.push({ id: appleId++, s: ar.s, lateral: ar.lateral, pos, mesh, respawnTimer: 0 });
+  }
+  // ==================== 7B. EPIC MULTI-STAGE ECOLOGICAL SHORTCUT SET-PIECES! ====================
+  const isFrameInGap = (t: number, gaps?: [number, number][]): boolean =>
+    Boolean(gaps && gaps.some(([a, b]) => t > a && t < b));
+
+  const buildCorridorRibbon = (
+    frames: ShortcutCorridorFrame[],
+    hw: number,
+    yOff: number,
+    mat: THREE.Material,
+    gaps?: [number, number][],
+  ) => {
+    const posArr: number[] = [];
+    const uvArr: number[] = [];
+    const idxArr: number[] = [];
+    for (let i = 0; i < frames.length; i++) {
+      const fr = frames[i];
+      const pL = fr.point.clone().addScaledVector(fr.right, -hw);
+      const pR = fr.point.clone().addScaledVector(fr.right, hw);
+      posArr.push(pL.x, fr.y + yOff, pL.z, pR.x, fr.y + yOff, pR.z);
+      uvArr.push(0, i * 0.45, 1, i * 0.45);
+      if (i < frames.length - 1) {
+        const midT = (fr.t + frames[i + 1].t) * 0.5;
+        if (!isFrameInGap(midT, gaps)) {
+          const b = i * 2;
+          idxArr.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+    geo.setIndex(idxArr);
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat);
+    m.receiveShadow = true;
+    root.add(m);
+  };
+
+  const logBorderMat = woodPbrMat(0x8a5b38);
+  const redBarnWoodMat = matteMat(0xc44c36, 0.82);
+  const skyRailMat = glossMat(0x7be0ff, 0.25);
+  const fireflyBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3b0,
+    emissive: 0xffc43d,
+    emissiveIntensity: 2.3,
+    roughness: 0.2,
+  });
+  const glowingArrowMat = (hex: string) =>
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color(hex),
+      emissive: new THREE.Color(hex),
+      emissiveIntensity: 0.78,
+      roughness: 0.32,
+      side: THREE.DoubleSide,
+    });
+
+  const spawnShortcutApple = (cor: ShortcutCorridor, frameIdx: number, latOff = 0, extraY = 0.72) => {
+    const fr = cor.frames[Math.min(cor.frames.length - 1, Math.max(0, frameIdx))];
+    const pos = fr.point.clone().addScaledVector(fr.right, latOff);
+    pos.y = fr.y + extraY;
+    const mesh = createGoldenAppleMesh();
+    mesh.position.copy(pos);
+    root.add(mesh);
+    apples.push({
+      id: appleId++,
+      s: THREE.MathUtils.lerp(cor.sStart, cor.sEnd, fr.t),
+      lateral: cor.sideSign * halfWidth,
+      pos,
+      mesh,
+      respawnTimer: 0,
+    });
+  };
+
+  const spawnShortcutBox = (cor: ShortcutCorridor, frameIdx: number, latOff = 0, extraY = 0.9) => {
+    const fr = cor.frames[Math.min(cor.frames.length - 1, Math.max(0, frameIdx))];
+    const pos = fr.point.clone().addScaledVector(fr.right, latOff);
+    pos.y = fr.y + extraY;
+    const mesh = createPicnicItemBoxMesh();
+    mesh.position.copy(pos);
+    root.add(mesh);
+    itemBoxes.push({
+      id: boxId++,
+      s: THREE.MathUtils.lerp(cor.sStart, cor.sEnd, fr.t),
+      lateral: cor.sideSign * halfWidth,
+      pos,
+      mesh,
+      respawnTimer: 0,
+    });
+  };
+
+  const spawnShortcutBoost = (cor: ShortcutCorridor, frameIdx: number, latOff = 0) => {
+    const fr = cor.frames[frameIdx];
+    const pos = fr.point.clone().addScaledVector(fr.right, latOff);
+    pos.y = fr.y + 0.09;
+    const mesh = createBoostPadMesh(themeId);
+    mesh.position.copy(pos);
+    mesh.rotation.y = Math.atan2(fr.tangent.x, fr.tangent.z);
+    root.add(mesh);
+    boostPads.push({
+      s: THREE.MathUtils.lerp(cor.sStart, cor.sEnd, fr.t),
+      lateral: cor.sideSign * halfWidth,
+      pos,
+      radius: 2.2,
+      mesh,
+    });
+  };
+
+  const spawnShortcutJump = (cor: ShortcutCorridor, frameIdx: number, latOff = 0, lilyPadStyle = false) => {
+    const fr = cor.frames[frameIdx];
+    const pos = fr.point.clone().addScaledVector(fr.right, latOff);
+    pos.y = fr.y + 0.1;
+    let mesh: THREE.Group;
+    if (lilyPadStyle) {
+      mesh = new THREE.Group();
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.62, 0.16, 18), matteMat(0x3ba84b, 0.65));
+      pad.position.y = 0.08;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.09, 8, 22), glossMat(0x8be878, 0.35));
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.17;
+      const lotus = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.42, 7), glossMat(0xf472b6, 0.25));
+      lotus.position.y = 0.32;
+      mesh.add(pad, rim, lotus);
+    } else {
+      mesh = createJumpPadMesh(themeId);
+    }
+    mesh.position.copy(pos);
+    root.add(mesh);
+    jumpPads.push({
+      s: THREE.MathUtils.lerp(cor.sStart, cor.sEnd, fr.t),
+      lateral: cor.sideSign * halfWidth,
+      pos,
+      radius: lilyPadStyle ? 1.95 : 1.9,
+      mesh,
+    });
+  };
+
+  const spawnShortcutCrateWall = (cor: ShortcutCorridor, frameIdx: number) => {
+    const fr = cor.frames[frameIdx];
+    const { group, crates } = createDestructibleCrateStackMesh();
+    group.position.set(fr.point.x, fr.y + 0.08, fr.point.z);
+    group.rotation.y = Math.atan2(fr.tangent.x, fr.tangent.z);
+    group.scale.set(1.25, 1.15, 1.1);
+    root.add(group);
+    smashGates.push({
+      id: sgId++,
+      s: THREE.MathUtils.lerp(cor.sStart, cor.sEnd, fr.t),
+      lateral: cor.sideSign * (halfWidth + 10),
+      pos: fr.point.clone(),
+      halfWidth: 2.75,
+      depth: 1.25,
+      group,
+      crates: crates.map((m) => ({
+        mesh: m,
+        homePos: m.position.clone(),
+        homeRotY: m.rotation.y,
+        vel: new THREE.Vector3(),
+        angVel: new THREE.Vector3(),
+      })),
+      brokenTimer: 0,
+    });
+  };
+
+  const buildEntryArchFrame = (
+    fr: ShortcutCorridorFrame,
+    hw: number,
+    mat: THREE.Material,
+    accentMat: THREE.Material,
+  ) => {
+    const g = new THREE.Group();
+    g.position.set(fr.point.x, fr.y, fr.point.z);
+    g.rotation.y = Math.atan2(fr.tangent.x, fr.tangent.z);
+    [-hw - 0.35, hw + 0.35].forEach((px) => {
+      const col = new THREE.Mesh(new RoundedBoxGeometry(0.68, 4.6, 0.72, 2, 0.08), mat);
+      col.position.set(px, 2.3, 0);
+      col.castShadow = true;
+      g.add(col);
+    });
+    const beam = new THREE.Mesh(new RoundedBoxGeometry(hw * 2 + 1.9, 0.66, 0.84, 2, 0.08), accentMat);
+    beam.position.set(0, 4.55, 0);
+    beam.castShadow = true;
+    g.add(beam);
+    root.add(g);
+  };
+
+  let scSweepId = sweeperBars.length + 1;
+  let scWhoopeeId = whoopeePads.length + 1;
+  let scGateId = mysteryGates.length + 1;
+  let scLootId = lootSpawns.length + 1;
+
+  for (const cor of shortcutPaths) {
+    const fEntry = cor.frames[0];
+    const fGate = cor.frames[2];
+    const fExit = cor.frames[cor.frames.length - 1];
+    const lastIdx = cor.frames.length - 1;
+
+    // 1. Bespoke Surface Ribbons for each of the 8 ecological habitats!
+    if (cor.kind === 'river_dive') {
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 1.4, -0.05, matteMat(0x526b5c, 0.92));
+      const riverMat = softWaterMat(0x16a8c7, 0.92, 8);
+      if (riverMat.normalMap) animatedWaterNormals.push(riverMat.normalMap);
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.25, 0.12, riverMat);
+    } else if (cor.kind === 'bamboo_climb') {
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.2, -0.22, matteMat(0x2a6630, 0.85));
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.15, 0.06, glossMat(0x59b84e, 0.42));
+    } else if (cor.kind === 'burrow_warren') {
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.65, 0.02, matteMat(0x52402b, 0.95));
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.35, 0.08, matteMat(0x7c5e3a, 0.88));
+    } else if (cor.kind === 'boulder_smash') {
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.85, 0.03, matteMat(0x765a42, 0.94));
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.15, 0.08, matteMat(0xa87c52, 0.86));
+    } else if (cor.kind === 'sky_thermal') {
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.35, -0.28, matteMat(0x5e8fa8, 0.72), cor.gaps);
+      buildCorridorRibbon(cor.frames, cor.halfWidth, 0.06, woodPbrMat(0xf5dda8), cor.gaps);
+    } else if (cor.kind === 'glacier_slide') {
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.75, 0.03, matteMat(0xbbe6f7, 0.45));
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.05, 0.09, glossMat(0x88e0ff, 0.14));
+    } else if (cor.kind === 'mud_geyser') {
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.85, 0.03, matteMat(0x6e553b, 0.94));
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.1, 0.1, glossMat(0x4c2e19, 0.24));
+    } else {
+      // alpine_ridge
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.55, -0.26, matteMat(0x6c6a66, 0.92));
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.1, 0.07, matteMat(0xb6a488, 0.88));
+    }
+
+    // Floating glossy 2-line landmark sign showing habitat name + exact allowed species!
+    const gateSign = createShortcutSignMesh(cor.icon, cor.label, cor.colorHex, `限: ${cor.allowedLabel}`);
+    gateSign.position.set(fGate.point.x, fGate.y + 6.1, fGate.point.z);
+    root.add(gateSign);
+
+    const exitSign = createShortcutSignMesh('🏁', '专属捷径飞出', cor.colorHex);
+    exitSign.position.set(fExit.point.x, fExit.y + 3.9, fExit.point.z);
+    root.add(exitSign);
+
+    // Illuminated glowing ground chevron runway arrows!
+    const arrowMat = glowingArrowMat(cor.colorHex);
+    [0, 1, 2, 3].forEach((step) => {
+      const fr = cor.frames[step];
+      const chev = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.0, 3), arrowMat);
+      chev.rotation.x = Math.PI / 2;
+      chev.rotation.z = -Math.atan2(fr.tangent.x, fr.tangent.z);
+      chev.scale.set(1, 1, 0.12);
+      chev.position.set(fr.point.x, fr.y + 0.17, fr.point.z);
+      root.add(chev);
+    });
+
+    // 2. Bespoke 3D Sculpted Architecture & Gameplay Set-Pieces per EcoShortcutKind!
+    if (cor.kind === 'river_dive') {
+      // 🌊 CLIFF DIVING PIER + SUNKEN TURQUOISE RIVER CANYON + WATERFALLS + SPINNING WATERMILL!
+      const pier = new THREE.Group();
+      pier.position.set(fEntry.point.x, fEntry.y + 0.05, fEntry.point.z);
+      pier.rotation.y = Math.atan2(fEntry.tangent.x, fEntry.tangent.z);
+      const board = new THREE.Mesh(new RoundedBoxGeometry(3.8, 0.24, 5.2, 2, 0.05), woodPbrMat(0xc48e58));
+      board.position.set(0, 0.12, 2.2);
+      board.castShadow = true;
+      pier.add(board);
+      // Iconic Red-White Lifebuoy mounted on entry pier post!
+      [-2.15, 2.15].forEach((lx) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 2.2, 8), woodPbrMat(0x8c5e35));
+        post.position.set(lx, 1.1, 1.0);
+        const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.17, 10, 18), glossMat(0xef4444, 0.25));
+        buoy.position.set(lx, 1.65, 1.25);
+        pier.add(post, buoy);
+      });
+      root.add(pier);
+
+      // Lily-pad frog bouncers + Waterfall geyser exit + apples + picnic box!
+      [11, 21, 31, 40].forEach((fi, idx) => spawnShortcutJump(cor, fi, idx % 2 === 0 ? -1.15 : 1.15, true));
+      spawnShortcutJump(cor, lastIdx - 3, 0, false);
+      spawnShortcutBox(cor, 25, 0);
+      [8, 16, 24, 34, 42].forEach((fi, i) => spawnShortcutApple(cor, fi, (i % 2 === 0 ? 1 : -1) * 0.95));
+
+      // Giant Spinning Wooden Watermill Wheel in the canyon!
+      const fWheel = cor.frames[24];
+      const wheelPos = fWheel.point.clone().addScaledVector(fWheel.right, cor.sideSign * (cor.halfWidth + 1.5));
+      const wheelGrp = new THREE.Group();
+      wheelGrp.position.set(wheelPos.x, fWheel.y + 2.3, wheelPos.z);
+      wheelGrp.rotation.y = Math.atan2(fWheel.tangent.x, fWheel.tangent.z);
+      const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.2, 8, 20), woodPbrMat(0x9a6b42));
+      wheelRim.rotation.y = Math.PI / 2;
+      wheelGrp.add(wheelRim);
+      for (let p = 0; p < 8; p++) {
+        const ang = (p / 8) * Math.PI * 2;
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.7, 0.18), woodPbrMat(0xb58354));
+        spoke.rotation.x = ang;
+        const paddle = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.16, 0.56), woodPbrMat(0x7c5330));
+        paddle.position.set(0, Math.cos(ang) * 2.45, Math.sin(ang) * 2.45);
+        paddle.rotation.x = ang;
+        wheelGrp.add(spoke, paddle);
+      }
+      root.add(wheelGrp);
+      shortcutSpinners.push(wheelGrp);
+
+      // Flanking Mossy Cliff Banks + Cascading Waterfalls + Cattails!
+      const cliffMat = matteMat(0x63726a, 0.92);
+      const fallMat = softWaterMat(0x78e6ff, 0.78, 3);
+      for (let k = 4; k < lastIdx - 3; k += 3) {
+        const fr = cor.frames[k];
+        [-cor.halfWidth - 1.15, cor.halfWidth + 1.15].forEach((side, sIdx) => {
+          const rp = fr.point.clone().addScaledVector(fr.right, side);
+          const bank = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 0), cliffMat);
+          bank.position.set(rp.x, fr.y + 1.05, rp.z);
+          bank.scale.set(1.25, 1.45, 1.35);
+          root.add(bank);
+          if (k % 9 === 4 && sIdx === 0) {
+            const fall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3.6, 0.35), fallMat);
+            fall.position.set(rp.x, fr.y + 1.75, rp.z);
+            fall.rotation.y = Math.atan2(fr.tangent.x, fr.tangent.z) + Math.PI / 2;
+            root.add(fall);
+          }
+          if (k % 6 === 4) {
+            const reed = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 2.0, 6), matteMat(0x4b873e));
+            reed.position.set(rp.x, fr.y + 1.0, rp.z);
+            const tip = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.28, 4, 6), matteMat(0x6e472c));
+            tip.position.set(rp.x, fr.y + 1.85, rp.z);
+            root.add(reed, tip);
+          }
+        });
+      }
+    } else if (cor.kind === 'bamboo_climb') {
+      // 🎋 38-STALK SWAYING EMERALD BAMBOO FOREST + ELEVATED BAMBOO CANOPY WALKWAY + ZEN LANTERNS!
+      const bamMatA = glossMat(0x3ea642, 0.36);
+      const bamMatB = glossMat(0x64c852, 0.34);
+      const bamNodeMat = matteMat(0xc8e898, 0.72);
+      const leafMat = plushMat(0x2f8f3b, 0.82);
+      const redSilkMat = fabricMat(0xd9383a);
+
+      buildEntryArchFrame(fGate, cor.halfWidth, bamMatA, redSilkMat);
+      spawnShortcutBoost(cor, 14, 0);
+      spawnShortcutBoost(cor, 32, 0);
+      spawnShortcutBox(cor, 24, 0);
+      [9, 18, 26, 35, 42].forEach((fi, i) => spawnShortcutApple(cor, fi, (i % 2 === 0 ? -1 : 1) * 1.1));
+      spawnShortcutJump(cor, lastIdx - 3, 0, false);
+
+      // Towering swaying bamboo stalks + bamboo support stilts + Zen stone lanterns!
+      for (let k = 2; k < lastIdx - 1; k += 2) {
+        const fr = cor.frames[k];
+        [-cor.halfWidth - 0.55, cor.halfWidth + 0.55].forEach((side, sIdx) => {
+          const bp = fr.point.clone().addScaledVector(fr.right, side);
+          // Support stilt reaching down to ground!
+          const stiltH = Math.max(1.2, fr.y + 0.8);
+          const stilt = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.24, stiltH, 8), bamMatA);
+          stilt.position.set(bp.x, fr.y - stiltH * 0.5, bp.z);
+          stilt.castShadow = true;
+          root.add(stilt);
+
+          // Swaying segmented tall bamboo stalk rising high above canopy!
+          const stalkGrp = new THREE.Group();
+          stalkGrp.position.set(bp.x, fr.y - 0.2, bp.z);
+          const stalkH = 7.2 + ((k + sIdx) % 3) * 2.2;
+          const culm = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.23, stalkH, 8), (k + sIdx) % 2 === 0 ? bamMatA : bamMatB);
+          culm.position.y = stalkH * 0.5;
+          culm.castShadow = true;
+          stalkGrp.add(culm);
+          for (let n = 1; n <= 4; n++) {
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.04, 6, 10), bamNodeMat);
+            ring.rotation.x = Math.PI / 2;
+            ring.position.y = n * (stalkH * 0.22);
+            stalkGrp.add(ring);
+          }
+          // Feathery layered diagonal Japanese/Chinese bamboo frond sprays (zero lollipop spheres!)
+          const leafBladeGeo = new THREE.ConeGeometry(0.32, 2.15, 4);
+          [
+            [0.72, 0.35, 0.75, 0],
+            [0.82, -0.35, -0.78, 1.3],
+            [0.88, 0.28, 0.85, 2.5],
+            [0.95, -0.25, -0.68, 3.8],
+            [0.98, 0.15, 0.52, 5.1],
+          ].forEach(([hFrac, rx, rz, ry], fi) => {
+            const frond = new THREE.Mesh(leafBladeGeo, fi % 2 === 0 ? leafMat : bamMatB);
+            frond.scale.set(1.0, 1.0, 0.22);
+            frond.position.set(0, stalkH * hFrac, 0);
+            frond.rotation.set(rx, ry, rz);
+            stalkGrp.add(frond);
+          });
+          root.add(stalkGrp);
+          swayingBamboos.push({ obj: stalkGrp, phase: k * 0.7 + sIdx * 1.9 });
+
+          // Cross-lashed bamboo bridge floor slats for rich tactile detail!
+          if (sIdx === 0) {
+            const slat = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, cor.halfWidth * 2.02, 7), bamNodeMat);
+            slat.rotation.z = Math.PI / 2;
+            slat.rotation.y = Math.atan2(fr.tangent.x, fr.tangent.z);
+            slat.position.set(fr.point.x, fr.y + 0.02, fr.point.z);
+            root.add(slat);
+          }
+
+          if (k % 10 === 4 && sIdx === 0) {
+            const lan = createStoneLantern();
+            lan.position.set(bp.x, fr.y, bp.z);
+            lan.scale.setScalar(0.82);
+            root.add(lan);
+          }
+        });
+      }
+    } else if (cor.kind === 'burrow_warren') {
+      // 🕳️ HOBBIT MOSSY HILLSIDE RABBIT BURROW + GLOWING BIOLAUMINESCENT FAIRY MUSHROOMS!
+      const earthMat = matteMat(0x5a4630, 0.94);
+      const mossMat = plushMat(0x4a8f3b, 0.86);
+      const mushGlowA = new THREE.MeshStandardMaterial({
+        color: 0x5eead4,
+        emissive: 0x14b8a6,
+        emissiveIntensity: 1.4,
+        roughness: 0.25,
+      });
+      const mushGlowB = new THREE.MeshStandardMaterial({
+        color: 0xfde047,
+        emissive: 0xeab308,
+        emissiveIntensity: 1.4,
+        roughness: 0.25,
+      });
+
+      // Hobbit Round Wooden Door Ring carved into a lush mossy hillock at Entry!
+      const hobbitPortal = new THREE.Group();
+      hobbitPortal.position.set(fGate.point.x, fGate.y, fGate.point.z);
+      hobbitPortal.rotation.y = Math.atan2(fGate.tangent.x, fGate.tangent.z);
+      const mound = new THREE.Mesh(new THREE.SphereGeometry(cor.halfWidth + 2.4, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), mossMat);
+      mound.scale.set(1.25, 0.72, 0.65);
+      const doorRing = new THREE.Mesh(new THREE.TorusGeometry(cor.halfWidth - 0.15, 0.48, 10, 24, Math.PI), woodPbrMat(0x9a6b3d));
+      doorRing.position.set(0, 0.4, 0.8);
+      hobbitPortal.add(mound, doorRing);
+      root.add(hobbitPortal);
+
+      for (let k = 3; k < lastIdx - 2; k += 2) {
+        const fr = cor.frames[k];
+        const yawF = Math.atan2(fr.tangent.x, fr.tangent.z);
+        [-cor.halfWidth - 0.4, cor.halfWidth + 0.4].forEach((side, sIdx) => {
+          const wp = fr.point.clone().addScaledVector(fr.right, side);
+          const wall = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 0), k % 4 === 0 ? mossMat : earthMat);
+          wall.position.set(wp.x, fr.y + 1.0, wp.z);
+          wall.scale.set(1.0, 1.35, 1.45);
+          root.add(wall);
+          // Glowing bioluminescent fairy mushrooms!
+          if (k % 4 === 3) {
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.75, 8), matteMat(0xf5eedb));
+            stem.position.set(wp.x, fr.y + 0.45, wp.z);
+            const cap = new THREE.Mesh(
+              new THREE.SphereGeometry(0.56, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
+              (k + sIdx) % 2 === 0 ? mushGlowA : mushGlowB,
+            );
+            cap.position.set(wp.x, fr.y + 0.78, wp.z);
+            root.add(stem, cap);
+          }
+        });
+        if (k % 6 === 5) {
+          const lg = new THREE.Group();
+          lg.position.set(fr.point.x, fr.y, fr.point.z);
+          lg.rotation.y = yawF;
+          const wire = new THREE.Mesh(new THREE.TorusGeometry(cor.halfWidth + 0.2, 0.18, 8, 18, Math.PI), earthMat);
+          wire.position.y = 1.65;
+          lg.add(wire);
+          [-1.5, 0, 1.5].forEach((lx) => {
+            const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), fireflyBulbMat);
+            lantern.position.set(lx, 3.1, 0);
+            lg.add(lantern);
+          });
+          root.add(lg);
+        }
+      }
+
+      const fMg = cor.frames[22];
+      const mgMesh = createMysteryGateMesh();
+      mgMesh.position.set(fMg.point.x, fMg.y + 0.06, fMg.point.z);
+      mgMesh.rotation.y = Math.atan2(fMg.tangent.x, fMg.tangent.z);
+      root.add(mgMesh);
+      mysteryGates.push({
+        id: scGateId++,
+        s: THREE.MathUtils.lerp(cor.sStart, cor.sEnd, fMg.t),
+        lateral: 0,
+        pos: fMg.point.clone(),
+        radius: 2.35,
+        mesh: mgMesh,
+      });
+
+      const fLt = cor.frames[32];
+      const ltPos = fLt.point.clone().addScaledVector(fLt.right, 1.4);
+      ltPos.y = fLt.y + 0.95;
+      const ltMesh = createVillageLootMesh('trophy');
+      ltMesh.position.copy(ltPos);
+      root.add(ltMesh);
+      lootSpawns.push({
+        id: scLootId++,
+        kind: 'trophy',
+        s: THREE.MathUtils.lerp(cor.sStart, cor.sEnd, fLt.t),
+        lateral: 0,
+        pos: ltPos,
+        mesh: ltMesh,
+        respawnTimer: 0,
+      });
+
+      spawnShortcutBoost(cor, 11, 0);
+      spawnShortcutBoost(cor, 34, 0);
+      spawnShortcutJump(cor, lastIdx - 3, 0, false);
+      [8, 17, 25, 33, 41].forEach((fi) => spawnShortcutApple(cor, fi, 0));
+    } else if (cor.kind === 'boulder_smash') {
+      // 🪨 CRACKED GRANITE BOULDER QUARRY FORTRESS + 2 DESTRUCTIBLE WALLS + BOXING SWEEPER!
+      buildEntryArchFrame(fGate, cor.halfWidth, redBarnWoodMat, woodPbrMat(0xdca870));
+      spawnShortcutCrateWall(cor, 5);
+      spawnShortcutCrateWall(cor, 38);
+      spawnShortcutBoost(cor, 15, 0);
+      spawnShortcutBoost(cor, 31, 0);
+      spawnShortcutBox(cor, 21, -1.2);
+      [10, 18, 27, 35, 42].forEach((fi, i) => spawnShortcutApple(cor, fi, (i % 2 === 0 ? -1 : 1) * 1.1));
+      spawnShortcutJump(cor, lastIdx - 3, 0, false);
+
+      const fSw = cor.frames[24];
+      const { root: sRoot, arm } = createSweeperBarMesh();
+      sRoot.position.set(fSw.point.x, fSw.y + 0.08, fSw.point.z);
+      root.add(sRoot);
+      sweeperBars.push({
+        id: scSweepId++,
+        s: THREE.MathUtils.lerp(cor.sStart, cor.sEnd, fSw.t),
+        lateral: 0,
+        pos: new THREE.Vector3(fSw.point.x, fSw.y, fSw.point.z),
+        armLen: 3.4,
+        angle: 0.4,
+        angSpeed: 1.75,
+        root: sRoot,
+        arm,
+      });
+
+      const graniteMat = matteMat(0x88786a, 0.92);
+      for (let k = 3; k < lastIdx - 2; k += 3) {
+        const fr = cor.frames[k];
+        [-cor.halfWidth - 0.85, cor.halfWidth + 0.85].forEach((side, sIdx) => {
+          const rp = fr.point.clone().addScaledVector(fr.right, side);
+          const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(1.35 + ((k + sIdx) % 2) * 0.55, 0), graniteMat);
+          boulder.position.set(rp.x, fr.y + 1.05, rp.z);
+          boulder.scale.set(1.1, 1.4, 1.1);
+          boulder.castShadow = true;
+          root.add(boulder);
+        });
+      }
+    } else if (cor.kind === 'sky_thermal') {
+      // 💨 ROARING CYAN THERMAL CANNON + +6.8m BROKEN FLOATING SKY-ISLAND ARCHIPELAGO + 3 SKY BOOST RINGS!
+      const up = createUpdraftColumnMesh();
+      up.position.set(fEntry.point.x, fEntry.y + 0.08, fEntry.point.z);
+      root.add(up);
+      updraftMeshes.push(up);
+      specialLanes.push({
+        kind: 'updraft_ramp',
+        s: cor.sStart,
+        lateral: cor.sideSign * halfWidth,
+        pos: fEntry.point.clone(),
+        radius: 3.6,
+      });
+
+      for (let k = 2; k < lastIdx - 2; k += 3) {
+        const fr = cor.frames[k];
+        if (isFrameInGap(fr.t, cor.gaps)) continue;
+        [-cor.halfWidth, cor.halfWidth].forEach((side) => {
+          const bp = fr.point.clone().addScaledVector(fr.right, side);
+          const colH = Math.max(0.8, fr.y + 0.6);
+          const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, colH, 8), woodPbrMat(0xc49568));
+          pillar.position.set(bp.x, fr.y - colH * 0.5, bp.z);
+          pillar.castShadow = true;
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.05, 8), skyRailMat);
+          post.position.set(bp.x, fr.y + 0.52, bp.z);
+          root.add(pillar, post);
+        });
+        if (k % 9 === 2) {
+          const cl = createFluffyCloud(0.75);
+          cl.position.set(fr.point.x, fr.y - 1.85, fr.point.z);
+          root.add(cl);
+        }
+      }
+
+      spawnShortcutJump(cor, 14, 0, false);
+      spawnShortcutJump(cor, 29, 0, false);
+      spawnShortcutBox(cor, 23, 0, 1.0);
+      for (const fi of [19, 33, 42]) {
+        const rf = cor.frames[fi];
+        const rPos = rf.point.clone();
+        rPos.y = rf.y + 2.6;
+        const rm = createSkyBoostRingMesh();
+        rm.position.copy(rPos);
+        rm.rotation.y = Math.atan2(rf.tangent.x, rf.tangent.z);
+        root.add(rm);
+        aerialRings.push({
+          id: ringId++,
+          s: THREE.MathUtils.lerp(cor.sStart, cor.sEnd, rf.t),
+          lateral: cor.sideSign * halfWidth,
+          pos: rPos,
+          radius: 3.35,
+          mesh: rm,
+        });
+        spawnShortcutApple(cor, fi, 0, 2.6);
+      }
+      spawnShortcutApple(cor, 9, 0);
+      spawnShortcutApple(cor, 24, 0);
+    } else if (cor.kind === 'glacier_slide') {
+      // 🧊 TRANSLUCENT CRYSTALLINE ICE HALF-PIPE + GLOWING GLACIER CRYSTAL SPIRES!
+      const crystalMat = new THREE.MeshStandardMaterial({
+        color: 0x7dd3fc,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0.45,
+        roughness: 0.12,
+        metalness: 0.15,
+        transparent: true,
+        opacity: 0.82,
+      });
+      const snowArchMat = glossMat(0xe8f7ff, 0.25);
+
+      buildEntryArchFrame(fGate, cor.halfWidth, snowArchMat, crystalMat);
+      spawnShortcutBoost(cor, 13, 0);
+      spawnShortcutBoost(cor, 30, 0);
+      spawnShortcutBox(cor, 22, 0);
+      [8, 17, 25, 34, 42].forEach((fi, i) => spawnShortcutApple(cor, fi, (i % 2 === 0 ? 1 : -1) * 1.15));
+      spawnShortcutJump(cor, lastIdx - 3, 0, false);
+
+      for (let k = 3; k < lastIdx - 2; k += 3) {
+        const fr = cor.frames[k];
+        const yawF = Math.atan2(fr.tangent.x, fr.tangent.z);
+        [-cor.halfWidth - 0.45, cor.halfWidth + 0.45].forEach((side, sIdx) => {
+          const ip = fr.point.clone().addScaledVector(fr.right, side);
+          // Sloped glacier half-pipe bank wall!
+          const bank = new THREE.Mesh(new RoundedBoxGeometry(0.95, 1.65, 3.6, 2, 0.18), snowArchMat);
+          bank.position.set(ip.x, fr.y + 0.72, ip.z);
+          bank.rotation.y = yawF;
+          bank.rotation.z = sIdx === 0 ? -0.35 : 0.35;
+          root.add(bank);
+          // Towering glowing ice crystal spire!
+          if (k % 6 === 3) {
+            const spire = new THREE.Mesh(new THREE.ConeGeometry(0.68, 3.8 + (k % 3) * 0.9, 6), crystalMat);
+            spire.position.set(ip.x, fr.y + 2.2, ip.z);
+            spire.rotation.z = sIdx === 0 ? 0.18 : -0.18;
+            root.add(spire);
+          }
+        });
+      }
+    } else if (cor.kind === 'mud_geyser') {
+      // 🟤 STEAMING VOLCANIC MUD-SPA GORGE + WHOOPEE BOUNCERS + 5-APPLE GIANT FEVER JACKPOT!
+      buildEntryArchFrame(fGate, cor.halfWidth, logBorderMat, matteMat(0x52341e, 0.5));
+
+      [9, 19, 29, 38].forEach((fi, idx) => {
+        const fr = cor.frames[fi];
+        const pos = fr.point.clone().addScaledVector(fr.right, (idx % 2 === 0 ? -1 : 1) * 1.15);
+        pos.y = fr.y + 0.12;
+        const mesh = createWhoopeeCushionMesh();
+        mesh.scale.setScalar(1.25);
+        mesh.position.copy(pos);
+        mesh.rotation.y = Math.atan2(fr.tangent.x, fr.tangent.z);
+        root.add(mesh);
+        whoopeePads.push({
+          id: scWhoopeeId++,
+          s: THREE.MathUtils.lerp(cor.sStart, cor.sEnd, fr.t),
+          lateral: 0,
+          pos,
+          radius: 1.95,
+          mesh,
+          squash: 1,
+        });
+      });
+
+      const fSw = cor.frames[24];
+      const { root: sRoot, arm } = createSweeperBarMesh();
+      sRoot.position.set(fSw.point.x, fSw.y + 0.08, fSw.point.z);
+      root.add(sRoot);
+      sweeperBars.push({
+        id: scSweepId++,
+        s: THREE.MathUtils.lerp(cor.sStart, cor.sEnd, fSw.t),
+        lateral: 0,
+        pos: new THREE.Vector3(fSw.point.x, fSw.y, fSw.point.z),
+        armLen: 3.4,
+        angle: 1.2,
+        angSpeed: -1.65,
+        root: sRoot,
+        arm,
+      });
+
+      [14, 17, 22, 27, 33].forEach((fi, i) => spawnShortcutApple(cor, fi, (i % 2 === 0 ? 1 : -1) * 0.85));
+      spawnShortcutBox(cor, 21, 0);
+      spawnShortcutJump(cor, lastIdx - 3, 0, false);
+
+      const bubbleMat = glossMat(0x6e4427, 0.25);
+      const steamMat = new THREE.MeshBasicMaterial({ color: 0xfffdf8, transparent: true, opacity: 0.42 });
+      for (let k = 3; k < lastIdx - 3; k += 3) {
+        const fr = cor.frames[k];
+        const yawF = Math.atan2(fr.tangent.x, fr.tangent.z);
+        [-cor.halfWidth - 0.35, cor.halfWidth + 0.35].forEach((side) => {
+          const lp = fr.point.clone().addScaledVector(fr.right, side);
+          const log = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 3.4, 8), logBorderMat);
+          log.rotation.x = Math.PI / 2;
+          log.rotation.z = -yawF;
+          log.position.set(lp.x, fr.y + 0.24, lp.z);
+          root.add(log);
+        });
+        const bp = fr.point.clone().addScaledVector(fr.right, (k % 6 === 3 ? -1 : 1) * 2.3);
+        const bub = new THREE.Mesh(new THREE.SphereGeometry(0.36, 8, 8), bubbleMat);
+        bub.position.set(bp.x, fr.y + 0.14, bp.z);
+        bub.scale.set(1.2, 0.55, 1.2);
+        root.add(bub);
+        if (k % 6 === 3) {
+          const steam = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), steamMat);
+          steam.position.set(bp.x, fr.y + 0.9, bp.z);
+          root.add(steam);
+          mudSteamPuffs.push({ obj: steam, baseY: fr.y + 0.65, phase: k * 0.8 });
+        }
+      }
+    } else {
+      // ⛰️ ALPINE RIDGE: +6.2m TERRACED MOUNTAIN SWITCHBACK CLIFF + FLUTTERING PRAYER FLAGS + SUMMIT JUMP!
+      const cliffStone = matteMat(0x888178, 0.92);
+      const flagCols = [0xec4899, 0xf59e0b, 0x3b82f6, 0x10b981, 0xfbf8ef];
+      buildEntryArchFrame(fGate, cor.halfWidth, cliffStone, fabricMat(0xec4899));
+      spawnShortcutBoost(cor, 14, 0);
+      spawnShortcutBoost(cor, 30, 0);
+      spawnShortcutBox(cor, 24, 0);
+      [10, 18, 26, 34, 41].forEach((fi, i) => spawnShortcutApple(cor, fi, (i % 2 === 0 ? -1 : 1) * 0.95));
+      spawnShortcutJump(cor, lastIdx - 4, 0, false);
+
+      for (let k = 2; k < lastIdx - 2; k += 3) {
+        const fr = cor.frames[k];
+        const yawF = Math.atan2(fr.tangent.x, fr.tangent.z);
+        // Solid rocky cliff column supporting the elevated alpine ridge!
+        const colH = Math.max(1.2, fr.y + 0.6);
+        const baseRock = new THREE.Mesh(new THREE.CylinderGeometry(cor.halfWidth * 0.95, cor.halfWidth * 1.35, colH, 7), cliffStone);
+        baseRock.position.set(fr.point.x, fr.y - colH * 0.5 - 0.15, fr.point.z);
+        baseRock.castShadow = true;
+        root.add(baseRock);
+
+        // Overhead fluttering Alpine Prayer Flag spans!
+        if (k % 9 === 5) {
+          const fg = new THREE.Group();
+          fg.position.set(fr.point.x, fr.y, fr.point.z);
+          fg.rotation.y = yawF;
+          [-cor.halfWidth, cor.halfWidth].forEach((px) => {
+            const p = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 4.4, 8), woodPbrMat(0x8c5e35));
+            p.position.set(px, 2.2, 0);
+            fg.add(p);
+          });
+          for (let f = -3; f <= 3; f++) {
+            const fl = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.55, 0.06), fabricMat(flagCols[(f + 3) % flagCols.length]));
+            fl.position.set(f * 1.05, 4.15 - Math.cos(f * 0.4) * 0.25, 0);
+            fg.add(fl);
+          }
+          root.add(fg);
+        }
+      }
+    }
+  }
+
+  // Rolling Hay Bales / Desert Tumbleweeds across the 650m Grand-Prix!
+  const hayBales: RollingHayBale[] = [];
+  const rollSpecs = [
+    { u: 0.17, speed: 1.1, phase: 0.3 },
+    { u: 0.35, speed: 1.25, phase: 1.4 },
+    { u: 0.54, speed: 1.15, phase: 2.2 },
+    { u: 0.71, speed: 1.35, phase: 0.8 },
+    { u: 0.86, speed: 1.2, phase: 2.8 },
+  ];
+  for (const hs of rollSpecs) {
+    const s = hs.u * totalLength;
+    const f = sampleAt(s);
+    const mesh = themeId === 'desert_canyon' ? createTumbleweedMesh() : createHayBaleMesh();
+    mesh.position.copy(f.point);
+    root.add(mesh);
+    hayBales.push({ s, phase: hs.phase, speed: hs.speed, amp: halfWidth - 1.7, pos: f.point.clone(), mesh, radius: 1.15 });
+  }
+
+  // Scuttling Red Harbor Crabs on Seaside Pier, Crossing Chickens elsewhere!
+  const isHarbor = themeId === 'seaside_harbor';
+  const chickens: CrossingChicken[] = [];
+  for (const cs of [
+    { u: 0.15, speed: 1.4, phase: 0.4 },
+    { u: 0.31, speed: 1.5, phase: 1.9 },
+    { u: 0.49, speed: 1.6, phase: 0.7 },
+    { u: 0.67, speed: 1.45, phase: 2.5 },
+    { u: 0.84, speed: 1.65, phase: 1.2 },
+    { u: 0.94, speed: 1.55, phase: 3.5 },
+  ]) {
+    const s = cs.u * totalLength;
+    const f = sampleAt(s);
+    const mesh = createCrabOrChickenMesh(isHarbor);
+    mesh.position.copy(f.point);
+    root.add(mesh);
+    chickens.push({
+      s,
+      phase: cs.phase,
+      speed: cs.speed,
+      amp: halfWidth - 1.3,
+      pos: f.point.clone(),
+      mesh,
+      stunTimer: 0,
+      isCrab: isHarbor,
+    });
+  }
+
+  const tractorMesh = createVillageTractorMesh();
+  const tf0 = sampleAt(0.74 * totalLength);
+  tractorMesh.position.copy(tf0.point);
+  tractorMesh.visible = false;
+  root.add(tractorMesh);
+  const tractor: TractorHazard = {
+    active: false,
+    s: 0.74 * totalLength,
+    lateral: 0.5,
+    speed: 6.2,
+    pos: tf0.point.clone(),
+    mesh: tractorMesh,
+    radius: 1.85,
+  };
+
+  const triggerSmashGate = (gate: SmashGate, impactDir: THREE.Vector3) => {
+    if (gate.brokenTimer > 0) return;
+    gate.brokenTimer = 7.5;
+    const invQuat = gate.group.quaternion.clone().invert();
+    const localImpact = impactDir.clone().applyQuaternion(invQuat).normalize();
+    for (const c of gate.crates) {
+      c.vel.set(
+        localImpact.x * (5 + Math.random() * 5) + (Math.random() - 0.5) * 6.5,
+        4.5 + Math.random() * 5.2,
+        localImpact.z * (7 + Math.random() * 6) + (Math.random() - 0.5) * 3.5,
+      );
+      c.angVel.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14);
+    }
+  };
+
+  const trackObj: RaceTrack = {
+    theme,
+    mutator,
+    root,
+    totalLength,
+    halfWidth,
+    samples,
+    minimapPoints,
+    minimapShortcuts,
+    minimapBounds: { minX, maxX, minZ, maxZ },
+    shortcutPaths,
+    boostPads,
+    jumpPads,
+    mudPuddles,
+    specialLanes,
+    solidColliders,
+    smashGates,
+    aerialRings,
+    sweeperBars,
+    whoopeePads,
+    mysteryGates,
+    cheeseWheels,
+    lootSpawns,
+    itemBoxes,
+    apples,
+    hayBales,
+    chickens,
+    tractor,
+    hoseCenter,
+    hoseRadius,
+    startLanterns,
+    windmillTurbo: false,
+    triggerSmashGate,
+    sampleAt,
+    projectToTrack,
+    projectToShortcut,
+    update: (time: number, dt: number) => {
+      // Animate Volumetric Sky Clouds, Stylized GLSL Ocean, Wind-Swaying 3D Grass & Shoreline Surf!
+      skyMat.uniforms.uTime.value = time;
+      if (oceanShaderMat) oceanShaderMat.uniforms.uTime.value = time;
+      if (grassShaderMat) grassShaderMat.uniforms.uTime.value = time;
+      for (const um of updraftMeshes) {
+        um.rotation.y += dt * 3.2;
+      }
+      for (const sp of shortcutSpinners) {
+        sp.rotation.x += dt * 1.45;
+      }
+      for (const bam of swayingBamboos) {
+        bam.obj.rotation.z = Math.sin(time * 1.55 + bam.phase) * 0.065;
+        bam.obj.rotation.x = Math.cos(time * 1.15 + bam.phase) * 0.04;
+      }
+      for (const puff of mudSteamPuffs) {
+        const cyc = (time * 0.65 + puff.phase) % 1;
+        puff.obj.position.y = puff.baseY + cyc * 2.8;
+        puff.obj.scale.setScalar(0.55 + Math.sin(cyc * Math.PI) * 0.85);
+      }
+      for (const sb of sweeperBars) {
+        sb.angle += sb.angSpeed * dt;
+        sb.arm.rotation.y = sb.angle;
+      }
+      for (const wp of whoopeePads) {
+        wp.squash += (1.0 - wp.squash) * Math.min(1, dt * 8);
+        wp.mesh.scale.set(1 / Math.sqrt(Math.max(0.45, wp.squash)), wp.squash, 1 / Math.sqrt(Math.max(0.45, wp.squash)));
+      }
+      for (const cw of cheeseWheels) {
+        cw.s = (((cw.s + cw.speed * dt) % totalLength) + totalLength) % totalLength;
+        cw.phase += dt * 1.4;
+        cw.lateral = THREE.MathUtils.clamp(cw.baseLat + Math.sin(cw.phase) * 2.2, -halfWidth + 1.4, halfWidth - 1.4);
+        const cf = sampleAt(cw.s);
+        cw.pos.copy(cf.point).addScaledVector(cf.right, cw.lateral);
+        cw.pos.y = cf.y + 1.06 + Math.abs(Math.sin(cw.phase * 3.2)) * 0.42;
+        cw.mesh.position.copy(cw.pos);
+        cw.mesh.rotation.order = 'YXZ';
+        cw.mesh.rotation.y = Math.atan2(cf.tangent.x, cf.tangent.z);
+        cw.mesh.rotation.x += dt * (cw.speed >= 0 ? 5.5 : -5.5);
+      }
+      for (const ar of aerialRings) {
+        ar.mesh.children[0].rotation.z = time * 2.2 + ar.id;
+        ar.mesh.position.y = ar.pos.y + Math.sin(time * 3.2 + ar.id) * 0.2;
+      }
+      for (const sg of smashGates) {
+        if (sg.brokenTimer > 0) {
+          sg.brokenTimer = Math.max(0, sg.brokenTimer - dt);
+          if (sg.brokenTimer <= 0) {
+            for (const c of sg.crates) {
+              c.mesh.visible = true;
+              c.mesh.position.copy(c.homePos);
+              c.mesh.rotation.set(0, c.homeRotY, 0);
+              c.mesh.scale.setScalar(1);
+            }
+          } else {
+            const fade = sg.brokenTimer > 1.2 ? Math.min(1, sg.brokenTimer / 2.2) : 0;
+            for (const c of sg.crates) {
+              if (sg.brokenTimer < 4.5) {
+                c.mesh.visible = false;
+                continue;
+              }
+              c.vel.y -= 18 * dt;
+              c.mesh.position.addScaledVector(c.vel, dt);
+              if (c.mesh.position.y < 0.35) {
+                c.mesh.position.y = 0.35;
+                c.vel.y = Math.abs(c.vel.y) * 0.35;
+                c.vel.x *= 0.78;
+                c.vel.z *= 0.78;
+              }
+              c.mesh.rotation.x += c.angVel.x * dt;
+              c.mesh.rotation.y += c.angVel.y * dt;
+              c.mesh.rotation.z += c.angVel.z * dt;
+              c.mesh.scale.setScalar(Math.max(0.05, fade));
+            }
+          }
+        }
+      }
+      for (const sf of surfFoams) {
+        const pA = (time * 0.35 + sf.phase) % 1;
+        const pB = (time * 0.35 + sf.phase + 0.5) % 1;
+        sf.a.scale.setScalar(0.95 + pA * 0.22);
+        (sf.a.material as THREE.MeshBasicMaterial).opacity = Math.sin(pA * Math.PI) * 0.65;
+        sf.b.scale.setScalar(0.95 + pB * 0.22);
+        (sf.b.material as THREE.MeshBasicMaterial).opacity = Math.sin(pB * Math.PI) * 0.5;
+      }
+      for (const cb of circlingBirds) {
+        const ang = time * cb.speed + cb.phase;
+        cb.bird.root.position.set(
+          cb.cx + Math.cos(ang) * cb.rad,
+          cb.cy + Math.sin(time * 1.4 + cb.phase) * 0.8,
+          cb.cz + Math.sin(ang) * cb.rad,
+        );
+        cb.bird.root.rotation.y = -ang;
+        const flap = Math.sin(time * 6.5 + cb.phase) * 0.42;
+        cb.bird.wingL.rotation.z = -flap;
+        cb.bird.wingR.rotation.z = flap;
+      }
+
+      // Live animated sun-glinting water ripples across ponds & water lanes!
+      for (const wn of animatedWaterNormals) {
+        wn.offset.x = (time * 0.036) % 1;
+        wn.offset.y = (time * 0.022) % 1;
+      }
+
+      if (windmillBlades) windmillBlades.rotation.z -= dt * (trackObj.windmillTurbo ? 2.6 : 0.65);
+
+      for (const fl of floaters) {
+        fl.obj.position.y = fl.baseY + Math.sin(time * 1.1 + fl.phase) * fl.amp;
+      }
+
+      for (const m of ambientMotes) {
+        m.y -= m.fallSpeed * dt;
+        if (m.y < -1.0) m.y = 14.5;
+        m.mesh.position.set(
+          m.baseX + Math.sin(time * 0.9 + m.phase) * m.swayAmp,
+          m.y,
+          m.baseZ + Math.cos(time * 0.75 + m.phase) * m.swayAmp,
+        );
+        m.mesh.rotation.x += dt * 1.4;
+        m.mesh.rotation.y += dt * 1.8;
+      }
+
+      for (const b of itemBoxes) {
+        if (b.respawnTimer > 0) {
+          b.respawnTimer = Math.max(0, b.respawnTimer - dt);
+          b.mesh.visible = b.respawnTimer <= 0;
+        } else {
+          b.mesh.visible = true;
+          b.mesh.rotation.y = time * 1.4 + b.id;
+          b.mesh.position.y = b.pos.y + Math.sin(time * 3.0 + b.id) * 0.16;
+        }
+      }
+
+      for (const lt of lootSpawns) {
+        if (lt.respawnTimer > 0) {
+          lt.respawnTimer = Math.max(0, lt.respawnTimer - dt);
+          lt.mesh.visible = lt.respawnTimer <= 0;
+        } else {
+          lt.mesh.visible = true;
+          lt.mesh.rotation.y = time * 1.6 + lt.id;
+          lt.mesh.position.y = lt.pos.y + Math.sin(time * 3.2 + lt.id) * 0.12;
+        }
+      }
+
+      for (const ap of apples) {
+        if (ap.respawnTimer > 0) {
+          ap.respawnTimer = Math.max(0, ap.respawnTimer - dt);
+          ap.mesh.visible = ap.respawnTimer <= 0;
+        } else {
+          ap.mesh.visible = true;
+          ap.mesh.rotation.y = time * 2.1 + ap.id * 0.6;
+          ap.mesh.position.y = ap.pos.y + Math.sin(time * 3.6 + ap.id) * 0.12;
+        }
+      }
+
+      for (const hb of hayBales) {
+        hb.phase += dt * hb.speed;
+        const lat = Math.sin(hb.phase) * hb.amp;
+        const velSign = Math.cos(hb.phase) >= 0 ? 1 : -1;
+        const f = sampleAt(hb.s);
+        hb.pos.copy(f.point).addScaledVector(f.right, lat);
+        hb.pos.y = f.y + 0.86;
+        hb.mesh.position.copy(hb.pos);
+        // Orient cleanly perpendicular to lateral rolling motion and roll around Z axis!
+        hb.mesh.rotation.order = 'YXZ';
+        hb.mesh.rotation.y = Math.atan2(f.tangent.x, f.tangent.z);
+        hb.mesh.rotation.z -= dt * 3.8 * velSign;
+      }
+
+      for (const jd of jetDrops) {
+        jd.p = (jd.p + dt * 1.25) % 1;
+        const t = jd.p;
+        jd.m.position.lerpVectors(hoseOrigin, hoseCenter, t);
+        jd.m.position.y += Math.sin(t * Math.PI) * 2.2;
+      }
+
+      for (const c of chickens) {
+        if (c.stunTimer > 0) {
+          c.stunTimer = Math.max(0, c.stunTimer - dt);
+          c.mesh.rotation.y += dt * 14;
+          c.mesh.position.y = c.pos.y + Math.sin((c.stunTimer / 1.0) * Math.PI) * 1.6;
+          continue;
+        }
+        c.phase += dt * c.speed;
+        const lat = Math.sin(c.phase) * c.amp;
+        const dir = Math.cos(c.phase) >= 0 ? 1 : -1;
+        const f = sampleAt(c.s);
+        c.pos.copy(f.point).addScaledVector(f.right, lat);
+        c.pos.y = f.y + 0.05;
+        c.mesh.position.set(c.pos.x, c.pos.y + Math.abs(Math.sin(c.phase * 7)) * 0.12, c.pos.z);
+        const facing = f.right.clone().multiplyScalar(dir);
+        c.mesh.rotation.y = Math.atan2(facing.x, facing.z);
+      }
+
+      tractor.mesh.visible = tractor.active;
+      if (tractor.active) {
+        tractor.s = (tractor.s + tractor.speed * dt) % totalLength;
+        tractor.lateral = Math.sin(time * 0.7) * 2.4;
+        const tf = sampleAt(tractor.s);
+        tractor.pos.copy(tf.point).addScaledVector(tf.right, tractor.lateral);
+        tractor.pos.y = tf.y + 0.05;
+        tractor.mesh.position.set(tractor.pos.x, tractor.pos.y + Math.abs(Math.sin(time * 16)) * 0.06, tractor.pos.z);
+        tractor.mesh.rotation.y = Math.atan2(tf.tangent.x, tf.tangent.z);
+      }
+    },
+  };
+
+  return trackObj;
+}
