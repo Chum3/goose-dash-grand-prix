@@ -2,11 +2,15 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
   getFeltedWoolNormalMap,
+  getFoliageCanopyPbr,
   getKnitFabricNormalMap,
+  getPaintedPlasterPbr,
+  getPlushFleeceAlbedoMap,
   getPlushFurNormalMap,
   getRoofShinglePbr,
   getTimberWoodPbr,
   getWaterNormalMap,
+  getWeatheredStonePbr,
 } from './pbrTextures';
 
 /**
@@ -52,58 +56,60 @@ function getDenimTex(): THREE.CanvasTexture {
   return tex;
 }
 
-/** Tactile velvet-plush fur / plumage physical material with fine directional fur normal map + rim sheen! */
-export function plushMat(color: number, roughness = 0.76): THREE.MeshPhysicalMaterial {
+/** Tactile velvet-plush fur / plumage physical material with micro-fiber fleece albedo + directional fur normal map + golden rim sheen! */
+export function plushMat(color: number, roughness = 0.74): THREE.MeshPhysicalMaterial {
   const baseCol = new THREE.Color(color);
-  const sheenCol = baseCol.clone().lerp(new THREE.Color(0xfff6e6), 0.58);
+  const sheenCol = baseCol.clone().lerp(new THREE.Color(0xfff4dc), 0.56);
   return new THREE.MeshPhysicalMaterial({
     color,
+    map: getPlushFleeceAlbedoMap(),
     roughness,
     metalness: 0.0,
-    sheen: 0.96,
-    sheenRoughness: 0.46,
+    sheen: 0.92,
+    sheenRoughness: 0.42,
     sheenColor: sheenCol,
     normalMap: getPlushFurNormalMap(),
-    normalScale: new THREE.Vector2(0.24, 0.24),
-    envMapIntensity: 0.68,
+    normalScale: new THREE.Vector2(0.38, 0.38),
+    envMapIntensity: 0.85,
   });
 }
 
-export function matteMat(color: number, roughness = 0.84): THREE.MeshStandardMaterial {
+export function matteMat(color: number, roughness = 0.82): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
     color,
     roughness,
     metalness: 0.0,
-    envMapIntensity: 0.62,
+    envMapIntensity: 0.88,
   });
 }
 
 export function fabricMat(color: number): THREE.MeshPhysicalMaterial {
-  const sheenCol = new THREE.Color(color).lerp(new THREE.Color(0xfff4e0), 0.48);
+  const sheenCol = new THREE.Color(color).lerp(new THREE.Color(0xfff4e0), 0.55);
   return new THREE.MeshPhysicalMaterial({
     color,
-    roughness: 0.9,
+    roughness: 0.86,
     metalness: 0.0,
-    sheen: 0.68,
-    sheenRoughness: 0.62,
+    sheen: 0.82,
+    sheenRoughness: 0.52,
     sheenColor: sheenCol,
     normalMap: getKnitFabricNormalMap(),
-    normalScale: new THREE.Vector2(0.62, 0.62),
-    envMapIntensity: 0.52,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    envMapIntensity: 0.82,
   });
 }
 
 export function woolMat(color: number): THREE.MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
     color,
-    roughness: 0.92,
+    map: getPlushFleeceAlbedoMap(),
+    roughness: 0.88,
     metalness: 0.0,
     sheen: 1.0,
-    sheenRoughness: 0.52,
+    sheenRoughness: 0.42,
     sheenColor: new THREE.Color(0xfff9ee),
     normalMap: getFeltedWoolNormalMap(),
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    envMapIntensity: 0.6,
+    normalScale: new THREE.Vector2(0.78, 0.78),
+    envMapIntensity: 0.95,
   });
 }
 
@@ -169,33 +175,86 @@ export function woodPbrMat(tint = 0xffffff): THREE.MeshStandardMaterial {
     color: tint,
     map: set.map,
     normalMap: set.normalMap,
-    normalScale: new THREE.Vector2(1.05, 1.05),
+    normalScale: new THREE.Vector2(1.15, 1.15),
     roughnessMap: set.roughnessMap,
     roughness: 1.0,
     metalness: 0.0,
-    envMapIntensity: 0.65,
+    envMapIntensity: 0.92,
   });
 }
 
-/** Sculpted Terracotta Cottage Roof Shingles PBR material! */
+/** Sculpted Storybook Cottage Roof Shingles PBR material (works cleanly with terracotta, sage, slate & snow tints!) */
 export function shinglePbrMat(tint = 0xffffff): THREE.MeshStandardMaterial {
   const set = getRoofShinglePbr();
   return new THREE.MeshStandardMaterial({
     color: tint,
     map: set.map,
     normalMap: set.normalMap,
-    normalScale: new THREE.Vector2(1.3, 1.3),
+    normalScale: new THREE.Vector2(1.38, 1.38),
     roughnessMap: set.roughnessMap,
     roughness: 1.0,
     metalness: 0.0,
-    envMapIntensity: 0.72,
+    envMapIntensity: 0.96,
+  });
+}
+
+/** Weathered Granite / Limestone 3-channel PBR material (sculpted boulders, cliffs, stone bases, lanterns, bridges!) */
+export function stonePbrMat(tint = 0xffffff, vertexColors = false): THREE.MeshStandardMaterial {
+  const set = getWeatheredStonePbr();
+  return new THREE.MeshStandardMaterial({
+    color: tint,
+    map: set.map,
+    normalMap: set.normalMap,
+    normalScale: new THREE.Vector2(1.25, 1.25),
+    roughnessMap: set.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.0,
+    vertexColors,
+    envMapIntensity: 0.88,
+  });
+}
+
+/** Hand-Troweled Warm Stucco Plaster 3-channel PBR material (cottages, windmills, lighthouses!) */
+export function plasterPbrMat(tint = 0xffffff): THREE.MeshStandardMaterial {
+  const set = getPaintedPlasterPbr();
+  return new THREE.MeshStandardMaterial({
+    color: tint,
+    map: set.map,
+    normalMap: set.normalMap,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughnessMap: set.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.0,
+    envMapIntensity: 0.9,
+  });
+}
+
+/** Painterly Sunlit Leaf-Cluster Foliage Physical PBR material (waxy leaf normals + warm backlit translucency sheen!) */
+export function foliagePbrMat(tint = 0xffffff, vertexColors = false): THREE.MeshPhysicalMaterial {
+  const set = getFoliageCanopyPbr();
+  const baseCol = new THREE.Color(tint);
+  const sheenCol = vertexColors ? new THREE.Color(0xffeeb0) : baseCol.clone().lerp(new THREE.Color(0xfff0b0), 0.62);
+  return new THREE.MeshPhysicalMaterial({
+    color: tint,
+    map: set.map,
+    normalMap: set.normalMap,
+    normalScale: new THREE.Vector2(1.22, 1.22),
+    roughnessMap: set.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.0,
+    sheen: 0.78,
+    sheenRoughness: 0.44,
+    sheenColor: sheenCol,
+    vertexColors,
+    envMapIntensity: 0.98,
   });
 }
 
 /**
- * Generates a High-Contrast Golden-Hour Studio IBL Environment Texture via PMREMGenerator!
- * Deep saturated sky zenith, radiant golden sun specular disc, warm horizon band, and grounded
- * darker meadow bounce make gold crowns, clearcoat apples, glossy eyes & rippling water sparkle!
+ * Generates a TRUE HDR-Boosted Golden-Hour Studio IBL Environment Texture via PMREMGenerator!
+ * Combines a rich painted equirectangular sky-to-meadow dome WITH genuine >1.0 HDR 3D emissive light cards
+ * (blazing golden key sun disc, cool cerulean sky zenith card, warm horizon rim glow, meadow bounce) so
+ * metals, clearcoat eyes, apples, plush fur sheen, stone relief & ocean water radiate authentic cinema lighting!
  */
 export function createStorybookEnvMap(
   renderer: THREE.WebGLRenderer,
@@ -211,11 +270,11 @@ export function createStorybookEnvMap(
   c.height = 256;
   const ctx = c.getContext('2d')!;
   const skyCol = new THREE.Color(skyHex);
-  const zenith = skyCol.clone().offsetHSL(0, 0.18, -0.18);
-  const midSky = skyCol.clone().offsetHSL(0, 0.1, -0.02);
-  const horizon = new THREE.Color(0xffe9c2).lerp(skyCol, 0.24);
-  const gndMid = new THREE.Color(groundHex).multiplyScalar(0.75);
-  const gndDark = new THREE.Color(groundHex).multiplyScalar(0.38);
+  const zenith = skyCol.clone().offsetHSL(0, 0.16, -0.14);
+  const midSky = skyCol.clone().offsetHSL(0, 0.08, 0.02);
+  const horizon = new THREE.Color(0xffe9c2).lerp(skyCol, 0.2);
+  const gndMid = new THREE.Color(groundHex).multiplyScalar(0.85);
+  const gndDark = new THREE.Color(groundHex).multiplyScalar(0.46);
 
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
   grad.addColorStop(0.0, `#${zenith.getHexString()}`);
@@ -226,28 +285,57 @@ export function createStorybookEnvMap(
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 256);
 
-  // Blazing crisp Golden-Hour sun reflection hotspot (makes clearcoat & ocean glint brightly!)
-  const sunG = ctx.createRadialGradient(132, 74, 3, 132, 74, 52);
+  // Soft painterly cloud bounce band around upper horizon
+  const sunG = ctx.createRadialGradient(132, 74, 3, 132, 74, 58);
   sunG.addColorStop(0, 'rgba(255, 255, 245, 1.0)');
-  sunG.addColorStop(0.22, 'rgba(255, 242, 200, 0.95)');
-  sunG.addColorStop(0.55, 'rgba(255, 212, 145, 0.42)');
+  sunG.addColorStop(0.26, 'rgba(255, 242, 200, 0.92)');
+  sunG.addColorStop(0.62, 'rgba(255, 212, 145, 0.42)');
   sunG.addColorStop(1, 'rgba(255, 212, 145, 0.0)');
   ctx.fillStyle = sunG;
-  ctx.fillRect(72, 16, 120, 120);
+  ctx.fillRect(66, 10, 132, 132);
 
-  // Secondary sky-cloud specular bounce panel on opposite side for rich metallic gradients
-  const fillG = ctx.createRadialGradient(380, 96, 8, 380, 96, 68);
-  fillG.addColorStop(0, 'rgba(218, 240, 255, 0.72)');
-  fillG.addColorStop(1, 'rgba(218, 240, 255, 0.0)');
+  const fillG = ctx.createRadialGradient(380, 92, 8, 380, 92, 74);
+  fillG.addColorStop(0, 'rgba(218, 242, 255, 0.8)');
+  fillG.addColorStop(1, 'rgba(218, 242, 255, 0.0)');
   ctx.fillStyle = fillG;
-  ctx.fillRect(305, 24, 150, 144);
+  ctx.fillRect(298, 16, 164, 152);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.mapping = THREE.EquirectangularReflectionMapping;
   envScene.background = tex;
 
-  const rt = pmrem.fromScene(envScene, 0.018);
+  // True HDR (>1.0 linear radiance) Studio Softbox Light Cards inside PMREM envScene!
+  const tempDisposables: { dispose: () => void }[] = [];
+  const addHdrPanel = (
+    geo: THREE.BufferGeometry,
+    r: number,
+    g: number,
+    b: number,
+    x: number,
+    y: number,
+    z: number,
+  ) => {
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.lookAt(0, 0, 0);
+    envScene.add(mesh);
+    tempDisposables.push(geo, mat);
+  };
+
+  // 1. Golden-Hour Key Sun Softbox (crisp specular glint without clipping diffuse whites!)
+  addHdrPanel(new THREE.CircleGeometry(4.2, 24), 3.4, 2.75, 1.85, 18, 10.5, -10);
+  // 2. Warm Amber Rim-Bounce Strip on opposite horizon (lights up plush fur silhouettes & clearcoat!)
+  addHdrPanel(new THREE.PlaneGeometry(16, 5.5), 1.42, 1.18, 0.82, -16, 8.5, 14);
+  // 3. Vibrant Cool Cerulean Sky Zenith Softbox (rich sky reflection on roofs, water & eyes!)
+  addHdrPanel(new THREE.CircleGeometry(13, 24), 0.92, 1.36, 1.98, 0, 22, 0);
+  // 4. Warm Sunlit Meadow Ground Bounce Card (prevents dead dark undersides on cottages & animals!)
+  const gBounce = new THREE.Color(groundHex).lerp(new THREE.Color(0xfff0c4), 0.24);
+  addHdrPanel(new THREE.CircleGeometry(15, 20), gBounce.r * 0.92, gBounce.g * 0.92, gBounce.b * 0.86, 0, -18, 0);
+
+  const rt = pmrem.fromScene(envScene, 0.016);
+  for (const d of tempDisposables) d.dispose();
   tex.dispose();
   pmrem.dispose();
   return rt;

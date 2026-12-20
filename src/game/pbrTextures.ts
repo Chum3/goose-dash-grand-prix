@@ -112,12 +112,16 @@ function fbmTileable(u: number, v: number, baseFreq: number, octaves = 3): numbe
   return sum / norm;
 }
 
-// ==================== 1. ANIMAL FUR / FEATHER / WOOL / FABRIC PBR NORMAL MAPS ====================
+// ==================== 1. ANIMAL FUR / FEATHER / WOOL / FABRIC / STONE / PLASTER / FOLIAGE PBR MAPS ====================
 let cachedFurNormal: THREE.CanvasTexture | null = null;
+let cachedFurAlbedo: THREE.CanvasTexture | null = null;
 let cachedWoolNormal: THREE.CanvasTexture | null = null;
 let cachedKnitNormal: THREE.CanvasTexture | null = null;
 let cachedWoodSet: PbrTextureSet | null = null;
 let cachedShingleSet: PbrTextureSet | null = null;
+let cachedStoneSet: PbrTextureSet | null = null;
+let cachedPlasterSet: PbrTextureSet | null = null;
+let cachedFoliageSet: PbrTextureSet | null = null;
 let cachedWaterNormal: THREE.CanvasTexture | null = null;
 
 /** Fine directional plush fur / soft plumage normal map so animal coats feel velvety & tactile! */
@@ -129,15 +133,45 @@ export function getPlushFurNormalMap(): THREE.CanvasTexture {
     for (let x = 0; x < S; x++) {
       const u = x / S;
       const v = y / S;
-      // Anisotropic fine fur strands running vertically + gentle plush undulation
-      const strand = fbmTileable(u * 2.5, v * 0.55, 16, 3);
-      const puff = fbmTileable(u, v, 8, 2);
-      h[y * S + x] = strand * 0.65 + puff * 0.35;
+      // Anisotropic fine fur strands running vertically + layered feather/tuft clumping
+      const strand = fbmTileable(u * 3.0, v * 0.65, 18, 3);
+      const tuft = fbmTileable(u, v, 10, 2);
+      const micro = fbmTileable(u * 2.0, v * 2.0, 28, 2);
+      h[y * S + x] = strand * 0.52 + tuft * 0.3 + micro * 0.18;
     }
   }
-  const nc = heightToNormalCanvas(h, S, 1.45);
-  cachedFurNormal = makeTex(nc, false, 3, 3, 4);
+  const nc = heightToNormalCanvas(h, S, 2.35);
+  cachedFurNormal = makeTex(nc, false, 3.5, 3.5, 4);
   return cachedFurNormal;
+}
+
+/** Subtle neutral-bright plush fleece / plumage micro-grain albedo so animal coats show tactile fiber depth up close! */
+export function getPlushFleeceAlbedoMap(): THREE.CanvasTexture {
+  if (cachedFurAlbedo) return cachedFurAlbedo;
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(S, S);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const u = x / S;
+      const v = y / S;
+      const strand = fbmTileable(u * 3.0, v * 0.7, 18, 3);
+      const soft = fbmTileable(u, v, 8, 2);
+      // Keep luminance high (0.87..1.0) so material color stays vibrant while gaining soft velvet texture!
+      const lum = 0.87 + (strand * 0.62 + soft * 0.38) * 0.13;
+      const idx = (y * S + x) * 4;
+      img.data[idx] = Math.min(255, Math.round(255 * lum));
+      img.data[idx + 1] = Math.min(255, Math.round(253 * lum));
+      img.data[idx + 2] = Math.min(255, Math.round(248 * lum));
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  cachedFurAlbedo = makeTex(c, true, 3.5, 3.5, 4);
+  return cachedFurAlbedo;
 }
 
 /** Tactile needle-felted curly sheep wool normal map! */
@@ -227,7 +261,7 @@ export function getTimberWoodPbr(): PbrTextureSet {
   return cachedWoodSet;
 }
 
-/** Sculpted Terracotta Cottage Roof Shingles PBR set! */
+/** Sculpted Storybook Cottage Roof Shingles PBR set (neutral-warm base so terracotta, sage, slate & snow tints all pop!) */
 export function getRoofShinglePbr(): PbrTextureSet {
   if (cachedShingleSet) return cachedShingleSet;
   const S = 256;
@@ -248,23 +282,31 @@ export function getRoofShinglePbr(): PbrTextureSet {
 
   for (let y = 0; y < S; y++) {
     for (let x = 0; x < S; x++) {
-      const row = Math.floor((y / S) * rows);
-      const ry = ((y / S) * rows) % 1;
-      const rx = (((x / S) * cols) + (row % 2) * 0.5) % 1;
+      const u = x / S;
+      const v = y / S;
+      const row = Math.floor(v * rows);
+      const ry = (v * rows) % 1;
+      const rx = (u * cols + (row % 2) * 0.5) % 1;
+      // Rounded scalloped fish-scale / Cotswold clay tile overlap with crisp shadow lip!
       const arch = Math.sin(rx * Math.PI);
-      const edgeGap = rx < 0.06 || rx > 0.94 || ry < 0.09 ? 0.1 : 1.0;
-      const slope = (1 - ry) * 0.72 + arch * 0.28;
-      const hv = slope * edgeGap;
+      const scallopBottom = 0.86 + arch * 0.14;
+      const underLip = ry > scallopBottom - 0.1 ? 0.28 : 1.0;
+      const sideSeam = rx < 0.055 || rx > 0.945 ? 0.25 : 1.0;
+      const clayGrain = fbmTileable(u, v, 18, 2);
+      const slope = (1 - ry * 0.62) * 0.68 + arch * 0.24 + clayGrain * 0.08;
+      const hv = Math.max(0.05, slope * Math.min(underLip, sideSeam));
       h[y * S + x] = hv;
 
-      const tileTint = hash2(Math.floor((x / S) * cols + (row % 2) * 0.5), row) * 24 - 12;
+      const tileCol = Math.floor(u * cols + (row % 2) * 0.5);
+      const tileTint = (hash2(tileCol, row) - 0.5) * 32;
+      const lum = Math.min(255, Math.max(105, Math.round(176 + hv * 74 + tileTint)));
       const idx = (y * S + x) * 4;
-      cImg.data[idx] = Math.min(255, Math.max(0, Math.round(176 + hv * 42 + tileTint)));
-      cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(78 + hv * 32 + tileTint * 0.5)));
-      cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(54 + hv * 22 + tileTint * 0.3)));
+      cImg.data[idx] = lum;
+      cImg.data[idx + 1] = Math.min(255, Math.round(lum * 0.98));
+      cImg.data[idx + 2] = Math.min(255, Math.round(lum * 0.94));
       cImg.data[idx + 3] = 255;
 
-      const rough = Math.round((0.52 + (1 - hv) * 0.42) * 255);
+      const rough = Math.round((0.46 + (1 - hv) * 0.48) * 255);
       rImg.data[idx] = rough;
       rImg.data[idx + 1] = rough;
       rImg.data[idx + 2] = rough;
@@ -273,13 +315,233 @@ export function getRoofShinglePbr(): PbrTextureSet {
   }
   cctx.putImageData(cImg, 0, 0);
   rctx.putImageData(rImg, 0, 0);
-  const nc = heightToNormalCanvas(h, S, 3.8);
+  const nc = heightToNormalCanvas(h, S, 4.0);
   cachedShingleSet = {
-    map: makeTex(cc, true, 3, 2, 8),
-    normalMap: makeTex(nc, false, 3, 2, 8),
-    roughnessMap: makeTex(rc, false, 3, 2, 8),
+    map: makeTex(cc, true, 3, 2.5, 8),
+    normalMap: makeTex(nc, false, 3, 2.5, 8),
+    roughnessMap: makeTex(rc, false, 3, 2.5, 8),
   };
   return cachedShingleSet;
+}
+
+/** Weathered Granite & Limestone Rock PBR set (cliffs, mossy boulders, stone chimneys, plinths, arches & mountains!) */
+export function getWeatheredStonePbr(): PbrTextureSet {
+  if (cachedStoneSet) return cachedStoneSet;
+  const S = 256;
+  const cc = document.createElement('canvas');
+  cc.width = S;
+  cc.height = S;
+  const cctx = cc.getContext('2d')!;
+  const rc = document.createElement('canvas');
+  rc.width = S;
+  rc.height = S;
+  const rctx = rc.getContext('2d')!;
+  const h = new Float32Array(S * S);
+
+  const cImg = cctx.createImageData(S, S);
+  const rImg = rctx.createImageData(S, S);
+
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const u = x / S;
+      const v = y / S;
+      const macro = fbmTileable(u, v, 5, 3);
+      // Stratified horizontal rock bedding planes + chiseled fissures!
+      const strata = Math.sin(v * Math.PI * 12 + macro * 4.2) * 0.5 + 0.5;
+      const crackRaw = Math.abs(fbmTileable(u, v, 9, 3) - 0.5) * 2.0;
+      const crack = crackRaw < 0.09 ? crackRaw / 0.09 : 1.0;
+      const mineral = fbmTileable(u, v, 24, 2);
+      const hv = Math.max(0.05, (macro * 0.46 + strata * 0.28 + mineral * 0.26) * (0.42 + crack * 0.58));
+      h[y * S + x] = hv;
+
+      // Bright neutral-warm stone base (165..246) so tint color & mossy vertex colors look natural and crisp!
+      const speck = (hash2(x, y) - 0.5) * 16;
+      const baseLum = Math.min(252, Math.max(115, 162 + hv * 86 + speck));
+      const idx = (y * S + x) * 4;
+      cImg.data[idx] = Math.min(255, Math.round(baseLum * 1.01));
+      cImg.data[idx + 1] = Math.min(255, Math.round(baseLum * 0.995));
+      cImg.data[idx + 2] = Math.min(255, Math.round(baseLum * 0.96));
+      cImg.data[idx + 3] = 255;
+
+      const rough = Math.round((0.54 + (1 - hv) * 0.42) * 255);
+      rImg.data[idx] = rough;
+      rImg.data[idx + 1] = rough;
+      rImg.data[idx + 2] = rough;
+      rImg.data[idx + 3] = 255;
+    }
+  }
+  cctx.putImageData(cImg, 0, 0);
+  rctx.putImageData(rImg, 0, 0);
+  const nc = heightToNormalCanvas(h, S, 3.4);
+  cachedStoneSet = {
+    map: makeTex(cc, true, 2, 2, 8),
+    normalMap: makeTex(nc, false, 2, 2, 8),
+    roughnessMap: makeTex(rc, false, 2, 2, 8),
+  };
+  return cachedStoneSet;
+}
+
+/** Hand-Troweled Storybook Cotswold Stucco Plaster PBR set (cottages, windmills, lighthouses!) */
+export function getPaintedPlasterPbr(): PbrTextureSet {
+  if (cachedPlasterSet) return cachedPlasterSet;
+  const S = 256;
+  const cc = document.createElement('canvas');
+  cc.width = S;
+  cc.height = S;
+  const cctx = cc.getContext('2d')!;
+  const rc = document.createElement('canvas');
+  rc.width = S;
+  rc.height = S;
+  const rctx = rc.getContext('2d')!;
+  const h = new Float32Array(S * S);
+
+  const cImg = cctx.createImageData(S, S);
+  const rImg = rctx.createImageData(S, S);
+
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const u = x / S;
+      const v = y / S;
+      const sweep = Math.sin((u * 4 + v * 2.5 + fbmTileable(u, v, 5, 2) * 1.4) * Math.PI * 2) * 0.5 + 0.5;
+      const mottling = fbmTileable(u, v, 7, 3);
+      const grit = fbmTileable(u, v, 26, 2);
+      const hv = sweep * 0.28 + mottling * 0.46 + grit * 0.26;
+      h[y * S + x] = hv;
+
+      // Soft warm cream-white limewash (212..255) so pastel walls preserve rich sunlit warmth!
+      const lum = Math.min(255, Math.round(212 + hv * 43));
+      const idx = (y * S + x) * 4;
+      cImg.data[idx] = lum;
+      cImg.data[idx + 1] = Math.max(0, Math.round(lum * 0.992));
+      cImg.data[idx + 2] = Math.max(0, Math.round(lum * 0.97));
+      cImg.data[idx + 3] = 255;
+
+      const rough = Math.round((0.72 + (1 - hv) * 0.24) * 255);
+      rImg.data[idx] = rough;
+      rImg.data[idx + 1] = rough;
+      rImg.data[idx + 2] = rough;
+      rImg.data[idx + 3] = 255;
+    }
+  }
+  cctx.putImageData(cImg, 0, 0);
+  rctx.putImageData(rImg, 0, 0);
+  const nc = heightToNormalCanvas(h, S, 2.2);
+  cachedPlasterSet = {
+    map: makeTex(cc, true, 2, 2, 8),
+    normalMap: makeTex(nc, false, 2, 2, 8),
+    roughnessMap: makeTex(rc, false, 2, 2, 8),
+  };
+  return cachedPlasterSet;
+}
+
+/** Painterly Nintendo/Ghibli Layered Leaf-Cluster Foliage PBR set (trees, bushes, pines, moss mounds!) */
+export function getFoliageCanopyPbr(): PbrTextureSet {
+  if (cachedFoliageSet) return cachedFoliageSet;
+  const S = 256;
+  const cc = document.createElement('canvas');
+  cc.width = S;
+  cc.height = S;
+  const cctx = cc.getContext('2d')!;
+  const hc = document.createElement('canvas');
+  hc.width = S;
+  hc.height = S;
+  const hctx = hc.getContext('2d')!;
+  const rc = document.createElement('canvas');
+  rc.width = S;
+  rc.height = S;
+  const rctx = rc.getContext('2d')!;
+
+  // Shadowed foliage cavity background
+  cctx.fillStyle = '#9aa098';
+  cctx.fillRect(0, 0, S, S);
+  hctx.fillStyle = '#282828';
+  hctx.fillRect(0, 0, S, S);
+  rctx.fillStyle = '#e8e8e8';
+  rctx.fillRect(0, 0, S, S);
+
+  // Paint 220 tile-wrapped painterly layered leaves from shadowed core -> sunlit outer crown!
+  for (let i = 0; i < 220; i++) {
+    const layer = i / 220; // 0 = deep shadow leaves, 1 = bright sunlit top leaves
+    const cx = hash2(i, 13.7) * S;
+    const cy = hash2(i, 41.3) * S;
+    const rx = 12 + hash2(i, 7.1) * 14;
+    const ry = 6.5 + hash2(i, 19.3) * 7.5;
+    const ang = hash2(i, 29.9) * Math.PI * 2;
+    const lum = Math.round(168 + layer * 84 + (hash2(i, 53.1) - 0.5) * 16);
+    const r = Math.min(255, lum + Math.round(layer * 6));
+    const g = Math.min(255, lum + Math.round(layer * 4));
+    const b = Math.min(255, lum - Math.round((1 - layer) * 8));
+    const hVal = Math.round(62 + layer * 190);
+    const roughVal = Math.round(228 - layer * 108); // Top leaves catch waxy sunlit sheen (0.47), gaps stay matte (0.9)!
+
+    // Draw wrapped across all 3x3 periodic offsets so texture tiles seamlessly with zero seams!
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oy = -1; oy <= 1; oy++) {
+        const px = cx + ox * S;
+        const py = cy + oy * S;
+        if (px < -32 || px > S + 32 || py < -32 || py > S + 32) continue;
+
+        // Subtle leaf drop-shadow for crisp layered depth
+        cctx.save();
+        cctx.translate(px + 2, py + 2.5);
+        cctx.rotate(ang);
+        cctx.fillStyle = 'rgba(28, 36, 30, 0.24)';
+        cctx.beginPath();
+        cctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        cctx.fill();
+        cctx.restore();
+
+        // Painted leaf blade + delicate midrib highlight
+        cctx.save();
+        cctx.translate(px, py);
+        cctx.rotate(ang);
+        cctx.fillStyle = `rgb(${r},${g},${b})`;
+        cctx.beginPath();
+        cctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        cctx.fill();
+        cctx.strokeStyle = `rgba(255,255,245,${(0.12 + layer * 0.24).toFixed(2)})`;
+        cctx.lineWidth = 1.4;
+        cctx.beginPath();
+        cctx.moveTo(-rx * 0.72, 0);
+        cctx.lineTo(rx * 0.72, 0);
+        cctx.stroke();
+        cctx.restore();
+
+        // Embossed height & roughness pass
+        hctx.save();
+        hctx.translate(px, py);
+        hctx.rotate(ang);
+        const hg = hctx.createRadialGradient(-rx * 0.15, -ry * 0.15, 1, 0, 0, rx);
+        hg.addColorStop(0, `rgb(${Math.min(255, hVal + 24)},${Math.min(255, hVal + 24)},${Math.min(255, hVal + 24)})`);
+        hg.addColorStop(1, `rgb(${Math.max(40, hVal - 36)},${Math.max(40, hVal - 36)},${Math.max(40, hVal - 36)})`);
+        hctx.fillStyle = hg;
+        hctx.beginPath();
+        hctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        hctx.fill();
+        hctx.restore();
+
+        rctx.save();
+        rctx.translate(px, py);
+        rctx.rotate(ang);
+        rctx.fillStyle = `rgb(${roughVal},${roughVal},${roughVal})`;
+        rctx.beginPath();
+        rctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        rctx.fill();
+        rctx.restore();
+      }
+    }
+  }
+
+  const hImg = hctx.getImageData(0, 0, S, S).data;
+  const h = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) h[i] = hImg[i * 4] / 255;
+  const nc = heightToNormalCanvas(h, S, 3.6);
+  cachedFoliageSet = {
+    map: makeTex(cc, true, 2, 2, 8),
+    normalMap: makeTex(nc, false, 2, 2, 8),
+    roughnessMap: makeTex(rc, false, 2, 2, 8),
+  };
+  return cachedFoliageSet;
 }
 
 /** Animated Sun-Sparkling Water Ripple Normal Map! */
@@ -485,21 +747,21 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
             : 0.36 + grain * 0.05;
         h[y * S + x] = hv;
 
-        // Luminous warm honey-sandstone & cream limestone tones with soft warm mortar!
-        const warmTint = (jitter - 0.5) * 18 + (macroWarm - 0.5) * 14;
+        // Warm Cotswold honey-limestone pavers with rich sandstone depth (zero blinding white glare!)
+        const warmTint = (jitter - 0.5) * 20 + (macroWarm - 0.5) * 14;
         const hueShift = (hash2(col + 19, row + 5) - 0.5) * 10;
         const isStone = stoneMask > 0.04;
-        const rBase = isStone ? 228 + warmTint + hueShift + grain * 10 : 196 + grain * 10;
-        const gBase = isStone ? 214 + warmTint * 0.88 + grain * 9 : 182 + grain * 9;
-        const bBase = isStone ? 186 + warmTint * 0.72 - hueShift * 0.5 + grain * 8 : 156 + grain * 8;
-        const shade = shoulderDark * (isStone ? 0.94 + stoneMask * 0.06 + laneWear : 0.9);
+        const rBase = isStone ? 204 + warmTint + hueShift + grain * 12 : 164 + grain * 10;
+        const gBase = isStone ? 188 + warmTint * 0.88 + grain * 10 : 150 + grain * 9;
+        const bBase = isStone ? 158 + warmTint * 0.72 - hueShift * 0.5 + grain * 8 : 126 + grain * 8;
+        const shade = shoulderDark * (isStone ? 0.93 + stoneMask * 0.07 + laneWear : 0.88);
         cImg.data[idx] = Math.min(255, Math.max(0, Math.round(rBase * shade)));
         cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gBase * shade)));
         cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bBase * shade)));
         cImg.data[idx + 3] = 255;
 
-        // Silky sunlit limestone satin (`0.48`) vs matte warm sandy joint (`0.88`)
-        const rough = Math.round((isStone ? 0.48 + (1 - stoneMask) * 0.24 + (1 - grain) * 0.12 : 0.88) * 255);
+        // Tactile matte-satin dressed limestone (`0.64`) vs dry sandy joint (`0.92`) — no mirror glare!
+        const rough = Math.round((isStone ? 0.64 + (1 - stoneMask) * 0.22 + (1 - grain) * 0.1 : 0.92) * 255);
         rImg.data[idx] = rough;
         rImg.data[idx + 1] = rough;
         rImg.data[idx + 2] = rough;
@@ -599,7 +861,40 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
   cctx.putImageData(cImg, 0, 0);
   rctx.putImageData(rImg, 0, 0);
 
-  const nc = themeId === 'seaside_harbor' ? heightToNormalCanvas(h, S, 3.6) : heightToNormalCanvas(h, S, 2.4);
+  // Hand-painted painterly meadow grass tufts & delicate sunlit clover/petal flecks!
+  if (themeId === 'village' || themeId === 'autumn_farm') {
+    for (let i = 0; i < 160; i++) {
+      const gx = hash2(i, 3.1) * S;
+      const gy = hash2(i, 17.7) * S;
+      const len = 5 + hash2(i, 9.4) * 7;
+      const lean = (hash2(i, 23.1) - 0.5) * 4;
+      cctx.strokeStyle =
+        themeId === 'village'
+          ? i % 3 === 0
+            ? 'rgba(182, 224, 112, 0.36)'
+            : 'rgba(72, 118, 56, 0.28)'
+          : i % 3 === 0
+            ? 'rgba(232, 178, 86, 0.36)'
+            : 'rgba(138, 86, 42, 0.28)';
+      cctx.lineWidth = 1.6;
+      cctx.beginPath();
+      cctx.moveTo(gx, gy);
+      cctx.quadraticCurveTo(gx + lean * 0.5, gy - len * 0.5, gx + lean, gy - len);
+      cctx.stroke();
+    }
+    if (themeId === 'village') {
+      for (let f = 0; f < 22; f++) {
+        const fx = hash2(f, 71.3) * S;
+        const fy = hash2(f, 89.1) * S;
+        cctx.fillStyle = f % 3 === 0 ? 'rgba(255, 245, 178, 0.72)' : 'rgba(255, 253, 244, 0.65)';
+        cctx.beginPath();
+        cctx.arc(fx, fy, 2.2, 0, Math.PI * 2);
+        cctx.fill();
+      }
+    }
+  }
+
+  const nc = themeId === 'seaside_harbor' ? heightToNormalCanvas(h, S, 3.6) : heightToNormalCanvas(h, S, 2.8);
   const rep = themeId === 'seaside_harbor' ? 28 : 42;
   const set: PbrTextureSet = {
     map: makeTex(cc, true, rep, rep, 8),

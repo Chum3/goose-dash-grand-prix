@@ -1,8 +1,20 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { createAtmosphericSkyMaterial, createStylizedOceanMaterial } from './cinemaShaders';
-import { fabricMat, glossMat, matteMat, metalMat, plushMat, shinglePbrMat, softWaterMat, woodPbrMat } from './gooseArt';
-import { getBiomeGroundPbr, getBiomeRoadPbr, getWaterNormalMap, PbrTextureSet } from './pbrTextures';
+import {
+  fabricMat,
+  foliagePbrMat,
+  glossMat,
+  matteMat,
+  metalMat,
+  plasterPbrMat,
+  plushMat,
+  shinglePbrMat,
+  softWaterMat,
+  stonePbrMat,
+  woodPbrMat,
+} from './gooseArt';
+import { getBiomeGroundPbr, getBiomeRoadPbr, getWaterNormalMap, getWeatheredStonePbr, PbrTextureSet } from './pbrTextures';
 import {
   createCheeseWheelMesh,
   createDestructibleCrateStackMesh,
@@ -491,7 +503,128 @@ function addWorldGroundAo(parent: THREE.Group, radius: number, y = 0.04): void {
   parent.add(disc);
 }
 
-/** Sculpted organic multi-peak mountain ridge / coastal headland / desert mesa (zero pointy pyramid cones!) */
+/**
+ * Hand-Sculpted Organic Stratified Boulder with Baked Ground AO & Optional Velvety Moss Cap!
+ * Replaces raw DodecahedronGeometry primitives everywhere with tactile Pixar/Nintendo stonework.
+ */
+function createSculptedRock(
+  radius: number,
+  seed: number,
+  mossy = true,
+  rockHex = 0x8d8f86,
+  mossHex = 0x5c9648,
+): THREE.Mesh {
+  const geo = new THREE.IcosahedronGeometry(radius, 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const len = Math.max(0.001, Math.hypot(x, y, z));
+    const nx = x / len;
+    const ny = y / len;
+    const nz = z / len;
+    // Stratified horizontal rock ledges + chiseled angular boulder facets
+    const n1 = Math.sin(nx * 3.1 + seed) * Math.cos(nz * 2.9 - seed * 0.7);
+    const n2 = Math.sin(ny * 5.2 + nx * 2.4 + seed * 1.3) * 0.5;
+    const facet = 1.0 + n1 * 0.17 + n2 * 0.1;
+    x *= facet * (1.06 + Math.sin(seed * 2.1) * 0.08);
+    y *= facet * 0.88;
+    z *= facet * (0.98 + Math.cos(seed * 1.7) * 0.08);
+    // Flatten underside slightly so rock sits firmly grounded in soil
+    if (y < -radius * 0.45) {
+      y = -radius * 0.45 + (y + radius * 0.45) * 0.25;
+    }
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+
+  const norm = geo.attributes.normal;
+  const colArr = new Float32Array(pos.count * 3);
+  const cRock = new THREE.Color(rockHex);
+  const cShadow = cRock.clone().multiplyScalar(0.56);
+  const cHighlight = cRock.clone().lerp(new THREE.Color(0xf4eee0), 0.22);
+  const cMoss = new THREE.Color(mossHex);
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const py = pos.getY(i);
+    const ny = norm.getY(i);
+    const hFrac = THREE.MathUtils.clamp((py + radius * 0.5) / (radius * 1.35), 0, 1);
+    tmp.copy(cShadow).lerp(cRock, THREE.MathUtils.smoothstep(hFrac, 0.0, 0.45));
+    if (ny > 0.2) tmp.lerp(cHighlight, (ny - 0.2) * 0.35);
+    if (mossy && ny > 0.42) {
+      const mAmt = THREE.MathUtils.clamp((ny - 0.42) / 0.32, 0, 1);
+      tmp.lerp(cMoss, mAmt * 0.88);
+    }
+    colArr[i * 3] = tmp.r;
+    colArr[i * 3 + 1] = tmp.g;
+    colArr[i * 3 + 2] = tmp.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+  const mesh = new THREE.Mesh(geo, stonePbrMat(0xffffff, true));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * Organic Vertex-Displaced Ruffled Leaf-Cluster Cloud (ZERO smooth billiard-ball tree spheres!)
+ * Combines 3D foliage lobe harmonics, baked sunlit-top/shadowed-belly vertex AO, and painterly leaf PBR!
+ */
+function createSculptedCanopyCluster(
+  radius: number,
+  seed: number,
+  mainCol: THREE.Color,
+  topCol: THREE.Color,
+  shadowCol: THREE.Color,
+): THREE.Mesh {
+  const geo = new THREE.IcosahedronGeometry(radius, 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const len = Math.max(0.001, Math.hypot(x, y, z));
+    const nx = x / len;
+    const ny = y / len;
+    const nz = z / len;
+    // Billowing multi-lobe painterly foliage tufts + slight natural gravity droop
+    const billow =
+      Math.sin(nx * 4.2 + seed) * Math.cos(nz * 3.8 - seed * 0.8) * 0.14 +
+      Math.sin(ny * 5.6 + nx * 3.1 + seed * 1.4) * 0.08 +
+      Math.cos(nz * 6.0 - ny * 4.0 + seed) * 0.05;
+    const scaleR = 1.0 + billow;
+    pos.setXYZ(i, x * scaleR * 1.06, y * scaleR * 0.88, z * scaleR * 1.04);
+  }
+  geo.computeVertexNormals();
+
+  const norm = geo.attributes.normal;
+  const colArr = new Float32Array(pos.count * 3);
+  const tmp = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const ny = norm.getY(i);
+    const nx = norm.getX(i);
+    const nz = norm.getZ(i);
+    // Sun comes roughly from (+0.78, +0.42, -0.44): warm sunlit crown, deep lush underside!
+    const sunDot = nx * 0.72 + ny * 0.56 - nz * 0.38;
+    if (ny < 0.0) {
+      tmp.copy(shadowCol).lerp(mainCol, THREE.MathUtils.clamp((ny + 0.85) / 0.85, 0, 1));
+    } else {
+      tmp.copy(mainCol).lerp(topCol, THREE.MathUtils.clamp(ny * 0.72 + Math.max(0, sunDot) * 0.35, 0, 1));
+    }
+    colArr[i * 3] = tmp.r;
+    colArr[i * 3 + 1] = tmp.g;
+    colArr[i * 3 + 2] = tmp.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+  const mesh = new THREE.Mesh(geo, foliagePbrMat(0xffffff, true));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Sculpted Ridged-Multifractal Mountain Range / Coastal Headland / Terraced Desert Mesa with Slope-Based Rock Stratification! */
 function createRidgedMountain(
   radius: number,
   height: number,
@@ -502,13 +635,13 @@ function createRidgedMountain(
   mesa = false,
 ): THREE.Mesh {
   const geo = mesa
-    ? new THREE.CylinderGeometry(radius * 0.56, radius, height, 24, 6, false)
-    : new THREE.SphereGeometry(radius, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.54);
+    ? new THREE.CylinderGeometry(radius * 0.52, radius, height, 28, 8, false)
+    : new THREE.SphereGeometry(radius, 32, 18, 0, Math.PI * 2, 0, Math.PI * 0.54);
   const pos = geo.attributes.position;
-  const colArr = new Float32Array(pos.count * 3);
   const cBase = new THREE.Color(baseHex);
   const cMid = new THREE.Color(midHex);
   const cPeak = new THREE.Color(peakHex);
+  const cCliff = cMid.clone().lerp(new THREE.Color(0x6d6864), 0.58);
   const tmp = new THREE.Color();
 
   for (let i = 0; i < pos.count; i++) {
@@ -516,45 +649,69 @@ function createRidgedMountain(
     let y = pos.getY(i);
     let z = pos.getZ(i);
     if (!mesa) {
-      // Stretch hemisphere into natural sweeping multi-ridge mountain silhouette (soft sculpted summit, never sharp cone!)
       const ny = Math.max(0, y / radius);
       const ang = Math.atan2(z, x);
-      const ridge =
-        Math.sin(ang * 2 + seed) * 0.24 +
-        Math.cos(ang * 3 - seed * 1.4) * 0.14 +
-        Math.sin(ang * 5 + ny * 3.2 + seed) * 0.07;
-      const shoulder = Math.sin(ny * Math.PI * 0.5);
-      x *= 1.18 + ridge * (1 - ny * 0.35);
-      z *= 0.92 + ridge * 0.85 * (1 - ny * 0.35);
-      y = (shoulder * height * (0.86 + Math.sin(ang * 2 + seed) * 0.14 + Math.cos(ang * 3 + seed) * 0.08)) - height * 0.12;
+      // Ridged multifractal fold creases (1 - |sin|) create crisp sculpted alpine mountain ridges!
+      const ridgeA = 1.0 - Math.abs(Math.sin(ang * 2.0 + seed));
+      const ridgeB = 1.0 - Math.abs(Math.sin(ang * 3.0 - seed * 1.4 + ny * 1.6));
+      const ridgeC = Math.sin(ang * 5.0 + ny * 3.4 + seed) * 0.08;
+      const radialFold = 0.86 + ridgeA * 0.34 + ridgeB * 0.18 + ridgeC;
+      const shoulder = Math.pow(Math.sin(ny * Math.PI * 0.5), 1.12);
+      x *= radialFold * (1.14 - ny * 0.28);
+      z *= radialFold * (0.94 - ny * 0.24);
+      y = shoulder * height * (0.78 + ridgeA * 0.24 + ridgeB * 0.14) - height * 0.12;
       pos.setXYZ(i, x, y, z);
-
-      const t = THREE.MathUtils.clamp((y + height * 0.12) / height, 0, 1);
-      if (t < 0.45) tmp.copy(cBase).lerp(cMid, t / 0.45);
-      else tmp.copy(cMid).lerp(cPeak, (t - 0.45) / 0.55);
     } else {
       const t = THREE.MathUtils.clamp((y + height * 0.5) / height, 0, 1);
       const ang = Math.atan2(z, x);
-      const ridge = Math.sin(ang * 3 + seed) * 0.15 + Math.cos(ang * 5 - seed) * 0.08;
-      x *= 1 + ridge * (1 - t * 0.4);
-      z *= 1 + ridge * (1 - t * 0.4);
+      // Horizontal sedimentary canyon steps (terraced sandstone mesa strata!)
+      const step = Math.sin(t * Math.PI * 6.0) * 0.065;
+      const canyon = (1.0 - Math.abs(Math.sin(ang * 3.0 + seed))) * 0.22 + Math.cos(ang * 5.0 - seed) * 0.09;
+      x *= 1.0 + canyon * (1.0 - t * 0.35) + step;
+      z *= 1.0 + canyon * (1.0 - t * 0.35) + step;
       pos.setXYZ(i, x, y, z);
-      if (t < 0.45) tmp.copy(cBase).lerp(cMid, t / 0.45);
-      else tmp.copy(cMid).lerp(cPeak, (t - 0.45) / 0.55);
     }
+  }
+
+  // Compute crisp face normals BEFORE slope-based cliff/meadow/snow vertex coloring!
+  geo.computeVertexNormals();
+  const norm = geo.attributes.normal;
+  const colArr = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const py = pos.getY(i);
+    const nx = norm.getX(i);
+    const ny = norm.getY(i);
+    const nz = norm.getZ(i);
+    const t = mesa
+      ? THREE.MathUtils.clamp((py + height * 0.5) / height, 0, 1)
+      : THREE.MathUtils.clamp((py + height * 0.12) / height, 0, 1);
+    if (t < 0.42) tmp.copy(cBase).lerp(cMid, t / 0.42);
+    else tmp.copy(cMid).lerp(cPeak, (t - 0.42) / 0.58);
+
+    // Expose steeper cliff rock strata on vertical slopes + warm golden sun-facing grazing glow!
+    if (!mesa && ny < 0.68 && t > 0.18 && t < 0.88) {
+      const steep = THREE.MathUtils.clamp((0.68 - ny) / 0.36, 0, 1);
+      tmp.lerp(cCliff, steep * 0.52);
+    }
+    const sunDot = Math.max(0, nx * 0.78 + ny * 0.42 - nz * 0.45);
+    tmp.lerp(new THREE.Color(0xfff0d4), sunDot * 0.06);
+
     colArr[i * 3] = tmp.r;
     colArr[i * 3 + 1] = tmp.g;
     colArr[i * 3 + 2] = tmp.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
-  geo.computeVertexNormals();
+  const stoneSet = getWeatheredStonePbr();
   return new THREE.Mesh(
     geo,
     new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.92,
+      normalMap: stoneSet.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: stoneSet.roughnessMap,
+      roughness: 0.96,
       metalness: 0.0,
-      envMapIntensity: 0.45,
+      envMapIntensity: 0.42,
     }),
   );
 }
@@ -777,35 +934,92 @@ function getChevronSignTexture(): THREE.CanvasTexture {
 
 function createWildflowerPatch(colors: number[]): THREE.Group {
   const g = new THREE.Group();
-  const leafMat = matteMat(0x639854);
-  const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), leafMat);
-  tuft.scale.set(1.25, 0.42, 1.25);
-  tuft.position.y = 0.12;
-  g.add(tuft);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    const fl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), glossMat(colors[i % colors.length], 0.35));
-    fl.position.set(Math.cos(a) * 0.28, 0.28 + (i % 2) * 0.08, Math.sin(a) * 0.28);
-    g.add(fl);
+  const leafMat = foliagePbrMat(0x5d9c49);
+  const centerMat = glossMat(0xffd24c, 0.25);
+  // Radial arched leaf rosette blades instead of a squashed ball!
+  for (let l = 0; l < 6; l++) {
+    const a = (l / 6) * Math.PI * 2;
+    const blade = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.62, 4), leafMat);
+    blade.scale.set(1.0, 1.0, 0.24);
+    blade.position.set(Math.cos(a) * 0.22, 0.14, Math.sin(a) * 0.22);
+    blade.rotation.set(Math.sin(a) * 0.9, -a, -Math.cos(a) * 0.9);
+    g.add(blade);
+  }
+  // 4 delicate multi-petal meadow blossoms on slender stems!
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.4;
+    const bx = Math.cos(a) * 0.26;
+    const bz = Math.sin(a) * 0.26;
+    const bh = 0.32 + (i % 2) * 0.12;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, bh, 5), leafMat);
+    stem.position.set(bx, bh * 0.5, bz);
+    const petalMat = glossMat(colors[i % colors.length], 0.3);
+    const flowerG = new THREE.Group();
+    flowerG.position.set(bx, bh + 0.02, bz);
+    for (let p = 0; p < 5; p++) {
+      const pa = (p / 5) * Math.PI * 2;
+      const pet = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 6), petalMat);
+      pet.scale.set(1.25, 0.38, 0.85);
+      pet.position.set(Math.cos(pa) * 0.075, 0, Math.sin(pa) * 0.075);
+      pet.rotation.y = -pa;
+      flowerG.add(pet);
+    }
+    const bud = new THREE.Mesh(new THREE.SphereGeometry(0.048, 7, 6), centerMat);
+    bud.position.y = 0.02;
+    flowerG.add(bud);
+    g.add(stem, flowerG);
   }
   return g;
 }
 
 function createStoneLantern(): THREE.Group {
   const g = new THREE.Group();
-  const stone = matteMat(0x9ca4a8, 0.9);
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 0.4, 8), stone);
-  base.position.y = 0.2;
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 1.1, 8), stone);
-  post.position.y = 0.95;
+  const stone = stonePbrMat(0xaca89e);
+  const darkStone = stonePbrMat(0x88847b);
+  const baseA = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.7, 0.24, 6), darkStone);
+  baseA.position.y = 0.12;
+  baseA.castShadow = true;
+  const baseB = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.48, 0.22, 6), stone);
+  baseB.position.y = 0.34;
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.02, 8), stone);
+  post.position.y = 0.94;
+  post.castShadow = true;
+  const platform = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.34, 0.22, 6), stone);
+  platform.position.y = 1.5;
+  // Glowing lantern firebox framed by 4 carved stone corner struts!
   const glow = new THREE.Mesh(
-    new THREE.BoxGeometry(0.48, 0.52, 0.48),
-    new THREE.MeshBasicMaterial({ color: 0xffe69c }),
+    new THREE.CylinderGeometry(0.24, 0.24, 0.48, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0xfff0b8,
+      emissive: 0xffb336,
+      emissiveIntensity: 1.9,
+      roughness: 0.22,
+    }),
   );
-  glow.position.y = 1.72;
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.48, 6), stone);
-  roof.position.y = 2.18;
-  g.add(base, post, glow, roof);
+  glow.position.y = 1.84;
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.54, 0.09), darkStone);
+    strut.position.set(Math.cos(a) * 0.29, 1.84, Math.sin(a) * 0.29);
+    g.add(strut);
+  }
+  // Curved upturned pagoda eaves built with LatheGeometry!
+  const roofPts = [
+    new THREE.Vector2(0.0, 0.52),
+    new THREE.Vector2(0.16, 0.44),
+    new THREE.Vector2(0.42, 0.24),
+    new THREE.Vector2(0.84, 0.08),
+    new THREE.Vector2(0.9, 0.14),
+    new THREE.Vector2(0.76, 0.0),
+    new THREE.Vector2(0.34, 0.0),
+  ];
+  const roof = new THREE.Mesh(new THREE.LatheGeometry(roofPts, 6), stone);
+  roof.position.y = 2.08;
+  roof.castShadow = true;
+  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), darkStone);
+  finial.scale.set(1, 1.35, 1);
+  finial.position.y = 2.66;
+  g.add(baseA, baseB, post, platform, glow, roof, finial);
   return g;
 }
 
@@ -825,69 +1039,110 @@ function createBeachUmbrella(colorA: number): THREE.Group {
   return g;
 }
 
-// ==================== BESPOKE TOYBOX LANDMARK BUILDERS FOR ALL 6 WORLDS ====================
+// ==================== BESPOKE HAND-SCULPTED STORYBOOK LANDMARK BUILDERS FOR ALL 6 WORLDS ====================
+let treeSeedCounter = 1;
 function createTree(scale: number, color: number, style: 'round' | 'pine' | 'palm' | 'sakura' | 'cactus'): THREE.Group {
   const g = new THREE.Group();
-  if (style !== 'palm') addWorldGroundAo(g, 1.55 * scale);
+  const seed = (treeSeedCounter++ * 1.73) % 97.3;
+  if (style !== 'palm') addWorldGroundAo(g, 1.65 * scale);
   if (style === 'cactus') {
-    const cMat = matteMat(0x699d62, 0.84);
-    const main = new THREE.Mesh(new THREE.CapsuleGeometry(0.42 * scale, 2.55 * scale, 10, 16), cMat);
+    // Sculpted Vertically Fluted Accordion-Ribbed Saguaro Cactus!
+    const makeRibbedGeo = (rad: number, h: number) => {
+      const geo = new THREE.CylinderGeometry(rad * 0.92, rad, h, 24, 8);
+      const p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const vx = p.getX(i);
+        const vy = p.getY(i);
+        const vz = p.getZ(i);
+        const ang = Math.atan2(vz, vx);
+        const rib = 1.0 + Math.cos(ang * 9) * 0.11;
+        const cap = Math.sqrt(Math.max(0.15, 1.0 - Math.pow(vy / (h * 0.55), 4)));
+        p.setXYZ(i, vx * rib * cap, vy, vz * rib * cap);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    };
+    const cMat = foliagePbrMat(0x5e9c58);
+    const main = new THREE.Mesh(makeRibbedGeo(0.44 * scale, 2.95 * scale), cMat);
     main.position.y = 1.48 * scale;
     main.castShadow = true;
-    const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.28 * scale, 1.05 * scale, 8, 12), cMat);
-    armL.position.set(-0.68 * scale, 1.62 * scale, 0);
-    armL.rotation.z = 0.55;
+    main.receiveShadow = true;
+    const armCurveL = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.32 * scale, 1.25 * scale, 0),
+      new THREE.Vector3(-0.82 * scale, 1.38 * scale, 0),
+      new THREE.Vector3(-0.86 * scale, 2.28 * scale, 0),
+    ]);
+    const armL = new THREE.Mesh(new THREE.TubeGeometry(armCurveL, 12, 0.22 * scale, 10, false), cMat);
     armL.castShadow = true;
-    const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.26 * scale, 0.92 * scale, 8, 12), cMat);
-    armR.position.set(0.66 * scale, 1.98 * scale, 0);
-    armR.rotation.z = -0.5;
+    const armCurveR = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.32 * scale, 1.55 * scale, 0),
+      new THREE.Vector3(0.78 * scale, 1.68 * scale, 0),
+      new THREE.Vector3(0.8 * scale, 2.48 * scale, 0),
+    ]);
+    const armR = new THREE.Mesh(new THREE.TubeGeometry(armCurveR, 12, 0.2 * scale, 10, false), cMat);
     armR.castShadow = true;
     // Blooming Cactus Crown Flower!
-    const fCol = glossMat(0xf47a96, 0.35);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      const p = new THREE.Mesh(new THREE.SphereGeometry(0.14 * scale, 8, 8), fCol);
-      p.position.set(Math.cos(a) * 0.14 * scale, 2.95 * scale, Math.sin(a) * 0.14 * scale);
+    const fCol = glossMat(0xf47a96, 0.3);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.13 * scale, 8, 8), fCol);
+      p.scale.set(1.2, 0.55, 0.85);
+      p.position.set(Math.cos(a) * 0.16 * scale, 2.96 * scale, Math.sin(a) * 0.16 * scale);
+      p.rotation.y = -a;
       g.add(p);
     }
-    const center = new THREE.Mesh(new THREE.SphereGeometry(0.11 * scale, 8, 8), glossMat(0xf6cf55, 0.3));
+    const center = new THREE.Mesh(new THREE.SphereGeometry(0.11 * scale, 8, 8), glossMat(0xf6cf55, 0.26));
     center.position.y = 2.98 * scale;
     g.add(main, armL, armR, center);
     return g;
   }
 
   if (style === 'palm') {
-    // Gracefully Curved Segmented Coconut Palm Trunk + Coconuts!
+    // Gracefully Curved Textured Timber Palm Trunk + Sculpted Bark Rings + Coconuts + Lush PBR Fronds!
+    const leanX = Math.sin(seed) * 0.18;
     const trunkCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0.12 * scale, 1.2 * scale, 0.05 * scale),
-      new THREE.Vector3(-0.18 * scale, 2.6 * scale, -0.05 * scale),
-      new THREE.Vector3(-0.42 * scale, 3.8 * scale, 0),
+      new THREE.Vector3((0.16 + leanX) * scale, 1.25 * scale, 0.06 * scale),
+      new THREE.Vector3((-0.14 + leanX) * scale, 2.65 * scale, -0.05 * scale),
+      new THREE.Vector3((-0.4 + leanX) * scale, 3.85 * scale, 0),
     ]);
-    const trunk = new THREE.Mesh(new THREE.TubeGeometry(trunkCurve, 14, 0.24 * scale, 12, false), matteMat(0xb88959, 0.9));
+    const palmBarkMat = woodPbrMat(0xc89a6a);
+    const trunk = new THREE.Mesh(new THREE.TubeGeometry(trunkCurve, 16, 0.24 * scale, 12, false), palmBarkMat);
     trunk.castShadow = true;
+    trunk.receiveShadow = true;
     g.add(trunk);
-    // 3 Cute Coconuts tucked under the fronds
-    const cocoMat = matteMat(0x6e4a2f, 0.8);
-    [-0.18, 0.14, 0.0].forEach((cx, idx) => {
+    // 5 subtle carved palm trunk growth rings
+    for (let r = 1; r <= 5; r++) {
+      const rp = trunkCurve.getPoint(r / 6);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry((0.26 - r * 0.012) * scale, 0.04 * scale, 6, 12), palmBarkMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.copy(rp);
+      g.add(ring);
+    }
+    const cocoMat = stonePbrMat(0x764c2d);
+    [-0.18, 0.15, 0.0].forEach((cx, idx) => {
       const coco = new THREE.Mesh(new THREE.SphereGeometry(0.22 * scale, 10, 8), cocoMat);
-      coco.position.set((-0.42 + cx) * scale, 3.65 * scale, (idx === 2 ? 0.18 : -0.1) * scale);
+      coco.position.set((-0.4 + leanX + cx) * scale, 3.65 * scale, (idx === 2 ? 0.18 : -0.1) * scale);
       g.add(coco);
     });
-    const frondMat = matteMat(0x6ca45c, 0.82);
-    const frondLight = matteMat(0x82b86c, 0.82);
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2;
+    const frondMat = foliagePbrMat(0x5ea64e);
+    const frondLight = foliagePbrMat(0x82c264);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + seed * 0.3;
       const fg = new THREE.Group();
-      fg.position.set(-0.42 * scale, 3.82 * scale, 0);
+      fg.position.set((-0.4 + leanX) * scale, 3.88 * scale, 0);
       fg.rotation.y = a;
       const fCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(0.9 * scale, 0.35 * scale, 0),
-        new THREE.Vector3(1.9 * scale, -0.25 * scale, 0),
+        new THREE.Vector3(0.85 * scale, 0.44 * scale, 0),
+        new THREE.Vector3(1.65 * scale, 0.12 * scale, 0),
+        new THREE.Vector3(2.2 * scale, -0.52 * scale, 0),
       ]);
-      const leaf = new THREE.Mesh(new THREE.TubeGeometry(fCurve, 10, 0.16 * scale, 8, false), i % 2 === 0 ? frondMat : frondLight);
-      leaf.scale.set(1, 0.36, 1.65);
+      const leaf = new THREE.Mesh(
+        new THREE.TubeGeometry(fCurve, 12, 0.17 * scale, 8, false),
+        i % 2 === 0 ? frondMat : frondLight,
+      );
+      leaf.scale.set(1, 0.3, 1.9);
       leaf.castShadow = true;
       fg.add(leaf);
       g.add(fg);
@@ -895,220 +1150,486 @@ function createTree(scale: number, color: number, style: 'round' | 'pine' | 'pal
     return g;
   }
 
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.22 * scale, 0.38 * scale, 2.25 * scale, 14),
-    woodPbrMat(style === 'sakura' ? 0xb59084 : 0xd0a884),
-  );
-  trunk.position.y = 1.12 * scale;
-  trunk.castShadow = true;
-  trunk.receiveShadow = true;
-  g.add(trunk);
+  const barkMat = woodPbrMat(style === 'sakura' ? 0x9e7a72 : 0xb88c66);
 
   if (style === 'pine') {
-    // Lush Smooth Bell-Skirted Storybook Pine (LatheGeometry, zero sharp 9-sided cones!)
+    // Organic Scalloped-Bough Storybook Alpine Pine with Painted Foliage PBR & Sculpted Snow Drifts!
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * scale, 0.4 * scale, 2.4 * scale, 12), barkMat);
+    trunk.position.y = 1.2 * scale;
+    trunk.castShadow = true;
+    trunk.receiveShadow = true;
+    g.add(trunk);
+
     const baseCol = new THREE.Color(color);
-    const lightCol = baseCol.clone().offsetHSL(0.01, 0.04, 0.08);
-    const snowMat = matteMat(0xf8fbfe, 0.88);
+    const shadowCol = baseCol.clone().offsetHSL(-0.02, 0.06, -0.14);
+    const lightCol = baseCol.clone().offsetHSL(0.015, 0.08, 0.1);
+    const snowMat = plushMat(0xf7fbff, 0.82);
+
     [
-      [1.3, 1.62, 1.9, baseCol],
-      [2.45, 1.28, 1.65, baseCol.clone().lerp(lightCol, 0.45)],
-      [3.45, 0.9, 1.38, lightCol],
-    ].forEach(([py, r, h, col]) => {
-      const rNum = r as number;
-      const hNum = h as number;
+      [1.22, 1.72, 2.05, 0.0],
+      [2.38, 1.35, 1.78, 0.45],
+      [3.42, 0.96, 1.48, 0.95],
+    ].forEach(([py, r, h, rotOff], tIdx) => {
       const pts = [
-        new THREE.Vector2(0.0, hNum * scale),
-        new THREE.Vector2(rNum * 0.38 * scale, hNum * 0.65 * scale),
-        new THREE.Vector2(rNum * 0.82 * scale, hNum * 0.25 * scale),
-        new THREE.Vector2(rNum * scale, 0),
-        new THREE.Vector2(rNum * 0.85 * scale, -0.1 * scale),
+        new THREE.Vector2(0.0, h * scale),
+        new THREE.Vector2(r * 0.36 * scale, h * 0.66 * scale),
+        new THREE.Vector2(r * 0.78 * scale, h * 0.28 * scale),
+        new THREE.Vector2(r * scale, 0),
+        new THREE.Vector2(r * 0.82 * scale, -0.16 * scale),
       ];
-      const tier = new THREE.Mesh(new THREE.LatheGeometry(pts, 20), matteMat((col as THREE.Color).getHex(), 0.86));
-      tier.position.y = (py as number) * scale;
+      const geo = new THREE.LatheGeometry(pts, 28);
+      const pos = geo.attributes.position;
+      const colArr = new Float32Array(pos.count * 3);
+      const tmp = new THREE.Color();
+      for (let i = 0; i < pos.count; i++) {
+        let vx = pos.getX(i);
+        let vy = pos.getY(i);
+        let vz = pos.getZ(i);
+        const rad = Math.hypot(vx, vz);
+        const ang = Math.atan2(vz, vx);
+        // 7 scalloped overhanging pine bough fronds around the skirt!
+        const skirtFrac = THREE.MathUtils.clamp(rad / Math.max(0.01, r * scale), 0, 1);
+        const boughWave = Math.sin(ang * 7 + seed + tIdx) * 0.14 * skirtFrac;
+        vx *= 1.0 + boughWave;
+        vz *= 1.0 + boughWave;
+        vy += Math.cos(ang * 7 + seed + tIdx) * 0.12 * skirtFrac * scale;
+        pos.setXYZ(i, vx, vy, vz);
+
+        const hNorm = THREE.MathUtils.clamp(vy / Math.max(0.1, h * scale), 0, 1);
+        tmp.copy(shadowCol).lerp(baseCol, Math.min(1, hNorm * 1.4));
+        if (hNorm > 0.45) tmp.lerp(lightCol, (hNorm - 0.45) / 0.55);
+        colArr[i * 3] = tmp.r;
+        colArr[i * 3 + 1] = tmp.g;
+        colArr[i * 3 + 2] = tmp.b;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+      geo.computeVertexNormals();
+      const tier = new THREE.Mesh(geo, foliagePbrMat(0xffffff, true));
+      tier.position.y = py * scale;
+      tier.rotation.y = rotOff;
       tier.castShadow = true;
       tier.receiveShadow = true;
-      // Soft rounded snow frost cap hugging each tier!
-      const cap = new THREE.Mesh(
-        new THREE.SphereGeometry(rNum * 0.56 * scale, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
-        snowMat,
-      );
-      cap.scale.set(1, 0.72, 1);
-      cap.position.y = ((py as number) + hNum * 0.56) * scale;
+
+      // Sculpted wavy snow drift cap hugging each pine bough!
+      const capGeo = new THREE.SphereGeometry(r * 0.58 * scale, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.52);
+      const cp = capGeo.attributes.position;
+      for (let i = 0; i < cp.count; i++) {
+        const cx = cp.getX(i);
+        const cy = cp.getY(i);
+        const cz = cp.getZ(i);
+        const a = Math.atan2(cz, cx);
+        const wave = 1.0 + Math.sin(a * 7 + seed + tIdx) * 0.12;
+        cp.setXYZ(i, cx * wave, cy * 0.68, cz * wave);
+      }
+      capGeo.computeVertexNormals();
+      const cap = new THREE.Mesh(capGeo, snowMat);
+      cap.position.y = (py + h * 0.54) * scale;
+      cap.rotation.y = rotOff;
       g.add(tier, cap);
     });
     return g;
   }
 
-  // Sculpted Multi-Shade Velvety Foliage Canopy + Flared Roots + Sunlit Blossom Accents!
-  const rootFlare = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.36 * scale, 0.56 * scale, 0.42 * scale, 12),
-    woodPbrMat(style === 'sakura' ? 0xb59084 : 0xc29872),
-  );
-  rootFlare.position.y = 0.2 * scale;
-  g.add(rootFlare);
+  // ==================== ORGANIC MULTI-BRANCH SCULPTED DECIDUOUS / SAKURA TREE ====================
+  // 1. Gracefully curved & tapered organic trunk with flared buttress roots!
+  const bendX = Math.sin(seed) * 0.24;
+  const bendZ = Math.cos(seed * 1.3) * 0.18;
+  const trunkPts = [
+    new THREE.Vector2(0.56 * scale, 0.0),
+    new THREE.Vector2(0.38 * scale, 0.36 * scale),
+    new THREE.Vector2(0.31 * scale, 1.15 * scale),
+    new THREE.Vector2(0.24 * scale, 2.05 * scale),
+    new THREE.Vector2(0.18 * scale, 2.55 * scale),
+  ];
+  const trunkGeo = new THREE.LatheGeometry(trunkPts, 14);
+  const tp = trunkGeo.attributes.position;
+  for (let i = 0; i < tp.count; i++) {
+    const vx = tp.getX(i);
+    const vy = tp.getY(i);
+    const vz = tp.getZ(i);
+    const t = vy / (2.55 * scale);
+    const ang = Math.atan2(vz, vx);
+    // Flared organic root ridges at trunk base!
+    const rootRib = t < 0.28 ? 1.0 + Math.sin(ang * 5 + seed) * 0.24 * (1 - t / 0.28) : 1.0;
+    const sway = Math.sin(t * Math.PI * 0.72);
+    tp.setXYZ(i, vx * rootRib + bendX * sway * scale, vy, vz * rootRib + bendZ * sway * scale);
+  }
+  trunkGeo.computeVertexNormals();
+  const trunkMesh = new THREE.Mesh(trunkGeo, barkMat);
+  trunkMesh.castShadow = true;
+  trunkMesh.receiveShadow = true;
+  g.add(trunkMesh);
 
-  const mainCol = new THREE.Color(color);
-  const topCol = mainCol.clone().offsetHSL(0.025, 0.1, 0.12);
-  const midCol = mainCol.clone().offsetHSL(0.01, 0.04, 0.03);
-  const lowCol = mainCol.clone().offsetHSL(-0.015, 0.03, -0.1);
-  const mMain = plushMat(mainCol.getHex(), 0.85);
-  const mMid = plushMat(midCol.getHex(), 0.84);
-  const mTop = plushMat(topCol.getHex(), 0.78);
-  const mLow = plushMat(lowCol.getHex(), 0.9);
+  // 2. Three sculpted Y-forked wooden branches reaching visibly into the billowing foliage!
+  const forkTop = new THREE.Vector3(bendX * 0.75 * scale, 1.95 * scale, bendZ * 0.75 * scale);
   [
-    [0, 3.1, 0, 1.32, mTop],
-    [0.42, 3.42, -0.22, 0.78, mTop],
-    [-0.86, 2.48, 0.36, 0.96, mMid],
-    [0.88, 2.5, -0.28, 0.98, mMain],
-    [0.16, 2.54, 0.84, 0.88, mLow],
-    [-0.26, 2.46, -0.82, 0.88, mLow],
-    [-0.48, 2.98, -0.45, 0.76, mMid],
-  ].forEach(([px, py, pz, r, mat]) => {
-    const s = new THREE.Mesh(new THREE.SphereGeometry((r as number) * scale, 16, 12), mat as THREE.Material);
-    s.position.set((px as number) * scale, (py as number) * scale, (pz as number) * scale);
-    s.castShadow = true;
-    s.receiveShadow = true;
-    g.add(s);
+    [0.82, 2.68, -0.22],
+    [-0.78, 2.64, 0.34],
+    [0.08, 2.74, 0.72],
+  ].forEach(([bx, by, bz], bIdx) => {
+    const bCurve = new THREE.CatmullRomCurve3([
+      forkTop.clone().add(new THREE.Vector3(0, -0.22 * scale, 0)),
+      new THREE.Vector3((bendX * 0.5 + bx * 0.52) * scale, (by - 0.32) * scale, (bendZ * 0.5 + bz * 0.52) * scale),
+      new THREE.Vector3((bendX + bx) * scale, by * scale, (bendZ + bz) * scale),
+    ]);
+    const branch = new THREE.Mesh(new THREE.TubeGeometry(bCurve, 8, (0.12 - bIdx * 0.01) * scale, 8, false), barkMat);
+    branch.castShadow = true;
+    g.add(branch);
   });
-  // Delicate sunlit blossom/fruit highlights tucked into the foliage crown!
-  const accentHex = style === 'sakura' ? 0xfff0f5 : color > 0xb00000 ? 0xffdf78 : 0xffe882;
-  const accentMat = glossMat(accentHex, 0.32);
+
+  // 3. Sculpted ruffled billowing foliage cloud clusters (ZERO smooth spheres!) + painterly leaf PBR!
+  const mainCol = new THREE.Color(color);
+  const topCol = mainCol.clone().offsetHSL(0.03, 0.14, 0.15);
+  const shadowCol = mainCol.clone().offsetHSL(-0.025, 0.08, -0.16);
+  const clusters: [number, number, number, number][] = [
+    [bendX * 0.9, 3.25, bendZ * 0.9, 1.38],
+    [bendX + 0.96, 2.68, bendZ - 0.28, 1.06],
+    [bendX - 0.92, 2.62, bendZ + 0.38, 1.04],
+    [bendX + 0.14, 2.72, bendZ + 0.92, 0.96],
+    [bendX - 0.24, 2.64, bendZ - 0.88, 0.95],
+    [bendX + 0.38, 3.58, bendZ - 0.22, 0.82],
+  ];
+  clusters.forEach(([px, py, pz, r], idx) => {
+    const cMesh = createSculptedCanopyCluster(r * scale, seed + idx * 2.7, mainCol, topCol, shadowCol);
+    cMesh.position.set(px * scale, py * scale, pz * scale);
+    g.add(cMesh);
+  });
+
+  // 4. Delicate sunlit blossom clusters / warm fruit highlights + mossy base boulder accent!
+  const accentHex = style === 'sakura' ? 0xfff0f7 : color > 0xb00000 ? 0xffe074 : 0xffeb84;
+  const accentMat = glossMat(accentHex, 0.28);
   [
-    [0.62, 3.05, 0.62],
-    [-0.68, 2.9, 0.56],
-    [0.35, 3.45, -0.58],
-    [-0.38, 2.7, -0.78],
+    [bendX + 0.72, 3.15, bendZ + 0.65],
+    [bendX - 0.75, 2.98, bendZ + 0.58],
+    [bendX + 0.38, 3.62, bendZ - 0.56],
+    [bendX - 0.44, 2.82, bendZ - 0.82],
   ].forEach(([ax, ay, az]) => {
-    const bud = new THREE.Mesh(new THREE.SphereGeometry(0.16 * scale, 8, 8), accentMat);
+    const bud = new THREE.Mesh(new THREE.SphereGeometry(0.14 * scale, 7, 7), accentMat);
     bud.position.set(ax * scale, ay * scale, az * scale);
     g.add(bud);
   });
+  if (style === 'round' && scale >= 1.35) {
+    const rootStone = createSculptedRock(0.42 * scale, seed + 5.1, true, 0x8e9087, 0x5c9646);
+    rootStone.position.set(0.54 * scale, 0.16 * scale, 0.32 * scale);
+    rootStone.scale.set(1.2, 0.65, 0.9);
+    g.add(rootStone);
+  }
   return g;
 }
 
+/**
+ * Handcrafted Pitched-Gable Cotswold Tudor Storybook Cottage (ZERO cone-on-box primitives!)
+ * Features hand-troweled stucco plaster PBR, weathered stone quoins & plinth, true ExtrudeGeometry
+ * pitched gable roof with overhanging timber rafters & terracotta ridge beam, attic gable dormer,
+ * arched timber porch with glowing brass carriage lantern, bay stone chimney + wispy smoke puffs!
+ */
 function createPastelCottage(wallColor: number, roofColor: number): THREE.Group {
   const g = new THREE.Group();
-  addWorldGroundAo(g, 4.6);
-  const creamWall = new THREE.Color(wallColor).lerp(new THREE.Color(0xfff6e6), 0.25).getHex();
-  const body = new THREE.Mesh(new RoundedBoxGeometry(6.2, 4.0, 4.8, 4, 0.16), matteMat(creamWall, 0.88));
-  body.position.y = 2.0;
+  addWorldGroundAo(g, 5.1);
+  const creamWall = new THREE.Color(wallColor).lerp(new THREE.Color(0xfff7e8), 0.22).getHex();
+  const plasterMat = plasterPbrMat(creamWall);
+  const stoneMat = stonePbrMat(0xa89f8f);
+  const darkStoneMat = stonePbrMat(0x8e8476);
+  const timberMat = woodPbrMat(0x745036);
+  const roofTint = new THREE.Color(roofColor).lerp(new THREE.Color(0xffffff), 0.14).getHex();
+  const shingleMat = shinglePbrMat(roofTint);
+
+  // 1. Weathered Stone Foundation Plinth + Hand-Troweled Stucco Main Body
+  const plinth = new THREE.Mesh(new RoundedBoxGeometry(6.62, 0.68, 5.22, 3, 0.09), stoneMat);
+  plinth.position.y = 0.34;
+  plinth.castShadow = true;
+  plinth.receiveShadow = true;
+  const body = new THREE.Mesh(new RoundedBoxGeometry(6.24, 3.88, 4.84, 3, 0.12), plasterMat);
+  body.position.y = 2.02;
   body.castShadow = true;
   body.receiveShadow = true;
-  const plinth = new THREE.Mesh(new RoundedBoxGeometry(6.55, 0.62, 5.15, 2, 0.08), matteMat(0xa59a8a, 0.92));
-  plinth.position.y = 0.31;
-  plinth.receiveShadow = true;
+  g.add(plinth, body);
 
-  // Handcrafted Tudor Half-Timbered Oak Framing Beams on ALL 4 Sides (zero blank white boxes from any angle!)
-  const timberMat = woodPbrMat(0x7c583c);
+  // Alternating Carved Stone Corner Quoins on all 4 vertical corners!
   [
-    [-3.06, -2.36],
-    [3.06, -2.36],
-    [-3.06, 2.36],
-    [3.06, 2.36],
-  ].forEach(([tx, tz]) => {
-    const colBeam = new THREE.Mesh(new RoundedBoxGeometry(0.24, 3.95, 0.24, 2, 0.04), timberMat);
-    colBeam.position.set(tx, 2.02, tz);
-    g.add(colBeam);
+    [-3.12, -2.42],
+    [3.12, -2.42],
+    [-3.12, 2.42],
+    [3.12, 2.42],
+  ].forEach(([qx, qz]) => {
+    for (let row = 0; row < 5; row++) {
+      const longX = row % 2 === 0;
+      const quoin = new THREE.Mesh(
+        new RoundedBoxGeometry(longX ? 0.56 : 0.34, 0.42, longX ? 0.34 : 0.56, 2, 0.04),
+        row % 2 === 0 ? stoneMat : darkStoneMat,
+      );
+      quoin.position.set(qx * 0.97, 0.92 + row * 0.64, qz * 0.97);
+      quoin.castShadow = true;
+      g.add(quoin);
+    }
   });
-  const midBelt = new THREE.Mesh(new RoundedBoxGeometry(6.34, 0.22, 4.94, 2, 0.04), timberMat);
-  midBelt.position.y = 3.82;
-  const lowBelt = new THREE.Mesh(new RoundedBoxGeometry(6.3, 0.18, 4.9, 2, 0.03), timberMat);
-  lowBelt.position.y = 1.52;
-  g.add(midBelt, lowBelt);
 
-  // Sculpted 3-channel PBR Roof Shingles + Cozy Overhanging Eaves Trim!
-  const roofTint = new THREE.Color(roofColor).lerp(new THREE.Color(0xffffff), 0.24).getHex();
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(5.55, 2.85, 4), shinglePbrMat(roofTint));
-  roof.rotation.y = Math.PI / 4;
-  roof.scale.set(1.08, 1, 0.86);
-  roof.position.y = 5.3;
-  roof.castShadow = true;
-  roof.receiveShadow = true;
-  const eavesTrim = new THREE.Mesh(new RoundedBoxGeometry(7.0, 0.22, 5.5, 2, 0.06), woodPbrMat(0x8c6244));
-  eavesTrim.position.y = 3.95;
-  g.add(eavesTrim);
+  // Handcrafted Tudor Oak Half-Timber Framing Belts & Vertical Studs
+  const topBelt = new THREE.Mesh(new RoundedBoxGeometry(6.42, 0.24, 5.02, 2, 0.04), timberMat);
+  topBelt.position.y = 3.88;
+  const midBelt = new THREE.Mesh(new RoundedBoxGeometry(6.36, 0.18, 4.96, 2, 0.03), timberMat);
+  midBelt.position.y = 1.62;
+  g.add(topBelt, midBelt);
 
-  // Cozy Stone Chimney with Terracotta Pot
-  const chimney = new THREE.Mesh(new RoundedBoxGeometry(0.95, 2.25, 0.95, 2, 0.08), matteMat(0xb2a392));
-  chimney.position.set(1.85, 5.25, -0.7);
+  // 2. TRUE PITCHED GABLE END WALLS (ExtrudeGeometry triangular gable attic!)
+  const gableH = 2.55;
+  const gableHalfZ = 2.42;
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-gableHalfZ, 0);
+  gableShape.lineTo(gableHalfZ, 0);
+  gableShape.lineTo(0, gableH);
+  gableShape.closePath();
+  const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 6.18, bevelEnabled: false });
+  gableGeo.rotateY(Math.PI / 2);
+  gableGeo.translate(-3.09, 3.92, 0);
+  const gableMesh = new THREE.Mesh(gableGeo, plasterMat);
+  gableMesh.castShadow = true;
+  gableMesh.receiveShadow = true;
+  g.add(gableMesh);
+
+  // Decorative Oak King-Post & Diagonal Braces on Left & Right Gable Peaks!
+  [-3.12, 3.12].forEach((gx) => {
+    const kingPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, gableH - 0.18, 0.22), timberMat);
+    kingPost.position.set(gx, 3.92 + (gableH - 0.18) * 0.5, 0);
+    g.add(kingPost);
+    [-1, 1].forEach((side) => {
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.48, 0.18), timberMat);
+      brace.position.set(gx, 4.65, side * 0.85);
+      brace.rotation.x = side * 0.62;
+      g.add(brace);
+    });
+  });
+
+  // 3. OVERHANGING DUAL-SLOPED SHINGLED ROOF PLANES + TIMBER RAFTERS + TERRACOTTA RIDGE CREST!
+  const roofPitch = Math.atan2(gableH, gableHalfZ); // ~46.5 deg cozy steep storybook pitch!
+  const slopeLen = Math.hypot(gableH, gableHalfZ) + 0.92; // generous overhanging eaves!
+  const roofWidth = 7.36;
+  [-1, 1].forEach((side) => {
+    const slope = new THREE.Mesh(new RoundedBoxGeometry(roofWidth, 0.26, slopeLen, 2, 0.05), shingleMat);
+    const midY = 3.92 + gableH * 0.5 - 0.16;
+    const midZ = side * (gableHalfZ * 0.5 + 0.18);
+    slope.position.set(0, midY, midZ);
+    slope.rotation.x = side * roofPitch;
+    slope.castShadow = true;
+    slope.receiveShadow = true;
+    g.add(slope);
+
+    // Decorative overhanging gable fascia bargeboards on left & right roof edges!
+    [-roofWidth * 0.485, roofWidth * 0.485].forEach((bx) => {
+      const barge = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.34, slopeLen + 0.08, 2, 0.04), timberMat);
+      barge.position.set(bx, midY - 0.06, midZ);
+      barge.rotation.x = side * roofPitch;
+      g.add(barge);
+    });
+
+    // Exposed Carved Oak Rafter Tails peeking beneath the eaves!
+    for (let r = -3; r <= 3; r++) {
+      const rafter = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.55), timberMat);
+      rafter.position.set(r * 0.98, 3.74, side * (gableHalfZ + 0.44));
+      rafter.rotation.x = side * 0.25;
+      g.add(rafter);
+    }
+  });
+  // Sculpted Terracotta Ridge Crest Beam along peak!
+  const ridgeBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, roofWidth + 0.18, 10), shingleMat);
+  ridgeBeam.rotation.z = Math.PI / 2;
+  ridgeBeam.position.set(0, 3.92 + gableH + 0.08, 0);
+  ridgeBeam.castShadow = true;
+  g.add(ridgeBeam);
+
+  // 4. SCULPTED ATTIC GABLE DORMER WINDOW on the Front Roof Slope!
+  const dormer = new THREE.Group();
+  dormer.position.set(0, 4.95, 1.56);
+  const dBody = new THREE.Mesh(new RoundedBoxGeometry(1.52, 1.25, 1.38, 2, 0.06), plasterMat);
+  dBody.castShadow = true;
+  const dGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(0.92, 0.82, 0.12),
+    new THREE.MeshStandardMaterial({
+      color: 0xfff0b4,
+      emissive: 0xffb946,
+      emissiveIntensity: 1.35,
+      roughness: 0.25,
+    }),
+  );
+  dGlass.position.set(0, 0.04, 0.68);
+  const dFrame = new THREE.Mesh(new RoundedBoxGeometry(1.12, 1.0, 0.1, 2, 0.03), timberMat);
+  dFrame.position.set(0, 0.04, 0.65);
+  [-1, 1].forEach((ds) => {
+    const dRoof = new THREE.Mesh(new RoundedBoxGeometry(1.16, 0.14, 1.72, 2, 0.03), shingleMat);
+    dRoof.position.set(ds * 0.44, 0.78, 0.06);
+    dRoof.rotation.z = -ds * 0.64;
+    dRoof.castShadow = true;
+    dormer.add(dRoof);
+  });
+  dormer.add(dBody, dFrame, dGlass);
+  g.add(dormer);
+
+  // 5. Weathered Stone Chimney + Corbeled Crown + Twin Terracotta Pots + Whimsical Smoke Puffs!
+  const chimney = new THREE.Mesh(new RoundedBoxGeometry(1.04, 2.7, 1.04, 3, 0.08), stoneMat);
+  chimney.position.set(2.05, 5.55, -0.75);
   chimney.castShadow = true;
-  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.42, 10), matteMat(0xc86446, 0.82));
-  pot.position.set(1.85, 6.52, -0.7);
+  const chimCrown = new THREE.Mesh(new RoundedBoxGeometry(1.26, 0.24, 1.26, 2, 0.05), darkStoneMat);
+  chimCrown.position.set(2.05, 6.86, -0.75);
+  [-0.22, 0.22].forEach((px) => {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.23, 0.46, 10), plasterPbrMat(0xc86446));
+    pot.position.set(2.05 + px, 7.16, -0.75);
+    g.add(pot);
+  });
+  const smokeMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.96,
+    transparent: true,
+    opacity: 0.76,
+  });
+  [
+    [2.05, 7.72, -0.75, 0.28],
+    [2.24, 8.22, -0.88, 0.36],
+    [2.52, 8.78, -1.04, 0.44],
+  ].forEach(([sx, sy, sz, sr]) => {
+    const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(sr, 1), smokeMat);
+    puff.position.set(sx, sy, sz);
+    g.add(puff);
+  });
+  g.add(chimney, chimCrown);
 
-  // Front Arched Wooden Door + Little Awning Canopy
-  const door = new THREE.Mesh(new RoundedBoxGeometry(1.2, 2.15, 0.2, 3, 0.06), woodPbrMat(0xb07c50));
-  door.position.set(0, 1.12, 2.42);
+  // 6. Sculpted Arched Timber Doorway + Stone Porch Step + Shingled Entry Hood + Glowing Brass Carriage Lantern!
+  const step = new THREE.Mesh(new RoundedBoxGeometry(1.88, 0.26, 0.88, 2, 0.05), stoneMat);
+  step.position.set(0, 0.13, 2.78);
+  step.receiveShadow = true;
+  const doorFrame = new THREE.Mesh(new RoundedBoxGeometry(1.44, 2.32, 0.28, 3, 0.07), timberMat);
+  doorFrame.position.set(0, 1.22, 2.42);
+  const door = new THREE.Mesh(new RoundedBoxGeometry(1.16, 2.1, 0.24, 3, 0.06), woodPbrMat(0xa87246));
+  door.position.set(0, 1.15, 2.48);
   door.castShadow = true;
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), metalMat(0xf5cf56));
-  knob.position.set(0.36, 1.08, 2.55);
-  const porchAwning = new THREE.Mesh(new RoundedBoxGeometry(1.75, 0.16, 0.85, 2, 0.05), shinglePbrMat(roofTint));
-  porchAwning.position.set(0, 2.38, 2.75);
-  porchAwning.rotation.x = 0.24;
-  g.add(porchAwning);
+  const ironMat = metalMat(0x2a2d32, 0.42, 0.78);
+  [0.72, 1.56].forEach((hy) => {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.09, 0.05), ironMat);
+    strap.position.set(-0.22, hy, 2.61);
+    g.add(strap);
+  });
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), metalMat(0xf5cf56));
+  knob.position.set(0.36, 1.08, 2.62);
+  // Overhanging Porch Canopy with Two Diagonal Oak Support Brackets + Warm Brass Wall Lantern!
+  const porchAwning = new THREE.Mesh(new RoundedBoxGeometry(2.1, 0.2, 1.05, 2, 0.05), shingleMat);
+  porchAwning.position.set(0, 2.52, 2.86);
+  porchAwning.rotation.x = 0.28;
+  porchAwning.castShadow = true;
+  [-0.78, 0.78].forEach((bx) => {
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.76, 0.14), timberMat);
+    bracket.position.set(bx, 2.15, 2.74);
+    bracket.rotation.x = 0.65;
+    g.add(bracket);
+  });
+  const lanternBulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 10, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0xfff3be,
+      emissive: 0xffb338,
+      emissiveIntensity: 2.2,
+      roughness: 0.15,
+    }),
+  );
+  lanternBulb.position.set(0.95, 2.02, 2.62);
+  const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.18, 6), ironMat);
+  lanternCap.position.set(0.95, 2.18, 2.62);
+  g.add(step, doorFrame, door, knob, porchAwning, lanternBulb, lanternCap);
 
-  // Warm Glowing Amber Windows + Painted Shutters + Colorful Flower Boxes on ALL 4 SIDES!
-  const winGlowMat = new THREE.MeshBasicMaterial({ color: 0xffeba8 });
-  const shutterMat = woodPbrMat(0x6e9e82);
-  const flowerBoxMat = woodPbrMat(0xc08a5a);
+  // 7. Warm Glowing Amber Windows + Painted Timber Shutters + Blooming Window Flower Boxes on ALL 4 SIDES!
+  const winGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff0b4,
+    emissive: 0xffb845,
+    emissiveIntensity: 1.25,
+    roughness: 0.24,
+  });
+  const shutterMat = woodPbrMat(0x63987a);
+  const flowerBoxMat = woodPbrMat(0xb88252);
   const blossomCols = [0xf47284, 0xffd15c, 0xfff5d6];
   const addWindow = (wx: number, wy: number, wz: number, rotY: number) => {
     const wg = new THREE.Group();
     wg.position.set(wx, wy, wz);
     wg.rotation.y = rotY;
-    const frame = new THREE.Mesh(new RoundedBoxGeometry(1.26, 1.18, 0.16, 2, 0.04), shutterMat);
-    const gl = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.88, 0.19), winGlowMat);
+    const frame = new THREE.Mesh(new RoundedBoxGeometry(1.18, 1.18, 0.16, 2, 0.04), timberMat);
+    const gl = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.88, 0.19), winGlowMat);
     const mullionV = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.9, 0.21), timberMat);
-    const mullionH = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.07, 0.21), timberMat);
-    const sill = new THREE.Mesh(new RoundedBoxGeometry(1.38, 0.24, 0.38, 2, 0.04), flowerBoxMat);
-    sill.position.set(0, -0.64, 0.12);
+    const mullionH = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.07, 0.21), timberMat);
+    // Hinged left & right louvered shutters!
+    [-0.74, 0.74].forEach((sx) => {
+      const sh = new THREE.Mesh(new RoundedBoxGeometry(0.32, 1.16, 0.1, 2, 0.03), shutterMat);
+      sh.position.set(sx, 0, 0.04);
+      wg.add(sh);
+    });
+    const sill = new THREE.Mesh(new RoundedBoxGeometry(1.42, 0.26, 0.4, 2, 0.05), flowerBoxMat);
+    sill.position.set(0, -0.66, 0.14);
     wg.add(frame, gl, mullionV, mullionH, sill);
-    [-0.4, 0, 0.4].forEach((fx, fi) => {
-      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.14, 7, 7), glossMat(blossomCols[fi], 0.35));
-      fl.position.set(fx, -0.45, 0.16);
+    [-0.42, 0, 0.42].forEach((fx, fi) => {
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.15, 7, 7), glossMat(blossomCols[fi], 0.3));
+      fl.position.set(fx, -0.45, 0.18);
       wg.add(fl);
     });
     g.add(wg);
   };
-  // Front & Back windows
-  addWindow(-1.85, 2.45, 2.42, 0);
-  addWindow(1.85, 2.45, 2.42, 0);
-  addWindow(-1.65, 2.45, -2.42, Math.PI);
-  addWindow(1.65, 2.45, -2.42, Math.PI);
-  // Left & Right side windows (crucial so passing racers NEVER see a blank wall!)
-  addWindow(-3.12, 2.45, 0, -Math.PI / 2);
-  addWindow(3.12, 2.45, 0, Math.PI / 2);
+  addWindow(-1.92, 2.48, 2.44, 0);
+  addWindow(1.92, 2.48, 2.44, 0);
+  addWindow(-1.72, 2.48, -2.44, Math.PI);
+  addWindow(1.72, 2.48, -2.44, Math.PI);
+  addWindow(-3.14, 2.48, 0, -Math.PI / 2);
+  addWindow(3.14, 2.48, 0, Math.PI / 2);
 
-  g.add(plinth, body, roof, chimney, pot, door, knob);
   return g;
 }
 
 function createLighthouse(): THREE.Group {
   const g = new THREE.Group();
-  const white = matteMat(0xfdfaf2, 0.82);
-  const red = matteMat(0xd95845, 0.82);
-  const iron = matteMat(0x2e353d, 0.65);
-  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 3.05, 1.1, 20), matteMat(0x9a968e));
-  plinth.position.y = 0.55;
+  const white = plasterPbrMat(0xfdfaf2);
+  const red = plasterPbrMat(0xd95845);
+  const iron = metalMat(0x2e353d, 0.45, 0.75);
+  const stone = stonePbrMat(0xa49e92);
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 3.15, 1.25, 10), stone);
+  plinth.position.y = 0.62;
+  plinth.castShadow = true;
+  plinth.receiveShadow = true;
   g.add(plinth);
   for (let i = 0; i < 5; i++) {
-    const rBot = 2.45 - i * 0.22;
-    const rTop = 2.23 - i * 0.22;
+    const rBot = 2.48 - i * 0.22;
+    const rTop = 2.26 - i * 0.22;
     const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, 2.3, 24), i % 2 === 0 ? white : red);
-    seg.position.y = 1.65 + i * 2.3;
+    seg.position.y = 1.7 + i * 2.3;
     seg.castShadow = true;
+    seg.receiveShadow = true;
     g.add(seg);
   }
-  const deck = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.6, 0.28, 22), iron);
+  const deck = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 1.55, 0.34, 22), iron);
   deck.position.y = 12.1;
-  const rail = new THREE.Mesh(new THREE.TorusGeometry(1.68, 0.07, 8, 24), iron);
+  const rail = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.08, 8, 24), iron);
   rail.rotation.x = Math.PI / 2;
-  rail.position.y = 12.65;
-  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 1.75, 20), glossMat(0xfff1a8, 0.12));
-  lantern.position.y = 13.05;
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.85, 20), red);
-  cap.position.y = 14.75;
-  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), metalMat(0xf0c756));
-  finial.position.y = 15.75;
+  rail.position.y = 12.72;
+  for (let p = 0; p < 10; p++) {
+    const a = (p / 10) * Math.PI * 2;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.62, 6), iron);
+    post.position.set(Math.cos(a) * 1.74, 12.42, Math.sin(a) * 1.74);
+    g.add(post);
+  }
+  const lantern = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.18, 1.18, 1.75, 20),
+    new THREE.MeshStandardMaterial({
+      color: 0xfff5be,
+      emissive: 0xffc642,
+      emissiveIntensity: 2.0,
+      roughness: 0.12,
+    }),
+  );
+  lantern.position.y = 13.08;
+  const capPts = [
+    new THREE.Vector2(0.0, 2.0),
+    new THREE.Vector2(0.55, 1.48),
+    new THREE.Vector2(1.22, 0.72),
+    new THREE.Vector2(1.62, 0.0),
+  ];
+  const cap = new THREE.Mesh(new THREE.LatheGeometry(capPts, 20), shinglePbrMat(0xd95845));
+  cap.position.y = 13.92;
+  cap.castShadow = true;
+  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), metalMat(0xf5cf56));
+  finial.position.y = 16.05;
   g.add(deck, rail, lantern, cap, finial);
   return g;
 }
@@ -1225,14 +1746,43 @@ function createHotAirBalloon(colorA: number, colorB: number): THREE.Group {
 
 function createFluffyCloud(scale = 1): THREE.Group {
   const g = new THREE.Group();
-  const mat = matteMat(0xfbfdff);
+  const topCol = new THREE.Color(0xfffdf6);
+  const botCol = new THREE.Color(0xc8dcf0);
+  const tmp = new THREE.Color();
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.94,
+    metalness: 0.0,
+    envMapIntensity: 0.72,
+  });
   [
-    [0, 0, 0, 3.4],
-    [-2.6, -0.3, 0.6, 2.5],
-    [2.7, -0.2, -0.4, 2.6],
-    [0.4, 0.8, 1.6, 2.2],
-  ].forEach(([cx, cy, cz, r]) => {
-    const s = new THREE.Mesh(new THREE.SphereGeometry(r * scale, 10, 8), mat);
+    [0, 0.2, 0, 3.3],
+    [-2.5, -0.25, 0.55, 2.45],
+    [2.65, -0.18, -0.35, 2.55],
+    [0.35, 0.85, 1.5, 2.15],
+    [-0.95, 0.65, -1.35, 2.0],
+  ].forEach(([cx, cy, cz, r], idx) => {
+    const geo = new THREE.IcosahedronGeometry(r * scale, 2);
+    const p = geo.attributes.position;
+    const cols = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      let vx = p.getX(i);
+      let vy = p.getY(i);
+      let vz = p.getZ(i);
+      const bump = 1.0 + Math.sin(vx * 0.7 + idx) * Math.cos(vz * 0.7 - idx) * 0.1;
+      vx *= bump;
+      vz *= bump;
+      vy = vy < 0 ? vy * 0.62 : vy * bump * 0.92; // flat cumulus base, billowing sunlit tops!
+      p.setXYZ(i, vx, vy, vz);
+      const t = THREE.MathUtils.clamp((vy / Math.max(0.1, r * scale) + 0.55) / 1.35, 0, 1);
+      tmp.copy(botCol).lerp(topCol, t);
+      cols[i * 3] = tmp.r;
+      cols[i * 3 + 1] = tmp.g;
+      cols[i * 3 + 2] = tmp.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    geo.computeVertexNormals();
+    const s = new THREE.Mesh(geo, mat);
     s.position.set(cx * scale, cy * scale, cz * scale);
     g.add(s);
   });
@@ -1241,77 +1791,142 @@ function createFluffyCloud(scale = 1): THREE.Group {
 
 function createGiantPumpkin(scale = 1): THREE.Group {
   const g = new THREE.Group();
-  const orange = matteMat(0xe07b3c);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    const lobe = new THREE.Mesh(new THREE.SphereGeometry(1.4 * scale, 10, 8), orange);
-    lobe.scale.set(0.75, 0.88, 0.85);
-    lobe.position.set(Math.cos(a) * 0.42 * scale, 1.2 * scale, Math.sin(a) * 0.42 * scale);
-    lobe.castShadow = true;
-    g.add(lobe);
+  // True 10-Ribbed Sculpted Glossy Cinderella Pumpkin + Curled Vine Tendril + Broad Leaves!
+  const geo = new THREE.SphereGeometry(1.55 * scale, 28, 18);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let vx = p.getX(i);
+    let vy = p.getY(i);
+    let vz = p.getZ(i);
+    const ang = Math.atan2(vz, vx);
+    const rad = Math.hypot(vx, vz);
+    const rib = 1.0 + Math.abs(Math.sin(ang * 5)) * 0.14;
+    const dimple = rad < 0.55 * scale ? -0.26 * scale * (1 - rad / (0.55 * scale)) : 0;
+    vx *= rib;
+    vz *= rib;
+    vy = vy * 0.76 + dimple * Math.sign(vy || 1);
+    p.setXYZ(i, vx, vy, vz);
   }
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.25 * scale, 0.6 * scale, 8), matteMat(0x5e7d4e));
-  stem.position.y = 2.45 * scale;
-  g.add(stem);
+  geo.computeVertexNormals();
+  const body = new THREE.Mesh(geo, glossMat(0xe8782c, 0.32));
+  body.position.y = 1.15 * scale;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  const stemCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 2.05 * scale, 0),
+    new THREE.Vector3(0.08 * scale, 2.48 * scale, 0.04 * scale),
+    new THREE.Vector3(0.38 * scale, 2.74 * scale, -0.1 * scale),
+    new THREE.Vector3(0.62 * scale, 2.52 * scale, -0.22 * scale),
+  ]);
+  const stem = new THREE.Mesh(new THREE.TubeGeometry(stemCurve, 12, 0.14 * scale, 8, false), woodPbrMat(0x5c7c40));
+  stem.castShadow = true;
+  const leafMat = foliagePbrMat(0x528e3d);
+  [-1, 1].forEach((side) => {
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.42 * scale, 8, 6), leafMat);
+    leaf.scale.set(1.25, 0.16, 0.95);
+    leaf.position.set(side * 0.58 * scale, 2.15 * scale, 0.25 * scale);
+    leaf.rotation.z = -side * 0.35;
+    g.add(leaf);
+  });
+  g.add(body, stem);
   return g;
 }
 
 function createDriveThroughArch(halfWidth: number, style: 'barn' | 'torii' | 'sandstone' | 'sakura_gate'): THREE.Group {
   const g = new THREE.Group();
   if (style === 'barn') {
-    const red = matteMat(0xb84c38);
-    const white = matteMat(0xf5efe2);
+    const red = woodPbrMat(0xc44b38);
+    const white = plasterPbrMat(0xf8f2e6);
+    const stone = stonePbrMat(0x988e80);
     [-halfWidth - 1.0, halfWidth + 1.0].forEach((px) => {
-      const wall = new THREE.Mesh(new RoundedBoxGeometry(1.4, 6.2, 10.0, 2, 0.08), red);
-      wall.position.set(px, 3.1, 0);
+      const base = new THREE.Mesh(new RoundedBoxGeometry(1.62, 1.1, 10.2, 2, 0.08), stone);
+      base.position.set(px, 0.55, 0);
+      const wall = new THREE.Mesh(new RoundedBoxGeometry(1.42, 5.4, 10.0, 2, 0.08), red);
+      wall.position.set(px, 3.6, 0);
       wall.castShadow = true;
-      g.add(wall);
+      wall.receiveShadow = true;
+      g.add(base, wall);
     });
-    const roofL = new THREE.Mesh(new RoundedBoxGeometry(halfWidth + 2.8, 0.55, 10.8, 2, 0.05), matteMat(0x6e4f3c));
-    roofL.position.set(-halfWidth * 0.52, 7.6, 0);
+    const roofL = new THREE.Mesh(new RoundedBoxGeometry(halfWidth + 3.2, 0.5, 11.0, 2, 0.06), shinglePbrMat(0x78523d));
+    roofL.position.set(-halfWidth * 0.52, 7.65, 0);
     roofL.rotation.z = 0.36;
+    roofL.castShadow = true;
     const roofR = roofL.clone();
     roofR.position.x = halfWidth * 0.52;
     roofR.rotation.z = -0.36;
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(halfWidth * 2 + 2.4, 0.4, 0.3), white);
-    trim.position.set(0, 6.0, 5.1);
-    g.add(roofL, roofR, trim);
+    const trim = new THREE.Mesh(new RoundedBoxGeometry(halfWidth * 2 + 2.6, 0.42, 0.34, 2, 0.05), white);
+    trim.position.set(0, 6.08, 5.12);
+    const trimBack = trim.clone();
+    trimBack.position.z = -5.12;
+    g.add(roofL, roofR, trim, trimBack);
   } else if (style === 'sandstone') {
-    const rock = matteMat(0xc97b52);
-    [-halfWidth - 1.4, halfWidth + 1.4].forEach((px) => {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.6, 7.4, 8), rock);
-      col.position.set(px, 3.7, 0);
-      col.castShadow = true;
-      g.add(col);
-    });
-    const span = new THREE.Mesh(new RoundedBoxGeometry(halfWidth * 2 + 5.6, 2.4, 3.4, 3, 0.6), rock);
-    span.position.set(0, 7.4, 0);
-    span.castShadow = true;
-    g.add(span);
+    // Sculpted Organic Eroded Sandstone Natural Rock Arch (zero raw boxes!)
+    const archCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-halfWidth - 1.8, 0, 0),
+      new THREE.Vector3(-halfWidth - 1.2, 5.8, 0),
+      new THREE.Vector3(0, 8.2, 0),
+      new THREE.Vector3(halfWidth + 1.2, 5.8, 0),
+      new THREE.Vector3(halfWidth + 1.8, 0, 0),
+    ]);
+    const archGeo = new THREE.TubeGeometry(archCurve, 24, 1.85, 10, false);
+    const ap = archGeo.attributes.position;
+    for (let i = 0; i < ap.count; i++) {
+      const vx = ap.getX(i);
+      const vy = ap.getY(i);
+      const vz = ap.getZ(i);
+      const strata = 1.0 + Math.sin(vy * 1.45) * 0.14 + Math.cos(vx * 0.55) * 0.09;
+      ap.setXYZ(i, vx, vy, vz * strata * 1.18);
+    }
+    archGeo.computeVertexNormals();
+    const archMesh = new THREE.Mesh(archGeo, stonePbrMat(0xd68454));
+    archMesh.castShadow = true;
+    archMesh.receiveShadow = true;
+    g.add(archMesh);
   } else if (style === 'torii') {
-    const red = matteMat(0xc95244);
-    const dark = matteMat(0x2e3338);
-    [-halfWidth - 0.8, halfWidth + 0.8].forEach((px) => {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 6.8, 12), red);
-      p.position.set(px, 3.4, 0);
+    const red = glossMat(0xd4493c, 0.32);
+    const dark = stonePbrMat(0x3a3f46);
+    [-halfWidth - 0.85, halfWidth + 0.85].forEach((px) => {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.78, 1.15, 12), dark);
+      base.position.set(px, 0.58, 0);
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.54, 6.8, 14), red);
+      p.position.set(px, 3.6, 0);
       p.castShadow = true;
-      g.add(p);
+      g.add(base, p);
     });
-    const beam1 = new THREE.Mesh(new RoundedBoxGeometry(halfWidth * 2 + 3.4, 0.55, 0.7, 2, 0.06), red);
-    beam1.position.y = 5.4;
-    const topCap = new THREE.Mesh(new RoundedBoxGeometry(halfWidth * 2 + 4.8, 0.75, 1.0, 2, 0.08), dark);
-    topCap.position.y = 6.95;
-    g.add(beam1, topCap);
+    const beam1 = new THREE.Mesh(new RoundedBoxGeometry(halfWidth * 2 + 3.6, 0.56, 0.72, 2, 0.06), red);
+    beam1.position.y = 5.45;
+    const plaque = new THREE.Mesh(new RoundedBoxGeometry(1.15, 1.38, 0.24, 2, 0.05), dark);
+    plaque.position.set(0, 6.18, 0);
+    // Gently upturned curved Kasagi top lintel!
+    const topCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-halfWidth - 2.6, 7.45, 0),
+      new THREE.Vector3(-halfWidth * 0.5, 6.95, 0),
+      new THREE.Vector3(0, 6.85, 0),
+      new THREE.Vector3(halfWidth * 0.5, 6.95, 0),
+      new THREE.Vector3(halfWidth + 2.6, 7.45, 0),
+    ]);
+    const topCap = new THREE.Mesh(new THREE.TubeGeometry(topCurve, 20, 0.44, 8, false), dark);
+    topCap.scale.set(1, 0.92, 1.28);
+    topCap.castShadow = true;
+    g.add(beam1, plaque, topCap);
   } else {
-    const cream = matteMat(0xfbf7f2);
-    const pink = matteMat(0xe08ca0);
-    [-halfWidth - 0.9, halfWidth + 0.9].forEach((px) => {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.58, 6.2, 12), cream);
-      p.position.set(px, 3.1, 0);
-      g.add(p);
+    const cream = plasterPbrMat(0xfdf8f2);
+    const pink = glossMat(0xec86a4, 0.34);
+    const gold = metalMat(0xf5cf56);
+    [-halfWidth - 0.95, halfWidth + 0.95].forEach((px) => {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.8, 0.85, 12), stonePbrMat(0xded6dc));
+      base.position.set(px, 0.42, 0);
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.56, 6.0, 14), cream);
+      p.position.set(px, 3.2, 0);
+      p.castShadow = true;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.08, 8, 16), gold);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(px, 5.75, 0);
+      g.add(base, p, ring);
     });
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(halfWidth + 0.9, 0.42, 10, 24, Math.PI), pink);
-    arch.position.y = 5.8;
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(halfWidth + 0.95, 0.44, 12, 28, Math.PI), pink);
+    arch.position.y = 5.75;
+    arch.castShadow = true;
     g.add(arch);
   }
   return g;
@@ -1319,27 +1934,66 @@ function createDriveThroughArch(halfWidth: number, style: 'barn' | 'torii' | 'sa
 
 function createWindmill(capColor: number): { group: THREE.Group; blades: THREE.Group } {
   const group = new THREE.Group();
-  addWorldGroundAo(group, 3.3);
-  const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.35, 8.8, 16), matteMat(0xf2ebe0));
-  tower.position.y = 4.4;
+  addWorldGroundAo(group, 3.8);
+  const stone = stonePbrMat(0x9e9588);
+  const plaster = plasterPbrMat(0xf5eee2);
+  const timber = woodPbrMat(0x885c3a);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.72, 2.2, 16), stone);
+  base.position.y = 1.1;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 2.34, 6.8, 18), plaster);
+  tower.position.y = 5.5;
   tower.castShadow = true;
   tower.receiveShadow = true;
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(1.85, 2.2, 16), shinglePbrMat(capColor));
-  cap.position.y = 9.8;
+  // Wooden gallery balcony circling the upper tower!
+  const gallery = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.0, 0.24, 18), timber);
+  gallery.position.y = 6.2;
+  const rail = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.07, 8, 20), timber);
+  rail.rotation.x = Math.PI / 2;
+  rail.position.y = 6.88;
+  // Warm arched window + wooden door!
+  const door = new THREE.Mesh(new RoundedBoxGeometry(1.1, 1.95, 0.35, 3, 0.08), timber);
+  door.position.set(0, 1.0, 2.48);
+  const winGlow = new THREE.Mesh(
+    new RoundedBoxGeometry(0.75, 0.95, 0.25, 2, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0xfff0b4, emissive: 0xffb845, emissiveIntensity: 1.4 }),
+  );
+  winGlow.position.set(0, 4.4, 2.02);
+  // Sculpted curved ogee shingled dome cap!
+  const capPts = [
+    new THREE.Vector2(0.0, 2.45),
+    new THREE.Vector2(0.55, 2.05),
+    new THREE.Vector2(1.42, 1.18),
+    new THREE.Vector2(1.98, 0.0),
+    new THREE.Vector2(1.45, 0.0),
+  ];
+  const cap = new THREE.Mesh(new THREE.LatheGeometry(capPts, 18), shinglePbrMat(capColor));
+  cap.position.y = 8.85;
   cap.castShadow = true;
-  group.add(tower, cap);
+  const hub = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), metalMat(0xd6a642));
+  hub.position.set(0, 8.0, 1.65);
+  group.add(base, tower, gallery, rail, door, winGlow, cap, hub);
 
   const blades = new THREE.Group();
-  blades.position.set(0, 8.0, 1.65);
-  const armMat = woodPbrMat(0xc99c6e);
+  blades.position.set(0, 8.0, 1.72);
+  const armMat = woodPbrMat(0xb88658);
   const sailMat = fabricMat(0xfbf8ef);
   for (let i = 0; i < 4; i++) {
     const bg = new THREE.Group();
     bg.rotation.z = (i * Math.PI) / 2;
-    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.9, 0.14), armMat);
-    spar.position.y = 2.45;
-    const sail = new THREE.Mesh(new THREE.BoxGeometry(1.15, 3.6, 0.06), sailMat);
-    sail.position.set(0.55, 2.9, 0.04);
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5.1, 0.16), armMat);
+    spar.position.y = 2.55;
+    spar.castShadow = true;
+    const sail = new THREE.Mesh(new THREE.BoxGeometry(1.18, 3.75, 0.06), sailMat);
+    sail.position.set(0.58, 2.95, 0.04);
+    sail.castShadow = true;
+    // Wooden sail lattice cross-bars
+    for (let r = 0; r < 4; r++) {
+      const rung = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.08, 0.1), armMat);
+      rung.position.set(0.58, 1.45 + r * 0.98, 0.05);
+      bg.add(rung);
+    }
     bg.add(spar, sail);
     blades.add(bg);
   }
@@ -1386,10 +2040,13 @@ function createCrabOrChickenMesh(isCrab: boolean): THREE.Group {
 
 function createTumbleweedMesh(): THREE.Group {
   const g = new THREE.Group();
-  const twig = matteMat(0xb88b54);
-  const ball = new THREE.Mesh(new THREE.DodecahedronGeometry(0.88, 1), twig);
-  ball.castShadow = true;
-  g.add(ball);
+  const twig = woodPbrMat(0xc49558);
+  for (let i = 0; i < 6; i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.68 + (i % 2) * 0.14, 0.08, 6, 14), twig);
+    ring.rotation.set(i * 0.85, i * 1.15, i * 0.6);
+    ring.castShadow = true;
+    g.add(ring);
+  }
   return g;
 }
 
@@ -1725,16 +2382,24 @@ export function buildRaceTrack(
   root.add(skyDome);
 
   // Sculpted Vertex-Colored Organic Mountain Ranges / Coastal Cliffs / Terraced Mesas ringing the massive Grand-Tour horizon!
-  const mBaseHex = new THREE.Color(theme.skyHex).lerp(new THREE.Color(theme.hillHexB), 0.42).getHex();
-  const mMidHex = new THREE.Color(theme.hillHexA).lerp(new THREE.Color(theme.skyHex), 0.26).getHex();
+  const mBaseHex =
+    themeId === 'seaside_harbor'
+      ? 0x4c807c
+      : new THREE.Color(theme.skyHex).lerp(new THREE.Color(theme.hillHexB), 0.56).getHex();
+  const mMidHex =
+    themeId === 'seaside_harbor'
+      ? 0x5c966a
+      : new THREE.Color(theme.hillHexA).lerp(new THREE.Color(theme.skyHex), 0.18).getHex();
   const mPeakHex =
     themeId === 'snow_onsen'
-      ? 0xf7fbff
+      ? 0xeff6fc
       : themeId === 'desert_canyon'
         ? 0xdf925c
         : themeId === 'sakura_sky'
-          ? 0xfff6fa
-          : new THREE.Color(theme.hillHexA).offsetHSL(0.01, 0.08, 0.08).getHex();
+          ? 0xfcecf4
+          : themeId === 'seaside_harbor'
+            ? 0x82b47c
+            : new THREE.Color(theme.hillHexA).offsetHSL(0.015, 0.1, 0.04).getHex();
 
   for (let i = 0; i < 28; i++) {
     const a = (i / 28) * Math.PI * 2 + (i % 2) * 0.05;
@@ -2214,7 +2879,7 @@ export function buildRaceTrack(
     const uvArr: number[] = [];
     const colArr: number[] = [];
     const idxArr: number[] = [];
-    const cA = new THREE.Color(pbr ? 0xffffff : color);
+    const cA = new THREE.Color(pbr && !striped ? 0xffffff : color);
     const cB = new THREE.Color(0xfaf6ec);
 
     for (let i = 0; i <= N; i++) {
@@ -2247,12 +2912,12 @@ export function buildRaceTrack(
       new THREE.MeshStandardMaterial({
         map: pbr ? pbr.map : null,
         normalMap: pbr ? pbr.normalMap : null,
-        normalScale: pbr ? new THREE.Vector2(themeId === 'village' ? 0.52 : 0.82, themeId === 'village' ? 0.52 : 0.82) : undefined,
+        normalScale: pbr ? new THREE.Vector2(themeId === 'village' ? 0.68 : 0.92, themeId === 'village' ? 0.68 : 0.92) : undefined,
         roughnessMap: pbr ? pbr.roughnessMap : null,
         vertexColors: true,
         roughness: pbr ? 1.0 : themeId === 'snow_onsen' ? 0.48 : 0.82,
         metalness: 0.0,
-        envMapIntensity: pbr ? 0.78 : 0.65,
+        envMapIntensity: pbr ? 0.82 : 0.72,
         side: THREE.DoubleSide,
       }),
     );
@@ -2267,9 +2932,19 @@ export function buildRaceTrack(
     buildRibbon(-halfWidth - 1.5, halfWidth + 1.5, 0.01, theme.hillHexA, false);
   }
   const roadPbr = getBiomeRoadPbr(themeId);
+  const stoneCurbPbr = getWeatheredStonePbr();
   buildRibbon(-halfWidth, halfWidth, 0.05, theme.roadHex, false, roadPbr, 0.22);
-  buildRibbon(-halfWidth - 0.75, -halfWidth, 0.075, theme.curbHex, true);
-  buildRibbon(halfWidth, halfWidth + 0.75, 0.075, theme.curbHex, true);
+  // Textured carved stone kerbs with subtle normal relief instead of flat ribbons!
+  buildRibbon(-halfWidth - 0.75, -halfWidth, 0.075, theme.curbHex, true, {
+    map: stoneCurbPbr.map,
+    normalMap: stoneCurbPbr.normalMap,
+    roughnessMap: stoneCurbPbr.roughnessMap,
+  });
+  buildRibbon(halfWidth, halfWidth + 0.75, 0.075, theme.curbHex, true, {
+    map: stoneCurbPbr.map,
+    normalMap: stoneCurbPbr.normalMap,
+    roughnessMap: stoneCurbPbr.roughnessMap,
+  });
   // Crisp warm-cream racing centerline dashes across country lanes for clear apex sightlines!
   if (themeId !== 'seaside_harbor') {
     buildRibbon(-0.13, 0.13, 0.082, 0xfffaf0, false, undefined, 0.22, true);
@@ -2335,8 +3010,8 @@ export function buildRaceTrack(
   archGroup.position.copy(sf.point);
   archGroup.rotation.y = Math.atan2(sf.tangent.x, sf.tangent.z);
 
-  const woodMat = themeId === 'sakura_sky' ? matteMat(0xfdf9f4, 0.65) : woodPbrMat(0xdcb488);
-  const stoneFoot = matteMat(0x9a948a, 0.88);
+  const woodMat = themeId === 'sakura_sky' ? plasterPbrMat(0xfdf9f4) : woodPbrMat(0xdcb488);
+  const stoneFoot = stonePbrMat(0xa49e92);
   const flowerCols =
     themeId === 'sakura_sky'
       ? [0xf59ab4, 0xffd5e2, 0xfdf9f4]
@@ -2344,21 +3019,30 @@ export function buildRaceTrack(
         ? [0x82c4dc, 0xfdfeff, 0xd85c48]
         : [0xe66552, 0xf5cc58, 0xfdf9f4];
   [-halfWidth - 0.68, halfWidth + 0.68].forEach((px) => {
-    const foot = new THREE.Mesh(new RoundedBoxGeometry(1.1, 0.9, 1.1, 3, 0.1), stoneFoot);
-    foot.position.set(px, 0.45, 0);
+    const foot = new THREE.Mesh(new RoundedBoxGeometry(1.18, 0.95, 1.18, 3, 0.1), stoneFoot);
+    foot.position.set(px, 0.48, 0);
     foot.castShadow = true;
-    const pillar = new THREE.Mesh(new RoundedBoxGeometry(0.58, 6.4, 0.58, 3, 0.08), woodMat);
-    pillar.position.set(px, 3.2, 0);
+    foot.receiveShadow = true;
+    const pillar = new THREE.Mesh(new RoundedBoxGeometry(0.6, 6.45, 0.6, 3, 0.08), woodMat);
+    pillar.position.set(px, 3.22, 0);
     pillar.castShadow = true;
-    const cap = new THREE.Mesh(new RoundedBoxGeometry(0.84, 0.24, 0.84, 2, 0.05), woodMat);
-    cap.position.set(px, 6.48, 0);
-    // Flanking floral planter box!
-    const planter = new THREE.Mesh(new RoundedBoxGeometry(0.95, 0.55, 0.95, 3, 0.08), matteMat(0xc86b4e));
-    planter.position.set(px, 0.28, 1.05);
+    pillar.receiveShadow = true;
+    const cap = new THREE.Mesh(new RoundedBoxGeometry(0.9, 0.28, 0.9, 2, 0.06), stoneFoot);
+    cap.position.set(px, 6.52, 0);
+    // Carved diagonal timber knee-brace connecting each pillar into the overhead lintel!
+    const braceSign = px < 0 ? 1 : -1;
+    const brace = new THREE.Mesh(new RoundedBoxGeometry(0.24, 1.55, 0.24, 2, 0.04), woodMat);
+    brace.position.set(px + braceSign * 0.68, 5.42, 0);
+    brace.rotation.z = braceSign * 0.72;
+    brace.castShadow = true;
+    // Flanking terracotta floral planter box!
+    const planter = new THREE.Mesh(new RoundedBoxGeometry(0.98, 0.56, 0.98, 3, 0.08), plasterPbrMat(0xc86b4e));
+    planter.position.set(px, 0.28, 1.08);
+    planter.castShadow = true;
     const flPatch = createWildflowerPatch(flowerCols);
-    flPatch.position.set(px, 0.52, 1.05);
-    flPatch.scale.setScalar(1.05);
-    archGroup.add(foot, pillar, cap, planter, flPatch);
+    flPatch.position.set(px, 0.54, 1.08);
+    flPatch.scale.setScalar(1.15);
+    archGroup.add(foot, pillar, cap, brace, planter, flPatch);
     // Register solid world-space collider for each Start/Finish pillar so racers never clip into pillars!
     const wp = sf.point.clone().addScaledVector(sf.right, px);
     registerCollider(wp.x, sf.y, wp.z, 0.68, 6.4, 'pillar');
@@ -2588,11 +3272,22 @@ export function buildRaceTrack(
     const pondMat = softWaterMat(theme.waterHex, 0.94, 8);
     if (pondMat.normalMap) animatedWaterNormals.push(pondMat.normalMap);
     if (isClearOfRoad(-96, -86, 26)) {
-      const pond = new THREE.Mesh(new THREE.CylinderGeometry(28, 28, 0.14, 28), pondMat);
+      const pond = new THREE.Mesh(new THREE.CylinderGeometry(28, 28, 0.14, 32), pondMat);
       pond.scale.set(1.35, 1, 0.85);
       pond.position.set(-96, -0.02, -86);
       pond.receiveShadow = true;
       root.add(pond);
+      // Natural ring of sculpted mossy shoreline boulders framing the village lake!
+      for (let b = 0; b < 14; b++) {
+        const ang = (b / 14) * Math.PI * 2;
+        const bx = -96 + Math.cos(ang) * 37.5;
+        const bz = -86 + Math.sin(ang) * 24.0;
+        if (!isClearOfRoad(bx, bz, 2.2)) continue;
+        const rock = createSculptedRock(1.6 + (b % 3) * 0.65, b * 2.1 + 0.5, true, 0x8d8f86, 0x5c9648);
+        rock.position.set(bx, 0.45, bz);
+        rock.rotation.y = ang;
+        root.add(rock);
+      }
     }
     const wm = createWindmill(0xc96a4b);
     if (isClearOfRoad(-98, 90, 4.6)) {
@@ -2605,7 +3300,16 @@ export function buildRaceTrack(
     for (let k = 0; k < 42; k++) {
       const u = (k + 0.5) / 42;
       const side = k % 2 === 0 ? 15.2 : -15.2;
-      placeBeside(u, side, createTree(1.3 + (k % 3) * 0.18, [0x769966, 0x85a873, 0x6c905e][k % 3], 'round'), false, 0, 1.3, 'tree');
+      placeBeside(u, side, createTree(1.3 + (k % 3) * 0.18, [0x6e9c5a, 0x82b068, 0x5e8e50][k % 3], 'round'), false, 0, 1.3, 'tree');
+      if (k % 4 === 0) {
+        const rockGrp = new THREE.Group();
+        const rA = createSculptedRock(1.05 + (k % 3) * 0.25, k * 1.9, true, 0x909289, 0x5e9c48);
+        rA.position.y = 0.42;
+        const rB = createSculptedRock(0.68, k * 3.1 + 1.2, true, 0x86887f, 0x6ba652);
+        rB.position.set(0.95, 0.24, 0.35);
+        rockGrp.add(rA, rB);
+        placeBeside((u + 0.012) % 1, -side * 0.88, rockGrp, false, 0, 1.15, 'rock');
+      }
     }
   } else if (themeId === 'seaside_harbor') {
     [
@@ -2720,11 +3424,12 @@ export function buildRaceTrack(
       [-268, 6, 26, 24],
       [-108, 236, 24, 21],
       [98, 132, 20, 18],
-    ].forEach(([bx, bz, br, bh]) => {
+    ].forEach(([bx, bz, br, bh], idx) => {
       if (!isClearOfRoad(bx, bz, br)) return;
-      const butte = new THREE.Mesh(new THREE.CylinderGeometry(br * 0.72, br, bh, 9), matteMat(0xc97b52));
-      butte.position.set(bx, bh * 0.5 - 0.5, bz);
+      const butte = createRidgedMountain(br, bh, 0xb86a42, 0xd48554, 0xebb07a, idx * 2.3 + 1.1, true);
+      butte.position.set(bx, bh * 0.45 - 0.5, bz);
       butte.castShadow = true;
+      butte.receiveShadow = true;
       root.add(butte);
       registerCollider(bx, 0, bz, br * 0.92, bh, 'rock');
     });
@@ -2768,8 +3473,21 @@ export function buildRaceTrack(
       const f = sampleAt(u * totalLength);
       const p = f.point.clone().addScaledVector(f.right, side);
       if (!isClearOfRoad(p.x, p.z, 2.8)) continue;
-      const isle = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 1.6, 1.2, 10), matteMat(0x9bc48c));
-      isle.position.set(p.x, f.y - 0.6, p.z);
+      const isle = new THREE.Group();
+      isle.position.set(p.x, f.y, p.z);
+      const rockBottom = createSculptedRock(2.4, k * 1.7 + 0.3, false, 0x9c96a4);
+      rockBottom.scale.set(1.15, 1.05, 1.15);
+      rockBottom.position.y = -1.2;
+      const grassCap = createSculptedCanopyCluster(
+        2.5,
+        k * 2.1,
+        new THREE.Color(0x78b664),
+        new THREE.Color(0xa2d67c),
+        new THREE.Color(0x4f8446),
+      );
+      grassCap.scale.set(1.18, 0.28, 1.18);
+      grassCap.position.y = -0.18;
+      isle.add(rockBottom, grassCap);
       const sak = createTree(1.25, k % 2 === 0 ? 0xf2b5c4 : 0xf7cbd6, 'sakura');
       sak.position.set(p.x, f.y, p.z);
       root.add(isle, sak);
@@ -2826,20 +3544,22 @@ export function buildRaceTrack(
     root.add(gg);
   }
 
-  // Soft background framing hills for land tracks (scaled cleanly outside the 1,000m Grand-Tour corridor!)
+  // Sculpted Rolling Meadow Hills for land tracks (organic ridged hillocks with sunlit tops, ZERO plain spheres!)
   if (themeId !== 'seaside_harbor' && themeId !== 'sakura_sky') {
     [
-      [182, -94, 58, 17.5, theme.hillHexA],
-      [170, 194, 58, 18.0, theme.hillHexB],
-      [-342, -98, 66, 21.5, theme.hillHexA],
-      [-336, 152, 62, 19.5, theme.hillHexB],
-      [-104, -318, 70, 21.5, theme.hillHexA],
-      [-74, 326, 70, 20.5, theme.hillHexB],
-    ].forEach(([hx, hz, r, h, c]) => {
+      [182, -94, 58, 18.5, theme.hillHexA],
+      [170, 194, 58, 19.0, theme.hillHexB],
+      [-342, -98, 66, 22.5, theme.hillHexA],
+      [-336, 152, 62, 20.5, theme.hillHexB],
+      [-104, -318, 70, 22.5, theme.hillHexA],
+      [-74, 326, 70, 21.5, theme.hillHexB],
+    ].forEach(([hx, hz, r, h, c], idx) => {
       if (!isClearOfRoad(hx, hz, r * 0.72)) return;
-      const hill = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), matteMat(c));
-      hill.scale.set(1.25, h / r, 1.0);
-      hill.position.set(hx, -h * 0.25, hz);
+      const baseC = new THREE.Color(c).multiplyScalar(0.84).getHex();
+      const peakC = new THREE.Color(c).offsetHSL(0.02, 0.1, 0.1).getHex();
+      const hill = createRidgedMountain(r * 1.05, h * 1.28, baseC, c, peakC, idx * 2.7 + 0.9, false);
+      hill.position.set(hx, -1.6, hz);
+      hill.receiveShadow = true;
       root.add(hill);
     });
   }
@@ -3416,16 +4136,15 @@ export function buildRaceTrack(
       root.add(wheelGrp);
       shortcutSpinners.push(wheelGrp);
 
-      // Flanking Mossy Cliff Banks + Cascading Waterfalls + Cattails!
-      const cliffMat = matteMat(0x63726a, 0.92);
+      // Flanking Sculpted Mossy Cliff Boulders + Cascading Waterfalls + Cattails!
       const fallMat = softWaterMat(0x78e6ff, 0.78, 3);
       for (let k = 4; k < lastIdx - 3; k += 3) {
         const fr = cor.frames[k];
         [-cor.halfWidth - 1.15, cor.halfWidth + 1.15].forEach((side, sIdx) => {
           const rp = fr.point.clone().addScaledVector(fr.right, side);
-          const bank = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 0), cliffMat);
-          bank.position.set(rp.x, fr.y + 1.05, rp.z);
-          bank.scale.set(1.25, 1.45, 1.35);
+          const bank = createSculptedRock(1.48, k * 1.9 + sIdx * 3.7, true, 0x6c7a72, 0x529448);
+          bank.position.set(rp.x, fr.y + 0.95, rp.z);
+          bank.scale.set(1.25, 1.4, 1.35);
           root.add(bank);
           if (k % 9 === 4 && sIdx === 0) {
             const fall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3.6, 0.35), fallMat);
@@ -3551,9 +4270,9 @@ export function buildRaceTrack(
         const yawF = Math.atan2(fr.tangent.x, fr.tangent.z);
         [-cor.halfWidth - 0.4, cor.halfWidth + 0.4].forEach((side, sIdx) => {
           const wp = fr.point.clone().addScaledVector(fr.right, side);
-          const wall = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 0), k % 4 === 0 ? mossMat : earthMat);
-          wall.position.set(wp.x, fr.y + 1.0, wp.z);
-          wall.scale.set(1.0, 1.35, 1.45);
+          const wall = createSculptedRock(1.45, k * 2.3 + sIdx * 4.1, true, 0x6b563c, 0x4c943e);
+          wall.position.set(wp.x, fr.y + 0.95, wp.z);
+          wall.scale.set(1.05, 1.3, 1.42);
           root.add(wall);
           // Glowing bioluminescent fairy mushrooms!
           if (k % 4 === 3) {
@@ -3644,15 +4363,13 @@ export function buildRaceTrack(
         arm,
       });
 
-      const graniteMat = matteMat(0x88786a, 0.92);
       for (let k = 3; k < lastIdx - 2; k += 3) {
         const fr = cor.frames[k];
         [-cor.halfWidth - 0.85, cor.halfWidth + 0.85].forEach((side, sIdx) => {
           const rp = fr.point.clone().addScaledVector(fr.right, side);
-          const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(1.35 + ((k + sIdx) % 2) * 0.55, 0), graniteMat);
-          boulder.position.set(rp.x, fr.y + 1.05, rp.z);
-          boulder.scale.set(1.1, 1.4, 1.1);
-          boulder.castShadow = true;
+          const boulder = createSculptedRock(1.38 + ((k + sIdx) % 2) * 0.5, k * 2.7 + sIdx * 5.3, true, 0x8e7e70, 0x64964c);
+          boulder.position.set(rp.x, fr.y + 0.98, rp.z);
+          boulder.scale.set(1.12, 1.35, 1.12);
           root.add(boulder);
         });
       }
@@ -3824,7 +4541,7 @@ export function buildRaceTrack(
       }
     } else {
       // ⛰️ ALPINE RIDGE: +6.2m TERRACED MOUNTAIN SWITCHBACK CLIFF + FLUTTERING PRAYER FLAGS + SUMMIT JUMP!
-      const cliffStone = matteMat(0x888178, 0.92);
+      const cliffStone = stonePbrMat(0x969086);
       const flagCols = [0xec4899, 0xf59e0b, 0x3b82f6, 0x10b981, 0xfbf8ef];
       buildEntryArchFrame(fGate, cor.halfWidth, cliffStone, fabricMat(0xec4899));
       spawnShortcutBoost(cor, 14, 0);

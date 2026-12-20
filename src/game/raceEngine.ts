@@ -417,6 +417,7 @@ export class RaceEngine {
   private hemiLight!: THREE.HemisphereLight;
   private sunLight!: THREE.DirectionalLight;
   private rimLight!: THREE.DirectionalLight;
+  private fillLight!: THREE.DirectionalLight;
   // Dramatic 3/4 Cross-Raking Golden-Hour Sun (+X right, low +Y, forward -Z) so shadows sweep diagonally across the road!
   private sunOffset = new THREE.Vector3(26, 13.5, -14);
   private cam1: CamRigState;
@@ -508,7 +509,7 @@ export class RaceEngine {
     this.renderer.shadowMap.type = this.isMobileEnv ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 0.95;
     container.innerHTML = '';
     container.appendChild(this.renderer.domElement);
 
@@ -522,10 +523,12 @@ export class RaceEngine {
       if (this.envRT) this.envRT.dispose();
       this.envRT = createStorybookEnvMap(this.renderer, meta.skyHex, meta.groundHex);
       this.scene.environment = this.envRT.texture;
+      this.scene.environmentIntensity = 0.86;
       this.cb.onWhisper('✨ 画面已自动恢复正常！');
     });
 
     this.scene = new THREE.Scene();
+    this.scene.environmentIntensity = 0.86;
 
     const aspect = (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight);
     this.cam1 = {
@@ -543,33 +546,38 @@ export class RaceEngine {
       rollSmooth: 0,
     };
 
-    // High-Contrast 5:1 Golden-Hour Pixar/Nintendo Studio Lighting!
-    // Low cross-raking golden key sun vs cool sky-blue shadow hemisphere for sculptural 3D depth!
-    this.scene.add(new THREE.AmbientLight(0xfff4e0, 0.04));
-    this.hemiLight = new THREE.HemisphereLight(0x70b4f8, 0x2b3e2b, 0.36);
+    // Flagship 4-Light Golden-Hour Pixar/Nintendo Studio Lighting Rig + Calibrated HDR PMREM IBL!
+    // Balanced filmic exposure: punchy cross-raking key sun vs cool sky shadows + warm rim highlight, ZERO clipping!
+    this.scene.add(new THREE.AmbientLight(0xfff5e4, 0.08));
+    this.hemiLight = new THREE.HemisphereLight(0x7cc0ff, 0x3b5838, 0.5);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xffdfa8, 2.7);
+    // 2. Crisp Cross-Raking Golden-Hour Key Sun with tight 44m texel-snapped dynamic shadows!
+    this.sunLight = new THREE.DirectionalLight(0xffdfa6, 2.38);
     this.sunLight.position.copy(this.sunOffset);
     this.sunLight.castShadow = true;
     const shadowRes = this.isMobileEnv ? 768 : 2048;
     this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 96;
-    // Tight 44m × 44m player-tracking shadow box -> 2.1cm razor-sharp dynamic shadows!
     this.sunLight.shadow.camera.left = -22;
     this.sunLight.shadow.camera.right = 22;
     this.sunLight.shadow.camera.top = 22;
     this.sunLight.shadow.camera.bottom = -22;
-    this.sunLight.shadow.bias = -0.00016;
-    this.sunLight.shadow.normalBias = 0.024;
+    this.sunLight.shadow.bias = -0.00018;
+    this.sunLight.shadow.normalBias = 0.028;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Crisp warm rim light from opposite side so plush fur & feathers glow along edges!
-    this.rimLight = new THREE.DirectionalLight(0xfff0d0, 0.56);
+    // 3. Sculptural Golden Back-Rim Light (carves luminous sunlit velvet contours on plush animals & foliage!)
+    this.rimLight = new THREE.DirectionalLight(0xffedc4, 0.82);
     this.rimLight.position.set(-24, 13, 22);
     this.scene.add(this.rimLight);
+
+    // 4. Cool Cerulean Sky Side-Fill Light (gives shadow faces rich 3D tonal curvature!)
+    this.fillLight = new THREE.DirectionalLight(0x88c6ff, 0.28);
+    this.fillLight.position.set(-18, 15, -20);
+    this.scene.add(this.fillLight);
 
     // Cinema Post-Processing Pipeline (HDR MSAA + UnrealBloomPass + Golden-Hour Filmic Grade!)
     this.postFx = createCinemaComposer(
@@ -673,53 +681,68 @@ export class RaceEngine {
     const fogCol = new THREE.Color(meta.skyHex).lerp(new THREE.Color(0xfff1d8), 0.36);
     this.scene.fog = new THREE.FogExp2(fogCol.getHex(), 0.00105);
 
-    // Refined Pixar/Nintendo Golden-Hour Key Sun + Luminous Sky Bounce Fill (plush soft shadows, never muddy!)
+    // Refined Pixar/Nintendo 4-Light Golden-Hour Key Sun + Luminous Sky/Meadow Bounce + Sculptural Rim Light!
     if (themeId === 'autumn_farm' || themeId === 'desert_canyon') {
       this.warmTone = 1.0;
-      this.sunLight.color.setHex(0xffcb86);
-      this.sunLight.intensity = 2.65;
+      this.sunLight.color.setHex(0xffc980);
+      this.sunLight.intensity = 2.48;
       this.sunOffset.set(28, 12.5, -14);
-      this.hemiLight.color.setHex(0x8ec0f2);
-      this.hemiLight.groundColor.setHex(0x5a3e28);
+      this.hemiLight.color.setHex(0x94c6f8);
+      this.hemiLight.groundColor.setHex(0x6e4a2c);
       this.hemiLight.intensity = 0.48;
-      this.rimLight.color.setHex(0xffe4bc);
+      this.rimLight.color.setHex(0xffe2b4);
+      this.rimLight.intensity = 0.86;
+      this.fillLight.color.setHex(0x88b8f2);
+      this.fillLight.intensity = 0.28;
     } else if (themeId === 'snow_onsen') {
       this.warmTone = 0.35;
       this.sunLight.color.setHex(0xfff0d6);
-      this.sunLight.intensity = 2.45;
+      this.sunLight.intensity = 2.22;
       this.sunOffset.set(25, 14, -15);
-      this.hemiLight.color.setHex(0x7ac2fa);
-      this.hemiLight.groundColor.setHex(0x4b6a82);
-      this.hemiLight.intensity = 0.52;
-      this.rimLight.color.setHex(0xecf8ff);
+      this.hemiLight.color.setHex(0x80c8ff);
+      this.hemiLight.groundColor.setHex(0x6284a0);
+      this.hemiLight.intensity = 0.54;
+      this.rimLight.color.setHex(0xeef8ff);
+      this.rimLight.intensity = 0.78;
+      this.fillLight.color.setHex(0x9cd2ff);
+      this.fillLight.intensity = 0.3;
     } else if (themeId === 'seaside_harbor') {
       this.warmTone = 0.72;
-      this.sunLight.color.setHex(0xffe8ba);
-      this.sunLight.intensity = 2.6;
+      this.sunLight.color.setHex(0xffe8b8);
+      this.sunLight.intensity = 2.38;
       this.sunOffset.set(25, 13.5, -16);
-      this.hemiLight.color.setHex(0x76c4fc);
-      this.hemiLight.groundColor.setHex(0x285a70);
-      this.hemiLight.intensity = 0.5;
-      this.rimLight.color.setHex(0xfff5da);
+      this.hemiLight.color.setHex(0x7acaff);
+      this.hemiLight.groundColor.setHex(0x326c84);
+      this.hemiLight.intensity = 0.52;
+      this.rimLight.color.setHex(0xfff4d6);
+      this.rimLight.intensity = 0.84;
+      this.fillLight.color.setHex(0x84d2ff);
+      this.fillLight.intensity = 0.3;
     } else if (themeId === 'sakura_sky') {
       this.warmTone = 0.65;
       this.sunLight.color.setHex(0xffe6cc);
-      this.sunLight.intensity = 2.5;
+      this.sunLight.intensity = 2.28;
       this.sunOffset.set(24, 14.5, -14);
-      this.hemiLight.color.setHex(0x98ccff);
-      this.hemiLight.groundColor.setHex(0x685272);
-      this.hemiLight.intensity = 0.52;
-      this.rimLight.color.setHex(0xffe4ef);
+      this.hemiLight.color.setHex(0xa0d0ff);
+      this.hemiLight.groundColor.setHex(0x7e6488);
+      this.hemiLight.intensity = 0.54;
+      this.rimLight.color.setHex(0xffe0ee);
+      this.rimLight.intensity = 0.8;
+      this.fillLight.color.setHex(0xb4d8ff);
+      this.fillLight.intensity = 0.3;
     } else {
-      // Village Golden Hour — lush sunlit warmth + soft sky-blue bounce shadows!
+      // Village Golden Hour — lush sunlit warmth + crisp sky shadow depth + silky golden silhouette rim!
       this.warmTone = 0.85;
-      this.sunLight.color.setHex(0xffe2ae);
-      this.sunLight.intensity = 2.55;
+      this.sunLight.color.setHex(0xffe0a8);
+      this.sunLight.intensity = 2.38;
       this.sunOffset.set(26, 13.8, -14);
-      this.hemiLight.color.setHex(0x82c2fa);
-      this.hemiLight.groundColor.setHex(0x3a5236);
+      this.hemiLight.color.setHex(0x88c8ff);
+      this.hemiLight.groundColor.setHex(0x42603c);
       this.hemiLight.intensity = 0.5;
-      this.rimLight.color.setHex(0xfff4d8);
+      this.rimLight.color.setHex(0xfff1ce);
+      this.rimLight.intensity = 0.82;
+      this.fillLight.color.setHex(0x8ac6ff);
+      this.fillLight.intensity = 0.28;
     }
 
     if (this.envRT) {
@@ -727,6 +750,7 @@ export class RaceEngine {
     }
     this.envRT = createStorybookEnvMap(this.renderer, meta.skyHex, meta.groundHex);
     this.scene.environment = this.envRT.texture;
+    this.scene.environmentIntensity = 0.86;
   }
 
   private updateSunShadowTarget(focusPos: THREE.Vector3): void {

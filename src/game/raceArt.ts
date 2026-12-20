@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { denimMat, fabricMat, glossMat, matteMat, metalMat, plushMat, woodPbrMat, woolMat } from './gooseArt';
+import { denimMat, fabricMat, foliagePbrMat, glossMat, matteMat, metalMat, plasterPbrMat, plushMat, woodPbrMat, woolMat } from './gooseArt';
 import { getKnitFabricNormalMap } from './pbrTextures';
 import { buildExtraAnimalBody, ExtraAnimalSpecies } from './extraAnimalsArt';
 
@@ -1967,22 +1967,32 @@ export function createBananaPeelMesh(): THREE.Group {
 
 export function createRollingPumpkinMesh(): THREE.Group {
   const g = new THREE.Group();
-  const orange = glossMat(0xe67c35, 0.42);
-  for (let i = 0; i < 8; i++) {
-    const lobe = new THREE.Mesh(new THREE.SphereGeometry(0.52, 14, 12), orange);
-    const a = (i / 8) * Math.PI * 2;
-    lobe.scale.set(0.68, 0.9, 0.78);
-    lobe.position.set(Math.cos(a) * 0.2, 0, Math.sin(a) * 0.2);
-    lobe.castShadow = true;
-    g.add(lobe);
+  const geo = new THREE.SphereGeometry(0.62, 24, 16);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let vx = p.getX(i);
+    let vy = p.getY(i);
+    let vz = p.getZ(i);
+    const ang = Math.atan2(vz, vx);
+    const rad = Math.hypot(vx, vz);
+    const rib = 1.0 + Math.abs(Math.sin(ang * 5)) * 0.14;
+    const dimple = rad < 0.24 ? -0.1 * (1 - rad / 0.24) : 0;
+    p.setXYZ(i, vx * rib, vy * 0.78 + dimple * Math.sign(vy || 1), vz * rib);
   }
+  geo.computeVertexNormals();
+  const body = new THREE.Mesh(geo, glossMat(0xeb7a2e, 0.32));
+  body.castShadow = true;
+  body.receiveShadow = true;
   const stemCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0.42, 0),
     new THREE.Vector3(0.05, 0.58, 0.02),
-    new THREE.Vector3(0.16, 0.66, -0.04),
+    new THREE.Vector3(0.18, 0.66, -0.04),
   ]);
-  const stem = new THREE.Mesh(new THREE.TubeGeometry(stemCurve, 10, 0.055, 8, false), matteMat(0x5d824b));
-  g.add(stem);
+  const stem = new THREE.Mesh(new THREE.TubeGeometry(stemCurve, 10, 0.055, 8, false), woodPbrMat(0x5d824b));
+  const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), foliagePbrMat(0x528e3d));
+  leaf.scale.set(1.25, 0.18, 0.9);
+  leaf.position.set(0.18, 0.46, 0.1);
+  g.add(body, stem, leaf);
   return g;
 }
 
@@ -2072,15 +2082,24 @@ export function createBeeSwarmMesh(): THREE.Group {
 
 export function createHayBaleMesh(): THREE.Group {
   const g = new THREE.Group();
-  const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 1.35, 22), matteMat(0xe2ba6a, 0.92));
+  const strawMat = woodPbrMat(0xf0cd74);
+  const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 1.38, 22), strawMat);
   straw.rotation.z = Math.PI / 2;
   straw.castShadow = true;
-  const bandMat = matteMat(0xb67f3d, 0.85);
-  [-0.38, 0.38].forEach((bx) => {
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.87, 0.042, 8, 22), bandMat);
+  straw.receiveShadow = true;
+  const bandMat = fabricMat(0xb07634);
+  [-0.4, 0.4].forEach((bx) => {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.87, 0.048, 8, 22), bandMat);
     band.rotation.y = Math.PI / 2;
     band.position.x = bx;
     g.add(band);
+  });
+  // Sculpted protruding golden straw spiral rings on both ends!
+  [-0.7, 0.7].forEach((ex) => {
+    const swirl = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.09, 6, 16), strawMat);
+    swirl.rotation.y = Math.PI / 2;
+    swirl.position.x = ex;
+    g.add(swirl);
   });
   g.add(straw);
   return g;
@@ -2090,10 +2109,10 @@ export function createHayBaleMesh(): THREE.Group {
 export function createVillageLootMesh(kind: LootKind): THREE.Group {
   const g = new THREE.Group();
   if (kind === 'baguette') {
-    const bread = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.74, 8, 14), matteMat(0xdfa14e, 0.78));
+    const bread = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.74, 8, 14), plasterPbrMat(0xe5a44c));
     bread.rotation.z = Math.PI / 2;
     bread.castShadow = true;
-    const scoreMat = matteMat(0xb5752d, 0.84);
+    const scoreMat = plasterPbrMat(0xb8742a);
     [-0.2, 0, 0.2].forEach((sx) => {
       const s = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.14, 4, 6), scoreMat);
       s.position.set(sx, 0.1, 0);

@@ -283,7 +283,7 @@ export default {
 
     if (url.pathname === "/api/health") {
       return Response.json(
-        { ok: true, service: "goose-dash-multiplayer", version: "2.0" },
+        { ok: true, service: "goose-dash-multiplayer", version: "2.1" },
         { headers: { "Access-Control-Allow-Origin": "*" } },
       );
     }

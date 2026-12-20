@@ -61,18 +61,23 @@ const CinemaGradeShader = {
       if (!(col.b >= 0.0 && col.b < 64.0)) col.b = 0.5;
       col = clamp(col, vec3(0.0), vec3(4.0));
 
-      // Filmic micro-contrast S-curve (punchy sunlit clarity without crushing blacks)
-      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(col, col * col * (3.0 - 2.0 * col), 0.14);
+      // Safe HDR-preserving filmic micro-contrast S-curve!
+      // NEVER evaluate x*x*(3-2*x) above 1.0 (where 3-2x turns negative and creates purple/magenta artifacts!).
+      vec3 c01 = clamp(col, vec3(0.0), vec3(1.0));
+      vec3 hdrExcess = max(col - vec3(1.0), vec3(0.0));
+      vec3 curved = mix(c01, c01 * c01 * (3.0 - 2.0 * c01), 0.18);
+      // Soft shoulder rolloff on HDR speculars above 1.0 so bright sunlight stays luminous & creamy!
+      col = curved + hdrExcess / (vec3(1.0) + hdrExcess * 0.85);
 
       // Nintendo / Studio Ghibli Vibrance boost (vivid lush greens, turquoise water, warm sunlit accents!)
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       float maxC = max(col.r, max(col.g, col.b));
       float minC = min(col.r, min(col.g, col.b));
-      float sat = maxC - minC;
+      float sat = clamp(maxC - minC, 0.0, 1.0);
       col = mix(vec3(luma), col, 1.0 + (1.0 - sat) * 0.22);
 
       // Golden-Hour Split Toning: crisp cerulean sky shadows vs honey-warm sunlit highlights!
-      vec3 shadowTint = vec3(0.93, 0.98, 1.05);
+      vec3 shadowTint = vec3(0.92, 0.97, 1.05);
       vec3 highTint = mix(vec3(1.02, 1.01, 0.98), vec3(1.05, 1.01, 0.94), uWarmTone);
       float hiMask = smoothstep(0.22, 0.84, luma);
       col *= mix(shadowTint, highTint, hiMask);
@@ -80,10 +85,10 @@ const CinemaGradeShader = {
       // Subtle warm speed-edge sheen when turbo sprinting + soft cinematic lens vignette
       float edgeMask = smoothstep(0.45, 0.96, dist);
       col += vec3(0.12, 0.08, 0.03) * edgeMask * uSpeedFx * 0.35;
-      float vig = 1.0 - smoothstep(0.52, 0.99, dist) * 0.12;
+      float vig = 1.0 - smoothstep(0.52, 0.99, dist) * 0.13;
       col *= vig;
 
-      gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(1.5)), 1.0);
+      gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
     }
   `,
 };
@@ -113,8 +118,8 @@ export function createCinemaComposer(
   const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
 
-  // Refined golden sun-glint bloom (soft Pixar gleam without ever blowing out whites!)
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.2, 0.48, 0.92);
+  // Refined golden sun-glint bloom (ONLY emissive lanterns, crowns & sparks bloom — never white feathers or roads!)
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.16, 0.44, 1.05);
   composer.addPass(bloomPass);
 
   const gradePass = new ShaderPass(CinemaGradeShader);
