@@ -1,7 +1,7 @@
 import { audio } from '../game/audio';
 import { getInviteShareUrl } from '../game/netClient';
 import { ANIMAL_SPECS, AnimalCategory, AnimalSpec, AnimalSpecies, COSMETIC_HATS, CosmeticHatId } from '../game/raceArt';
-import { PlayerHudUnit, RaceFinishSummary, RaceHudSnapshot } from '../game/raceEngine';
+import { LiveStandingEntry, PlayerHudUnit, RaceFinishSummary, RaceHudSnapshot } from '../game/raceEngine';
 import { getTrackPreviewSvgPath, TRACK_THEME_LIST, TRACK_THEMES, TrackThemeId } from '../game/raceTrack';
 import { renderAnimalAvatarSvg, UI_ICONS } from './raceIcons';
 
@@ -34,6 +34,12 @@ function formatTime(sec: number): string {
   const s = Math.floor(sec % 60);
   const t = Math.floor((sec * 10) % 10);
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${t}`;
+}
+
+function escapeHtml(str: string): string {
+  return str.replace(/[&<>"']/g, (ch) =>
+    ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : ch === '"' ? '&quot;' : '&#39;',
+  );
 }
 
 function ordinalSuffix(rank: number): string {
@@ -167,6 +173,12 @@ export class RaceHud {
   private minimapPath!: SVGPathElement;
   private minimapStartDot!: SVGCircleElement;
   private minimapDotsG!: SVGGElement;
+  private standingsWrap!: HTMLElement;
+  private standingsList!: HTMLElement;
+  private standingsToggleBtn!: HTMLButtonElement;
+  private standings2pList!: HTMLElement;
+  private standingsCollapsed = false;
+  private lastStandingsKey = '';
   private finishModal!: HTMLElement;
 
   // Online Multiplayer Lobby UI Refs
@@ -422,6 +434,15 @@ export class RaceHud {
           <button class="rc-icon-btn" id="rc-mute-btn" title="开关音效">${UI_ICONS.soundOn}</button>
         </div>
 
+        <!-- Right-Edge Broadcast Live Animal Standings Leaderboard -->
+        <div class="rc-standings" id="rc-standings">
+          <button class="rc-st-head" id="rc-st-toggle" type="button" title="展开/收起实时排行榜">
+            <span class="rc-st-title">🏆 实时排行</span>
+            <span class="rc-st-caret">▾</span>
+          </button>
+          <div class="rc-st-list" id="rc-st-list"></div>
+        </div>
+
         <!-- Bottom-Left: Sculptural Slanted Racing Telemetry Cluster (ZERO Beige SaaS Box!) -->
         <div class="rc-bottom-left">
           <div class="rc-shortcut-hint hidden" id="rc-shortcut-hint"></div>
@@ -550,6 +571,9 @@ export class RaceHud {
           <button class="rc-icon-btn" id="rc-2p-reset" title="重开双人赛">${UI_ICONS.replay}</button>
           <button class="rc-icon-btn" id="rc-2p-back" title="返回选角">${UI_ICONS.home}</button>
         </div>
+        <div class="rc-standings rc-standings-2p" id="rc-standings-2p">
+          <div class="rc-st-list" id="rc-st-list-2p"></div>
+        </div>
         <div class="rc-split-half left">
           <div class="rc-split-top" id="rc-s1-top"></div>
           <div class="rc-split-bot" id="rc-s1-bot"></div>
@@ -616,6 +640,10 @@ export class RaceHud {
     this.minimapPath = this.root.querySelector('#rc-minimap-path')!;
     this.minimapStartDot = this.root.querySelector('#rc-minimap-start')!;
     this.minimapDotsG = this.root.querySelector('#rc-minimap-dots')!;
+    this.standingsWrap = this.root.querySelector('#rc-standings')!;
+    this.standingsList = this.root.querySelector('#rc-st-list')!;
+    this.standingsToggleBtn = this.root.querySelector('#rc-st-toggle')!;
+    this.standings2pList = this.root.querySelector('#rc-st-list-2p')!;
     this.finishModal = this.root.querySelector('#rc-finish-modal')!;
     this.onlineCard = this.root.querySelector('#rc-online-card')!;
     this.onlineSetupEl = this.root.querySelector('#rc-online-setup')!;
@@ -757,6 +785,11 @@ export class RaceHud {
       this.finishModal.classList.add('hidden');
       this.cb.onReturnToSelect();
     };
+    this.standingsToggleBtn.addEventListener('click', () => {
+      this.standingsCollapsed = !this.standingsCollapsed;
+      this.standingsWrap.classList.toggle('collapsed', this.standingsCollapsed);
+    });
+
     this.root.querySelector('#rc-reset-btn')!.addEventListener('click', doReset);
     this.root.querySelector('#rc-back-btn')!.addEventListener('click', doBack);
     this.root.querySelector('#rc-2p-reset')!.addEventListener('click', doReset);
@@ -1028,6 +1061,7 @@ export class RaceHud {
       this.edgeAuraEl.className = 'rc-edge-aura';
       this.renderSplitHalf(this.splitP1Top, this.splitP1Bot, snap.p1, snap.totalLaps, 'P1');
       this.renderSplitHalf(this.splitP2Top, this.splitP2Bot, snap.p2, snap.totalLaps, 'P2');
+      this.updateStandings(this.standings2pList, snap.standings, true);
       return;
     }
 
@@ -1223,8 +1257,56 @@ export class RaceHud {
       this.draftWrap.classList.add('hidden');
     }
 
+    this.updateStandings(this.standingsList, snap.standings, false);
     this.updateMinimap(snap);
     this.updateTouchButtons(p1);
+  }
+
+  private updateStandings(listEl: HTMLElement, standings: LiveStandingEntry[], isSplit: boolean): void {
+    const key =
+      (isSplit ? '2p|' : '1p|') +
+      standings
+        .map(
+          (s) =>
+            `${s.rank}:${s.species}:${s.name}:${s.gapMeters}:${s.finished ? 1 : 0}:${Math.round(s.progressPct)}:${s.playerSlot}`,
+        )
+        .join('|');
+    if (this.lastStandingsKey === key) return;
+    this.lastStandingsKey = key;
+
+    listEl.innerHTML = standings
+      .map((s) => {
+        const isMe = s.playerSlot === 1;
+        const isP2 = s.playerSlot === 2;
+        const roleTag = isSplit
+          ? isMe
+            ? '<em class="rc-st-tag p1">P1</em>'
+            : isP2
+              ? '<em class="rc-st-tag p2">P2</em>'
+              : ''
+          : isMe
+            ? '<em class="rc-st-tag me">我</em>'
+            : s.isRemote
+              ? '<em class="rc-st-tag net">网</em>'
+              : '';
+        const gapText =
+          s.finished && s.finishTime !== null
+            ? `🏁${formatTime(s.finishTime)}`
+            : s.rank === 1
+              ? '👑领跑'
+              : `-${s.gapMeters}m`;
+        return `
+          <div class="rc-st-row rank-${s.rank} ${isMe ? 'is-me' : ''} ${isP2 ? 'is-p2' : ''} ${s.finished ? 'is-fin' : ''}">
+            <span class="rc-st-pos">${s.rank}</span>
+            <span class="rc-st-emo">${s.emoji}</span>
+            <span class="rc-st-name">${escapeHtml(s.name)}</span>
+            ${roleTag}
+            <span class="rc-st-gap">${gapText}</span>
+            <span class="rc-st-bar"><i style="width:${s.progressPct.toFixed(1)}%;background:${s.dotColor}"></i></span>
+          </div>
+        `;
+      })
+      .join('');
   }
 
   private updateTouchButtons(p1: PlayerHudUnit): void {
