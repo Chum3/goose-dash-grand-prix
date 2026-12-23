@@ -36,12 +36,6 @@ function formatTime(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${t}`;
 }
 
-function escapeHtml(str: string): string {
-  return str.replace(/[&<>"']/g, (ch) =>
-    ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : ch === '"' ? '&quot;' : '&#39;',
-  );
-}
-
 function ordinalSuffix(rank: number): string {
   if (rank === 1) return 'st';
   if (rank === 2) return 'nd';
@@ -145,7 +139,9 @@ export class RaceHud {
   private trackChip!: HTMLElement;
   private itemBox!: HTMLElement;
   private camBtn!: HTMLButtonElement;
+  private camBtnSpan!: HTMLElement | null;
   private autoRunBtn!: HTMLButtonElement;
+  private autoRunBtnSpan!: HTMLElement | null;
   private muteBtn!: HTMLButtonElement;
   private countdownEl!: HTMLElement;
   private trickBanner!: HTMLElement;
@@ -162,8 +158,12 @@ export class RaceHud {
   private staminaLabel!: HTMLElement;
   private staminaHealBadge!: HTMLElement;
   private skillBtn!: HTMLButtonElement;
+  private skillLabelEl!: HTMLElement | null;
+  private skillCdEl!: HTMLElement | null;
   private skillFill!: HTMLElement;
   private diveBtn!: HTMLButtonElement;
+  private diveLabelEl!: HTMLElement | null;
+  private diveCdEl!: HTMLElement | null;
   private diveFill!: HTMLElement;
   private draftWrap!: HTMLElement;
   private draftLabel!: HTMLElement;
@@ -173,12 +173,25 @@ export class RaceHud {
   private minimapPath!: SVGPathElement;
   private minimapStartDot!: SVGCircleElement;
   private minimapDotsG!: SVGGElement;
+  private minimapDotEls: SVGCircleElement[] = [];
   private standingsWrap!: HTMLElement;
   private standingsList!: HTMLElement;
   private standingsToggleBtn!: HTMLButtonElement;
   private standings2pList!: HTMLElement;
   private standingsCollapsed = false;
   private lastStandingsKey = '';
+  private standingsRowPools = new WeakMap<
+    HTMLElement,
+    {
+      row: HTMLDivElement;
+      pos: HTMLSpanElement;
+      emo: HTMLSpanElement;
+      name: HTMLSpanElement;
+      tag: HTMLElement;
+      gap: HTMLSpanElement;
+      barFill: HTMLElement;
+    }[]
+  >();
   private finishModal!: HTMLElement;
 
   // Online Multiplayer Lobby UI Refs
@@ -612,7 +625,9 @@ export class RaceHud {
     this.trackChip = this.root.querySelector('#rc-track-chip')!;
     this.itemBox = this.root.querySelector('#rc-item-box')!;
     this.camBtn = this.root.querySelector('#rc-cam-btn')!;
+    this.camBtnSpan = this.camBtn.querySelector('span');
     this.autoRunBtn = this.root.querySelector('#rc-autorun-btn')!;
+    this.autoRunBtnSpan = this.autoRunBtn.querySelector('span');
     this.muteBtn = this.root.querySelector('#rc-mute-btn')!;
     this.countdownEl = this.root.querySelector('#rc-countdown')!;
     this.trickBanner = this.root.querySelector('#rc-trick-banner')!;
@@ -629,8 +644,12 @@ export class RaceHud {
     this.staminaLabel = this.root.querySelector('#rc-stamina-label')!;
     this.staminaHealBadge = this.root.querySelector('#rc-stamina-heal')!;
     this.skillBtn = this.root.querySelector('#rc-skill-btn')!;
+    this.skillLabelEl = this.root.querySelector('#rc-skill-label');
+    this.skillCdEl = this.root.querySelector('#rc-skill-cd');
     this.skillFill = this.root.querySelector('#rc-skill-fill')!;
     this.diveBtn = this.root.querySelector('#rc-dive-btn')!;
+    this.diveLabelEl = this.root.querySelector('#rc-dive-label');
+    this.diveCdEl = this.root.querySelector('#rc-dive-cd');
     this.diveFill = this.root.querySelector('#rc-dive-fill')!;
     this.draftWrap = this.root.querySelector('#rc-draft-wrap')!;
     this.draftLabel = this.root.querySelector('#rc-draft-label')!;
@@ -1098,10 +1117,8 @@ export class RaceHud {
       this.comboBadge.className = 'rc-combo-badge hidden';
     }
 
-    const camText = this.camBtn.querySelector('span');
-    if (camText) camText.textContent = snap.camMode === 'close' ? '近景' : '广角';
-    const autoText = this.autoRunBtn.querySelector('span');
-    if (autoText) autoText.textContent = snap.autoRun ? '自动跑' : '手动';
+    if (this.camBtnSpan) this.camBtnSpan.textContent = snap.camMode === 'close' ? '近景' : '广角';
+    if (this.autoRunBtnSpan) this.autoRunBtnSpan.textContent = snap.autoRun ? '自动跑' : '手动';
     this.autoRunBtn.classList.toggle('active-toggle', snap.autoRun);
 
     if (snap.bounty) {
@@ -1191,8 +1208,8 @@ export class RaceHud {
     else if (p1.sprinting) this.staminaLabel.textContent = '👋 拍打加速中!';
     else this.staminaLabel.textContent = '👋 连拍加速 · 🍎回气';
 
-    const skLabel = this.root.querySelector('#rc-skill-label');
-    const skCd = this.root.querySelector('#rc-skill-cd');
+    const skLabel = this.skillLabelEl;
+    const skCd = this.skillCdEl;
     if (skLabel) skLabel.textContent = `${p1.skillEmoji} ${p1.skillName}`;
     this.skillFill.style.width = `${Math.round(p1.skillCdRatio * 100)}%`;
     if (p1.skillActive) {
@@ -1206,8 +1223,8 @@ export class RaceHud {
       if (skCd) skCd.textContent = 'K / 右键';
     }
 
-    const diveLabel = this.root.querySelector('#rc-dive-label');
-    const diveCd = this.root.querySelector('#rc-dive-cd');
+    const diveLabel = this.diveLabelEl;
+    const diveCd = this.diveCdEl;
     this.diveFill.style.width = `${Math.round(p1.diveCdRatio * 100)}%`;
     if (p1.carving) {
       this.diveBtn.className = 'rc-dive-pill active';
@@ -1275,39 +1292,77 @@ export class RaceHud {
     if (this.lastStandingsKey === key) return;
     this.lastStandingsKey = key;
 
-    listEl.innerHTML = standings
-      .map((s) => {
-        const isMe = s.playerSlot === 1;
-        const isP2 = s.playerSlot === 2;
-        const roleTag = isSplit
-          ? isMe
-            ? '<em class="rc-st-tag p1">P1</em>'
-            : isP2
-              ? '<em class="rc-st-tag p2">P2</em>'
-              : ''
-          : isMe
-            ? '<em class="rc-st-tag me">我</em>'
-            : s.isRemote
-              ? '<em class="rc-st-tag net">网</em>'
-              : '';
-        const gapText =
-          s.finished && s.finishTime !== null
-            ? `🏁${formatTime(s.finishTime)}`
-            : s.rank === 1
-              ? '👑领跑'
-              : `-${s.gapMeters}m`;
-        return `
-          <div class="rc-st-row rank-${s.rank} ${isMe ? 'is-me' : ''} ${isP2 ? 'is-p2' : ''} ${s.finished ? 'is-fin' : ''}">
-            <span class="rc-st-pos">${s.rank}</span>
-            <span class="rc-st-emo">${s.emoji}</span>
-            <span class="rc-st-name">${escapeHtml(s.name)}</span>
-            ${roleTag}
-            <span class="rc-st-gap">${gapText}</span>
-            <span class="rc-st-bar"><i style="width:${s.progressPct.toFixed(1)}%;background:${s.dotColor}"></i></span>
-          </div>
-        `;
-      })
-      .join('');
+    // Persistent DOM row pool — ZERO innerHTML recreation / layout thrash during racing!
+    let pool = this.standingsRowPools.get(listEl);
+    if (!pool) {
+      pool = [];
+      this.standingsRowPools.set(listEl, pool);
+    }
+    while (pool.length < standings.length) {
+      const row = document.createElement('div');
+      const pos = document.createElement('span');
+      pos.className = 'rc-st-pos';
+      const emo = document.createElement('span');
+      emo.className = 'rc-st-emo';
+      const name = document.createElement('span');
+      name.className = 'rc-st-name';
+      const tag = document.createElement('em');
+      const gap = document.createElement('span');
+      gap.className = 'rc-st-gap';
+      const bar = document.createElement('span');
+      bar.className = 'rc-st-bar';
+      const barFill = document.createElement('i');
+      bar.appendChild(barFill);
+      row.append(pos, emo, name, tag, gap, bar);
+      listEl.appendChild(row);
+      pool.push({ row, pos, emo, name, tag, gap, barFill });
+    }
+    for (let i = 0; i < pool.length; i++) {
+      const slot = pool[i];
+      if (i >= standings.length) {
+        slot.row.style.display = 'none';
+        continue;
+      }
+      const s = standings[i];
+      const isMe = s.playerSlot === 1;
+      const isP2 = s.playerSlot === 2;
+      slot.row.style.display = '';
+      slot.row.className = `rc-st-row rank-${s.rank}${isMe ? ' is-me' : ''}${isP2 ? ' is-p2' : ''}${s.finished ? ' is-fin' : ''}`;
+      slot.pos.textContent = String(s.rank);
+      slot.emo.textContent = s.emoji;
+      slot.name.textContent = s.name;
+      if (isSplit) {
+        if (isMe) {
+          slot.tag.className = 'rc-st-tag p1';
+          slot.tag.textContent = 'P1';
+          slot.tag.style.display = '';
+        } else if (isP2) {
+          slot.tag.className = 'rc-st-tag p2';
+          slot.tag.textContent = 'P2';
+          slot.tag.style.display = '';
+        } else {
+          slot.tag.style.display = 'none';
+        }
+      } else if (isMe) {
+        slot.tag.className = 'rc-st-tag me';
+        slot.tag.textContent = '我';
+        slot.tag.style.display = '';
+      } else if (s.isRemote) {
+        slot.tag.className = 'rc-st-tag net';
+        slot.tag.textContent = '网';
+        slot.tag.style.display = '';
+      } else {
+        slot.tag.style.display = 'none';
+      }
+      slot.gap.textContent =
+        s.finished && s.finishTime !== null
+          ? `🏁${formatTime(s.finishTime)}`
+          : s.rank === 1
+            ? '👑领跑'
+            : `-${s.gapMeters}m`;
+      slot.barFill.style.width = `${s.progressPct.toFixed(1)}%`;
+      slot.barFill.style.background = s.dotColor;
+    }
   }
 
   private updateTouchButtons(p1: PlayerHudUnit): void {
@@ -1453,14 +1508,36 @@ export class RaceHud {
       this.minimapStartDot.setAttribute('cy', st.sy.toFixed(1));
     }
 
-    this.minimapDotsG.innerHTML = snap.minimapDots
-      .map((dot) => {
-        const { sx, sy } = toSvg(dot.x, dot.z);
-        return dot.playerSlot > 0
-          ? `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="6.8" fill="#fffdf8" stroke="${dot.playerSlot === 1 ? '#ff4f33' : '#2f82e6'}" stroke-width="3" />`
-          : `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="4.2" fill="${dot.color}" stroke="#162028" stroke-width="1.4" />`;
-      })
-      .join('');
+    // Persistent SVG circle nodes — ZERO SVG innerHTML re-parse 10x/sec!
+    const svgNS = 'http://www.w3.org/2000/svg';
+    while (this.minimapDotEls.length < snap.minimapDots.length) {
+      const c = document.createElementNS(svgNS, 'circle');
+      this.minimapDotsG.appendChild(c);
+      this.minimapDotEls.push(c);
+    }
+    for (let i = 0; i < this.minimapDotEls.length; i++) {
+      const c = this.minimapDotEls[i];
+      if (i >= snap.minimapDots.length) {
+        c.style.display = 'none';
+        continue;
+      }
+      const dot = snap.minimapDots[i];
+      const { sx, sy } = toSvg(dot.x, dot.z);
+      c.style.display = '';
+      c.setAttribute('cx', sx.toFixed(1));
+      c.setAttribute('cy', sy.toFixed(1));
+      if (dot.playerSlot > 0) {
+        c.setAttribute('r', '6.8');
+        c.setAttribute('fill', '#fffdf8');
+        c.setAttribute('stroke', dot.playerSlot === 1 ? '#ff4f33' : '#2f82e6');
+        c.setAttribute('stroke-width', '3');
+      } else {
+        c.setAttribute('r', '4.2');
+        c.setAttribute('fill', dot.color);
+        c.setAttribute('stroke', '#162028');
+        c.setAttribute('stroke-width', '1.4');
+      }
+    }
   }
 
   public showWhisper(text: string): void {

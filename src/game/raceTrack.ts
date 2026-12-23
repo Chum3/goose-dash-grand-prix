@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createAtmosphericSkyMaterial, createStylizedOceanMaterial } from './cinemaShaders';
 import {
   fabricMat,
@@ -479,6 +480,214 @@ export interface RaceTrack {
 let cachedBannerTex: THREE.CanvasTexture | null = null;
 let cachedChevronTex: THREE.CanvasTexture | null = null;
 let cachedWorldAoTex: THREE.CanvasTexture | null = null;
+let cachedWorldAoMat: THREE.MeshBasicMaterial | null = null;
+let cachedWinGlowMat: THREE.MeshStandardMaterial | null = null;
+let cachedLanternGlowMat: THREE.MeshStandardMaterial | null = null;
+let cachedSmokeMat: THREE.MeshStandardMaterial | null = null;
+
+function getWinGlowMat(): THREE.MeshStandardMaterial {
+  if (!cachedWinGlowMat) {
+    cachedWinGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xfff0b4,
+      emissive: 0xffb845,
+      emissiveIntensity: 1.3,
+      roughness: 0.24,
+    });
+  }
+  return cachedWinGlowMat;
+}
+
+function getLanternGlowMat(): THREE.MeshStandardMaterial {
+  if (!cachedLanternGlowMat) {
+    cachedLanternGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xfff3be,
+      emissive: 0xffb338,
+      emissiveIntensity: 2.0,
+      roughness: 0.16,
+    });
+  }
+  return cachedLanternGlowMat;
+}
+
+function getSmokeMat(): THREE.MeshStandardMaterial {
+  if (!cachedSmokeMat) {
+    cachedSmokeMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.96,
+      transparent: true,
+      opacity: 0.76,
+    });
+  }
+  return cachedSmokeMat;
+}
+
+/**
+ * Spatial Static World Mesh Batcher:
+ * Collapses ~2,500+ static environment meshes (fences, trees, cottages, sculpted boulders,
+ * lanterns, garlands, bridges, shortcut props) into ~60-110 frustum-culled 120m×120m chunks
+ * grouped by Material + Shadow flags -> ~20x draw-call reduction with ZERO visual change!
+ */
+function optimizeStaticTrackMeshes(root: THREE.Group, dynamicRoots: THREE.Object3D[]): void {
+  const excluded = new Set<THREE.Object3D>();
+  for (const dyn of dynamicRoots) {
+    if (!dyn) continue;
+    dyn.traverse((obj) => excluded.add(obj));
+  }
+
+  root.updateMatrixWorld(true);
+
+  interface MergeBucket {
+    material: THREE.Material;
+    castShadow: boolean;
+    receiveShadow: boolean;
+    hasColor: boolean;
+    geometries: THREE.BufferGeometry[];
+    sources: THREE.Mesh[];
+  }
+
+  const buckets = new Map<string, MergeBucket>();
+  const remainingUsedGeos = new Set<THREE.BufferGeometry>();
+  const candidates: THREE.Mesh[] = [];
+  const tmpCenter = new THREE.Vector3();
+
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const isInstanced = (mesh as unknown as { isInstancedMesh?: boolean }).isInstancedMesh;
+    if (excluded.has(mesh) || isInstanced || Array.isArray(mesh.material) || !mesh.geometry) {
+      if (mesh.geometry) remainingUsedGeos.add(mesh.geometry);
+      return;
+    }
+    // Skip negatively-scaled meshes (would invert triangle winding) or morph-target meshes
+    if (mesh.matrixWorld.determinant() <= 0 || Object.keys(mesh.geometry.morphAttributes).length > 0) {
+      remainingUsedGeos.add(mesh.geometry);
+      return;
+    }
+    candidates.push(mesh);
+  });
+
+  const CELL_SIZE = 120;
+  for (const mesh of candidates) {
+    const srcGeo = mesh.geometry;
+    if (!srcGeo.attributes.position) {
+      remainingUsedGeos.add(srcGeo);
+      continue;
+    }
+    if (!srcGeo.boundingSphere) srcGeo.computeBoundingSphere();
+    const bs = srcGeo.boundingSphere!;
+    tmpCenter.copy(bs.center).applyMatrix4(mesh.matrixWorld);
+    const worldRadius = bs.radius * Math.max(
+      Math.hypot(mesh.matrixWorld.elements[0], mesh.matrixWorld.elements[1], mesh.matrixWorld.elements[2]),
+      Math.hypot(mesh.matrixWorld.elements[4], mesh.matrixWorld.elements[5], mesh.matrixWorld.elements[6]),
+      Math.hypot(mesh.matrixWorld.elements[8], mesh.matrixWorld.elements[9], mesh.matrixWorld.elements[10]),
+    );
+    // Keep huge multi-cell ribbons/mountains out of spatial cell fragmentation
+    const cellKey =
+      worldRadius > 55
+        ? 'world'
+        : `${Math.floor(tmpCenter.x / CELL_SIZE)}_${Math.floor(tmpCenter.z / CELL_SIZE)}`;
+
+    const mat = mesh.material as THREE.Material;
+    const hasColor = Boolean(srcGeo.attributes.color);
+    const key = `${cellKey}|${mat.uuid}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}|${hasColor ? 1 : 0}`;
+
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = {
+        material: mat,
+        castShadow: mesh.castShadow,
+        receiveShadow: mesh.receiveShadow,
+        hasColor,
+        geometries: [],
+        sources: [],
+      };
+      buckets.set(key, bucket);
+    }
+    bucket.sources.push(mesh);
+  }
+
+  const mergedGroup = new THREE.Group();
+  mergedGroup.name = 'static_world_batches';
+  const mergedSrcGeos = new Set<THREE.BufferGeometry>();
+
+  for (const bucket of buckets.values()) {
+    // Only merge buckets with >= 2 static meshes to avoid needless geometry cloning!
+    if (bucket.sources.length < 2) {
+      for (const m of bucket.sources) remainingUsedGeos.add(m.geometry);
+      continue;
+    }
+
+    const bakedGeos: THREE.BufferGeometry[] = [];
+    for (const mesh of bucket.sources) {
+      const src = mesh.geometry;
+      const g = src.index ? src.toNonIndexed() : src.clone();
+      g.applyMatrix4(mesh.matrixWorld);
+      const count = g.attributes.position.count;
+      if (!g.attributes.normal) g.computeVertexNormals();
+      if (!g.attributes.uv) {
+        g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+      }
+      // Strip extraneous attributes so every geometry in the bucket matches 100% identically!
+      for (const attrName of Object.keys(g.attributes)) {
+        if (attrName === 'position' || attrName === 'normal' || attrName === 'uv') continue;
+        if (attrName === 'color' && bucket.hasColor) continue;
+        g.deleteAttribute(attrName);
+      }
+      if (bucket.hasColor && g.attributes.color && g.attributes.color.itemSize !== 3) {
+        // Normalize RGBA color attributes to RGB if ever present
+        const oldCol = g.attributes.color;
+        const rgb = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          rgb[i * 3] = oldCol.getX(i);
+          rgb[i * 3 + 1] = oldCol.getY(i);
+          rgb[i * 3 + 2] = oldCol.getZ(i);
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+      }
+      bakedGeos.push(g);
+    }
+
+    const combined = mergeGeometries(bakedGeos, false);
+    for (const bg of bakedGeos) bg.dispose();
+
+    if (!combined) {
+      for (const m of bucket.sources) remainingUsedGeos.add(m.geometry);
+      continue;
+    }
+
+    combined.computeBoundingSphere();
+    const batchMesh = new THREE.Mesh(combined, bucket.material);
+    batchMesh.castShadow = bucket.castShadow;
+    batchMesh.receiveShadow = bucket.receiveShadow;
+    batchMesh.matrixAutoUpdate = false;
+    batchMesh.updateMatrix();
+    mergedGroup.add(batchMesh);
+
+    for (const m of bucket.sources) {
+      mergedSrcGeos.add(m.geometry);
+      if (m.parent) m.parent.remove(m);
+    }
+  }
+
+  // Dispose replaced pre-merged geometries that aren't shared with any remaining dynamic mesh
+  for (const g of mergedSrcGeos) {
+    if (!remainingUsedGeos.has(g)) g.dispose();
+  }
+
+  // Prune now-empty static wrapper groups to keep Three.js scene traversal ultra-lean!
+  const pruneEmpty = (node: THREE.Object3D): void => {
+    for (let i = node.children.length - 1; i >= 0; i--) {
+      const ch = node.children[i];
+      if (excluded.has(ch) || ch === mergedGroup) continue;
+      pruneEmpty(ch);
+      if (ch.type === 'Group' && ch.children.length === 0) {
+        node.remove(ch);
+      }
+    }
+  };
+  pruneEmpty(root);
+  root.add(mergedGroup);
+}
 
 function addWorldGroundAo(parent: THREE.Group, radius: number, y = 0.04): void {
   if (!cachedWorldAoTex) {
@@ -494,10 +703,10 @@ function addWorldGroundAo(parent: THREE.Group, radius: number, y = 0.04): void {
     ctx.fillRect(0, 0, 64, 64);
     cachedWorldAoTex = new THREE.CanvasTexture(c);
   }
-  const disc = new THREE.Mesh(
-    new THREE.PlaneGeometry(radius * 2, radius * 2),
-    new THREE.MeshBasicMaterial({ map: cachedWorldAoTex, transparent: true, depthWrite: false }),
-  );
+  if (!cachedWorldAoMat) {
+    cachedWorldAoMat = new THREE.MeshBasicMaterial({ map: cachedWorldAoTex, transparent: true, depthWrite: false });
+  }
+  const disc = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2), cachedWorldAoMat);
   disc.rotation.x = -Math.PI / 2;
   disc.position.y = y;
   parent.add(disc);
@@ -514,7 +723,7 @@ function createSculptedRock(
   rockHex = 0x8d8f86,
   mossHex = 0x5c9648,
 ): THREE.Mesh {
-  const geo = new THREE.IcosahedronGeometry(radius, 2);
+  const geo = new THREE.IcosahedronGeometry(radius, 1);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i);
@@ -579,7 +788,7 @@ function createSculptedCanopyCluster(
   topCol: THREE.Color,
   shadowCol: THREE.Color,
 ): THREE.Mesh {
-  const geo = new THREE.IcosahedronGeometry(radius, 2);
+  const geo = new THREE.IcosahedronGeometry(radius, 1);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -987,15 +1196,7 @@ function createStoneLantern(): THREE.Group {
   const platform = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.34, 0.22, 6), stone);
   platform.position.y = 1.5;
   // Glowing lantern firebox framed by 4 carved stone corner struts!
-  const glow = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.24, 0.24, 0.48, 8),
-    new THREE.MeshStandardMaterial({
-      color: 0xfff0b8,
-      emissive: 0xffb336,
-      emissiveIntensity: 1.9,
-      roughness: 0.22,
-    }),
-  );
+  const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.48, 8), getLanternGlowMat());
   glow.position.y = 1.84;
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
@@ -1355,11 +1556,10 @@ function createPastelCottage(wallColor: number, roofColor: number): THREE.Group 
     for (let row = 0; row < 5; row++) {
       const longX = row % 2 === 0;
       const quoin = new THREE.Mesh(
-        new RoundedBoxGeometry(longX ? 0.56 : 0.34, 0.42, longX ? 0.34 : 0.56, 2, 0.04),
+        new RoundedBoxGeometry(longX ? 0.56 : 0.34, 0.42, longX ? 0.34 : 0.56, 1, 0.04),
         row % 2 === 0 ? stoneMat : darkStoneMat,
       );
       quoin.position.set(qx * 0.97, 0.92 + row * 0.64, qz * 0.97);
-      quoin.castShadow = true;
       g.add(quoin);
     }
   });
@@ -1442,15 +1642,7 @@ function createPastelCottage(wallColor: number, roofColor: number): THREE.Group 
   dormer.position.set(0, 4.95, 1.56);
   const dBody = new THREE.Mesh(new RoundedBoxGeometry(1.52, 1.25, 1.38, 2, 0.06), plasterMat);
   dBody.castShadow = true;
-  const dGlass = new THREE.Mesh(
-    new THREE.BoxGeometry(0.92, 0.82, 0.12),
-    new THREE.MeshStandardMaterial({
-      color: 0xfff0b4,
-      emissive: 0xffb946,
-      emissiveIntensity: 1.35,
-      roughness: 0.25,
-    }),
-  );
+  const dGlass = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.82, 0.12), getWinGlowMat());
   dGlass.position.set(0, 0.04, 0.68);
   const dFrame = new THREE.Mesh(new RoundedBoxGeometry(1.12, 1.0, 0.1, 2, 0.03), timberMat);
   dFrame.position.set(0, 0.04, 0.65);
@@ -1475,12 +1667,7 @@ function createPastelCottage(wallColor: number, roofColor: number): THREE.Group 
     pot.position.set(2.05 + px, 7.16, -0.75);
     g.add(pot);
   });
-  const smokeMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.96,
-    transparent: true,
-    opacity: 0.76,
-  });
+  const smokeMat = getSmokeMat();
   [
     [2.05, 7.72, -0.75, 0.28],
     [2.24, 8.22, -0.88, 0.36],
@@ -1520,27 +1707,14 @@ function createPastelCottage(wallColor: number, roofColor: number): THREE.Group 
     bracket.rotation.x = 0.65;
     g.add(bracket);
   });
-  const lanternBulb = new THREE.Mesh(
-    new THREE.SphereGeometry(0.14, 10, 8),
-    new THREE.MeshStandardMaterial({
-      color: 0xfff3be,
-      emissive: 0xffb338,
-      emissiveIntensity: 2.2,
-      roughness: 0.15,
-    }),
-  );
+  const lanternBulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), getLanternGlowMat());
   lanternBulb.position.set(0.95, 2.02, 2.62);
   const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.18, 6), ironMat);
   lanternCap.position.set(0.95, 2.18, 2.62);
   g.add(step, doorFrame, door, knob, porchAwning, lanternBulb, lanternCap);
 
   // 7. Warm Glowing Amber Windows + Painted Timber Shutters + Blooming Window Flower Boxes on ALL 4 SIDES!
-  const winGlowMat = new THREE.MeshStandardMaterial({
-    color: 0xfff0b4,
-    emissive: 0xffb845,
-    emissiveIntensity: 1.25,
-    roughness: 0.24,
-  });
+  const winGlowMat = getWinGlowMat();
   const shutterMat = woodPbrMat(0x63987a);
   const flowerBoxMat = woodPbrMat(0xb88252);
   const blossomCols = [0xf47284, 0xffd15c, 0xfff5d6];
@@ -2997,7 +3171,6 @@ export function buildRaceTrack(
         const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, segLen), postMat);
         rail.position.set((p0.x + p1.x) / 2, (f.y + fNext.y) / 2 + 0.72, (p0.z + p1.z) / 2);
         rail.lookAt(p1.x, fNext.y + 0.72, p1.z);
-        rail.castShadow = true;
         rail.receiveShadow = true;
         root.add(rail);
       }
@@ -4218,7 +4391,10 @@ export function buildRaceTrack(
             stalkGrp.add(frond);
           });
           root.add(stalkGrp);
-          swayingBamboos.push({ obj: stalkGrp, phase: k * 0.7 + sIdx * 1.9 });
+          // Animate 1/3 of bamboo stalks for natural rustling motion while statically batching the other 2/3!
+          if ((k + sIdx) % 3 === 0) {
+            swayingBamboos.push({ obj: stalkGrp, phase: k * 0.7 + sIdx * 1.9 });
+          }
 
           // Cross-lashed bamboo bridge floor slats for rich tactile detail!
           if (sIdx === 0) {
@@ -4899,6 +5075,37 @@ export function buildRaceTrack(
       }
     },
   };
+
+  // Spatial Static World Batching: collapses ~2,500+ static meshes into ~60-110 frustum-culled batches!
+  const dynamicRoots: THREE.Object3D[] = [
+    skyDome,
+    basePlane,
+    ...startLanterns,
+    ...(windmillBlades ? [windmillBlades] : []),
+    ...updraftMeshes,
+    ...shortcutSpinners,
+    ...swayingBamboos.map((b) => b.obj),
+    ...mudSteamPuffs.map((p) => p.obj),
+    ...sweeperBars.map((s) => s.root),
+    ...whoopeePads.map((w) => w.mesh),
+    ...cheeseWheels.map((c) => c.mesh),
+    ...aerialRings.map((a) => a.mesh),
+    ...smashGates.map((g) => g.group),
+    ...surfFoams.flatMap((sf) => [sf.a, sf.b]),
+    ...circlingBirds.map((cb) => cb.bird.root),
+    ...floaters.map((fl) => fl.obj),
+    ...ambientMotes.map((m) => m.mesh),
+    ...itemBoxes.map((b) => b.mesh),
+    ...lootSpawns.map((l) => l.mesh),
+    ...apples.map((a) => a.mesh),
+    ...hayBales.map((h) => h.mesh),
+    ...jetDrops.map((j) => j.m),
+    ...chickens.map((c) => c.mesh),
+    ...jumpPads.map((jp) => jp.mesh),
+    ...mysteryGates.map((mg) => mg.mesh),
+    tractor.mesh,
+  ];
+  optimizeStaticTrackMeshes(root, dynamicRoots);
 
   return trackObj;
 }

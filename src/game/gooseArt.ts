@@ -56,197 +56,229 @@ function getDenimTex(): THREE.CanvasTexture {
   return tex;
 }
 
+// Shared GPU Material Caches — eliminates hundreds of duplicate Material objects & shader uniform switches!
+const matCache = new Map<string, THREE.Material>();
+
+function cachedMat<T extends THREE.Material>(key: string, create: () => T): T {
+  const hit = matCache.get(key);
+  if (hit) return hit as T;
+  const created = create();
+  matCache.set(key, created);
+  return created;
+}
+
 /** Tactile velvet-plush fur / plumage physical material with micro-fiber fleece albedo + directional fur normal map + golden rim sheen! */
 export function plushMat(color: number, roughness = 0.74): THREE.MeshPhysicalMaterial {
-  const baseCol = new THREE.Color(color);
-  const sheenCol = baseCol.clone().lerp(new THREE.Color(0xfff4dc), 0.56);
-  return new THREE.MeshPhysicalMaterial({
-    color,
-    map: getPlushFleeceAlbedoMap(),
-    roughness,
-    metalness: 0.0,
-    sheen: 0.92,
-    sheenRoughness: 0.42,
-    sheenColor: sheenCol,
-    normalMap: getPlushFurNormalMap(),
-    normalScale: new THREE.Vector2(0.38, 0.38),
-    envMapIntensity: 0.85,
+  return cachedMat(`plush|${color}|${roughness.toFixed(2)}`, () => {
+    const baseCol = new THREE.Color(color);
+    const sheenCol = baseCol.clone().lerp(new THREE.Color(0xfff4dc), 0.56);
+    return new THREE.MeshPhysicalMaterial({
+      color,
+      map: getPlushFleeceAlbedoMap(),
+      roughness,
+      metalness: 0.0,
+      sheen: 0.92,
+      sheenRoughness: 0.42,
+      sheenColor: sheenCol,
+      normalMap: getPlushFurNormalMap(),
+      normalScale: new THREE.Vector2(0.38, 0.38),
+      envMapIntensity: 0.85,
+    });
   });
 }
 
 export function matteMat(color: number, roughness = 0.82): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    color,
-    roughness,
-    metalness: 0.0,
-    envMapIntensity: 0.88,
-  });
+  return cachedMat(`matte|${color}|${roughness.toFixed(2)}`, () =>
+    new THREE.MeshStandardMaterial({
+      color,
+      roughness,
+      metalness: 0.0,
+      envMapIntensity: 0.88,
+    }),
+  );
 }
 
 export function fabricMat(color: number): THREE.MeshPhysicalMaterial {
-  const sheenCol = new THREE.Color(color).lerp(new THREE.Color(0xfff4e0), 0.55);
-  return new THREE.MeshPhysicalMaterial({
-    color,
-    roughness: 0.86,
-    metalness: 0.0,
-    sheen: 0.82,
-    sheenRoughness: 0.52,
-    sheenColor: sheenCol,
-    normalMap: getKnitFabricNormalMap(),
-    normalScale: new THREE.Vector2(0.75, 0.75),
-    envMapIntensity: 0.82,
+  return cachedMat(`fabric|${color}`, () => {
+    const sheenCol = new THREE.Color(color).lerp(new THREE.Color(0xfff4e0), 0.55);
+    return new THREE.MeshPhysicalMaterial({
+      color,
+      roughness: 0.86,
+      metalness: 0.0,
+      sheen: 0.82,
+      sheenRoughness: 0.52,
+      sheenColor: sheenCol,
+      normalMap: getKnitFabricNormalMap(),
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      envMapIntensity: 0.82,
+    });
   });
 }
 
 export function woolMat(color: number): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
-    color,
-    map: getPlushFleeceAlbedoMap(),
-    roughness: 0.88,
-    metalness: 0.0,
-    sheen: 1.0,
-    sheenRoughness: 0.42,
-    sheenColor: new THREE.Color(0xfff9ee),
-    normalMap: getFeltedWoolNormalMap(),
-    normalScale: new THREE.Vector2(0.78, 0.78),
-    envMapIntensity: 0.95,
-  });
+  return cachedMat(`wool|${color}`, () =>
+    new THREE.MeshPhysicalMaterial({
+      color,
+      map: getPlushFleeceAlbedoMap(),
+      roughness: 0.88,
+      metalness: 0.0,
+      sheen: 1.0,
+      sheenRoughness: 0.42,
+      sheenColor: new THREE.Color(0xfff9ee),
+      normalMap: getFeltedWoolNormalMap(),
+      normalScale: new THREE.Vector2(0.78, 0.78),
+      envMapIntensity: 0.95,
+    }),
+  );
 }
 
 export function denimMat(): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
-    map: getDenimTex(),
-    roughness: 0.86,
-    metalness: 0.0,
-    sheen: 0.58,
-    sheenRoughness: 0.65,
-    sheenColor: new THREE.Color(0xa6c8e8),
-    normalMap: getKnitFabricNormalMap(),
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    envMapIntensity: 0.5,
-  });
+  return cachedMat('denim', () =>
+    new THREE.MeshPhysicalMaterial({
+      map: getDenimTex(),
+      roughness: 0.86,
+      metalness: 0.0,
+      sheen: 0.58,
+      sheenRoughness: 0.65,
+      sheenColor: new THREE.Color(0xa6c8e8),
+      normalMap: getKnitFabricNormalMap(),
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      envMapIntensity: 0.5,
+    }),
+  );
 }
 
 export function glossMat(color: number, roughness = 0.16): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
-    color,
-    roughness,
-    metalness: 0.04,
-    clearcoat: 1.0,
-    clearcoatRoughness: Math.min(0.14, roughness * 0.55),
-    envMapIntensity: 1.45,
-  });
+  return cachedMat(`gloss|${color}|${roughness.toFixed(2)}`, () =>
+    new THREE.MeshPhysicalMaterial({
+      color,
+      roughness,
+      metalness: 0.04,
+      clearcoat: 1.0,
+      clearcoatRoughness: Math.min(0.14, roughness * 0.55),
+      envMapIntensity: 1.45,
+    }),
+  );
 }
 
 export function metalMat(color: number, roughness = 0.2, metalness = 0.88): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
-    color,
-    roughness,
-    metalness,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.14,
-    envMapIntensity: 1.95,
-  });
+  return cachedMat(`metal|${color}|${roughness.toFixed(2)}|${metalness.toFixed(2)}`, () =>
+    new THREE.MeshPhysicalMaterial({
+      color,
+      roughness,
+      metalness,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.14,
+      envMapIntensity: 1.95,
+    }),
+  );
 }
 
 export function softWaterMat(color: number, opacity = 0.92, normalRepeat = 8): THREE.MeshPhysicalMaterial {
-  const baseWn = getWaterNormalMap();
-  const wn = normalRepeat === 18 ? baseWn : baseWn.clone();
-  wn.repeat.set(normalRepeat, normalRepeat);
-  wn.needsUpdate = true;
-  return new THREE.MeshPhysicalMaterial({
-    color,
-    roughness: 0.06,
-    metalness: 0.14,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    normalMap: wn,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    envMapIntensity: 1.9,
-    transparent: opacity < 1,
-    opacity,
+  return cachedMat(`water|${color}|${opacity.toFixed(2)}|${normalRepeat}`, () => {
+    const baseWn = getWaterNormalMap();
+    const wn = normalRepeat === 18 ? baseWn : baseWn.clone();
+    wn.repeat.set(normalRepeat, normalRepeat);
+    wn.needsUpdate = true;
+    return new THREE.MeshPhysicalMaterial({
+      color,
+      roughness: 0.06,
+      metalness: 0.14,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      normalMap: wn,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      envMapIntensity: 1.9,
+      transparent: opacity < 1,
+      opacity,
+    });
   });
 }
 
 /** Hand-carved 3-channel Timber Wood PBR material (arches, beams, fences, pier pilings, barrels!) */
 export function woodPbrMat(tint = 0xffffff): THREE.MeshStandardMaterial {
-  const set = getTimberWoodPbr();
-  return new THREE.MeshStandardMaterial({
-    color: tint,
-    map: set.map,
-    normalMap: set.normalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
-    roughnessMap: set.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.0,
-    envMapIntensity: 0.92,
+  return cachedMat(`wood|${tint}`, () => {
+    const set = getTimberWoodPbr();
+    return new THREE.MeshStandardMaterial({
+      color: tint,
+      map: set.map,
+      normalMap: set.normalMap,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: set.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.0,
+      envMapIntensity: 0.92,
+    });
   });
 }
 
 /** Sculpted Storybook Cottage Roof Shingles PBR material (works cleanly with terracotta, sage, slate & snow tints!) */
 export function shinglePbrMat(tint = 0xffffff): THREE.MeshStandardMaterial {
-  const set = getRoofShinglePbr();
-  return new THREE.MeshStandardMaterial({
-    color: tint,
-    map: set.map,
-    normalMap: set.normalMap,
-    normalScale: new THREE.Vector2(1.38, 1.38),
-    roughnessMap: set.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.0,
-    envMapIntensity: 0.96,
+  return cachedMat(`shingle|${tint}`, () => {
+    const set = getRoofShinglePbr();
+    return new THREE.MeshStandardMaterial({
+      color: tint,
+      map: set.map,
+      normalMap: set.normalMap,
+      normalScale: new THREE.Vector2(1.38, 1.38),
+      roughnessMap: set.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.0,
+      envMapIntensity: 0.96,
+    });
   });
 }
 
 /** Weathered Granite / Limestone 3-channel PBR material (sculpted boulders, cliffs, stone bases, lanterns, bridges!) */
 export function stonePbrMat(tint = 0xffffff, vertexColors = false): THREE.MeshStandardMaterial {
-  const set = getWeatheredStonePbr();
-  return new THREE.MeshStandardMaterial({
-    color: tint,
-    map: set.map,
-    normalMap: set.normalMap,
-    normalScale: new THREE.Vector2(1.25, 1.25),
-    roughnessMap: set.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.0,
-    vertexColors,
-    envMapIntensity: 0.88,
+  return cachedMat(`stone|${tint}|${vertexColors ? 1 : 0}`, () => {
+    const set = getWeatheredStonePbr();
+    return new THREE.MeshStandardMaterial({
+      color: tint,
+      map: set.map,
+      normalMap: set.normalMap,
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      roughnessMap: set.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.0,
+      vertexColors,
+      envMapIntensity: 0.88,
+    });
   });
 }
 
 /** Hand-Troweled Warm Stucco Plaster 3-channel PBR material (cottages, windmills, lighthouses!) */
 export function plasterPbrMat(tint = 0xffffff): THREE.MeshStandardMaterial {
-  const set = getPaintedPlasterPbr();
-  return new THREE.MeshStandardMaterial({
-    color: tint,
-    map: set.map,
-    normalMap: set.normalMap,
-    normalScale: new THREE.Vector2(0.95, 0.95),
-    roughnessMap: set.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.0,
-    envMapIntensity: 0.9,
+  return cachedMat(`plaster|${tint}`, () => {
+    const set = getPaintedPlasterPbr();
+    return new THREE.MeshStandardMaterial({
+      color: tint,
+      map: set.map,
+      normalMap: set.normalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughnessMap: set.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.0,
+      envMapIntensity: 0.9,
+    });
   });
 }
 
-/** Painterly Sunlit Leaf-Cluster Foliage Physical PBR material (waxy leaf normals + warm backlit translucency sheen!) */
-export function foliagePbrMat(tint = 0xffffff, vertexColors = false): THREE.MeshPhysicalMaterial {
-  const set = getFoliageCanopyPbr();
-  const baseCol = new THREE.Color(tint);
-  const sheenCol = vertexColors ? new THREE.Color(0xffeeb0) : baseCol.clone().lerp(new THREE.Color(0xfff0b0), 0.62);
-  return new THREE.MeshPhysicalMaterial({
-    color: tint,
-    map: set.map,
-    normalMap: set.normalMap,
-    normalScale: new THREE.Vector2(1.22, 1.22),
-    roughnessMap: set.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.0,
-    sheen: 0.78,
-    sheenRoughness: 0.44,
-    sheenColor: sheenCol,
-    vertexColors,
-    envMapIntensity: 0.98,
+/** Painterly Sunlit Leaf-Cluster Foliage PBR material (fast Standard PBR shader + waxy leaf normals + vertex AO!) */
+export function foliagePbrMat(tint = 0xffffff, vertexColors = false): THREE.MeshStandardMaterial {
+  return cachedMat(`foliage|${tint}|${vertexColors ? 1 : 0}`, () => {
+    const set = getFoliageCanopyPbr();
+    return new THREE.MeshStandardMaterial({
+      color: tint,
+      map: set.map,
+      normalMap: set.normalMap,
+      normalScale: new THREE.Vector2(1.18, 1.18),
+      roughnessMap: set.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.0,
+      vertexColors,
+      envMapIntensity: 0.96,
+    });
   });
 }
 

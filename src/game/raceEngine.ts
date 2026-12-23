@@ -460,6 +460,18 @@ export class RaceEngine {
   private bounty: RaceBounty | null = null;
   private candidMoment: CandidMoment | null = null;
   private candidCooldown = 0;
+  private pendingCandidCaption: string | null = null;
+  private candidCaptionSaved: string | null = null;
+  private candidCanvas: HTMLCanvasElement | null = null;
+  private cachedBestTimeSec: number | null = null;
+  private lowPerfFallback = false;
+  private emaFrameMs = 16.6;
+  private maxFrameMs = 0;
+  private slowFrameSec = 0;
+  private lastPerfPublish = 0;
+  private _tmpFocus = new THREE.Vector3();
+  private _tmpCamPos = new THREE.Vector3();
+  private _tmpCamLook = new THREE.Vector3();
 
   private countdownTimer = 0;
   private lastCountdownShown = 4;
@@ -501,9 +513,9 @@ export class RaceEngine {
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isMobileEnv,
       powerPreference: 'high-performance',
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.isMobileEnv ? 1.3 : 1.75));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.isMobileEnv ? 1.25 : 1.5));
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = this.isMobileEnv ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -579,14 +591,14 @@ export class RaceEngine {
     this.fillLight.position.set(-18, 15, -20);
     this.scene.add(this.fillLight);
 
-    // Cinema Post-Processing Pipeline (HDR MSAA + UnrealBloomPass + Golden-Hour Filmic Grade!)
+    // Cinema Post-Processing Pipeline (Half-Res Bloom + 2x MSAA HDR + Golden-Hour Filmic Grade!)
     this.postFx = createCinemaComposer(
       this.renderer,
       this.scene,
       this.cam1.cam,
       container.clientWidth || window.innerWidth,
       Math.max(1, container.clientHeight || window.innerHeight),
-      this.isMobileEnv ? 2 : 4,
+      this.isMobileEnv ? 0 : 2,
     );
 
     this.particles = new ParticleSystem(this.scene, false, this.isMobileEnv);
@@ -641,6 +653,7 @@ export class RaceEngine {
 
     this.loadTheme(this.themeId);
     this.setupGrid();
+    this.renderer.compile(this.scene, this.cam1.cam);
     this.bindEvents();
     this.clock.start();
     this.loop();
@@ -751,6 +764,7 @@ export class RaceEngine {
     this.envRT = createStorybookEnvMap(this.renderer, meta.skyHex, meta.groundHex);
     this.scene.environment = this.envRT.texture;
     this.scene.environmentIntensity = 0.86;
+    this.cachedBestTimeSec = this.getSavedBestTime(this.themeId, this.totalLaps);
   }
 
   private updateSunShadowTarget(focusPos: THREE.Vector3): void {
@@ -894,6 +908,7 @@ export class RaceEngine {
       return;
     }
     this.totalLaps = laps;
+    this.cachedBestTimeSec = this.getSavedBestTime(this.themeId, this.totalLaps);
     if (snap.status === 'connected' && snap.isHost) {
       this.onlineClient.sendRoomConfig(this.themeId, this.totalLaps);
     }
@@ -936,6 +951,8 @@ export class RaceEngine {
     const rolledMutator = TRACK_MUTATORS.find((m) => m.id === mutatorId) ?? TRACK_MUTATORS[0];
     this.loadTheme(themeId, rolledMutator.id, seed);
     this.setupGrid(seed);
+    // Pre-compile all world & animal GPU shaders during countdown start so first corner never stutters!
+    this.renderer.compile(this.scene, this.cam1.cam);
     this.phase = 'countdown';
     this.countdownTimer = 3.2;
     this.lastCountdownShown = 4;
@@ -952,6 +969,8 @@ export class RaceEngine {
     this.track.tractor.active = false;
     this.candidMoment = null;
     this.candidCooldown = 0;
+    this.pendingCandidCaption = null;
+    this.candidCaptionSaved = null;
     const pick = BOUNTY_POOL[seed % BOUNTY_POOL.length];
     this.bounty = { ...pick, progress: 0, done: false };
     this.setArchLanterns(0);
@@ -1696,6 +1715,7 @@ export class RaceEngine {
     if (this.disposed) return;
     this.rafId = requestAnimationFrame(this.loop);
 
+    const frameStartMs = performance.now();
     const rawDt = Math.min(0.05, this.clock.getDelta());
     this.elapsed += rawDt;
 
@@ -1728,8 +1748,46 @@ export class RaceEngine {
     this.particles.update(dt);
     this.renderFrame(rawDt);
 
+    // Zero-stall candid snapshot: fast 360x202 GPU blit of the ALREADY-rendered frame (NO 2nd render, NO toDataURL stall!)
+    if (this.pendingCandidCaption && !this.isMobileEnv) {
+      this.blitCandidThumbnail(this.pendingCandidCaption);
+      this.pendingCandidCaption = null;
+    }
+
+    // Adaptive Frame-Time Performance Governor & live diagnostic telemetry
+    const frameMs = Math.max(0.5, rawDt * 1000);
+    this.emaFrameMs = this.emaFrameMs * 0.92 + frameMs * 0.08;
+    const cpuFrameMs = performance.now() - frameStartMs;
+    if (cpuFrameMs > this.maxFrameMs && this.elapsed > 2.5) this.maxFrameMs = cpuFrameMs;
+    if (!this.isMobileEnv && !this.lowPerfFallback && this.elapsed > 4.0) {
+      if (this.emaFrameMs > 28) {
+        this.slowFrameSec += rawDt;
+        if (this.slowFrameSec > 1.8) {
+          this.lowPerfFallback = true;
+          this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.15));
+          this.renderer.shadowMap.type = THREE.PCFShadowMap;
+        }
+      } else {
+        this.slowFrameSec = Math.max(0, this.slowFrameSec - rawDt * 0.5);
+      }
+    }
+    if (this.elapsed - this.lastPerfPublish > 0.35) {
+      this.lastPerfPublish = this.elapsed;
+      (window as unknown as Record<string, unknown>).__goosePerf = {
+        fps: Math.round(1000 / Math.max(1, this.emaFrameMs)),
+        emaFrameMs: Number(this.emaFrameMs.toFixed(1)),
+        maxCpuMs: Number(this.maxFrameMs.toFixed(1)),
+        calls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+        geometries: this.renderer.info.memory.geometries,
+        textures: this.renderer.info.memory.textures,
+        programs: this.renderer.info.programs?.length ?? 0,
+        lowPerfFallback: this.lowPerfFallback,
+      };
+    }
+
     this.hudTimer += rawDt;
-    if (this.hudTimer >= 0.085) {
+    if (this.hudTimer >= 0.1) {
       this.hudTimer = 0;
       this.emitHud();
     }
@@ -1744,12 +1802,12 @@ export class RaceEngine {
     if (p1) {
       // Aim dynamic high-res shadow camera slightly ahead of player in race, or right on hero in lobby!
       const leadDist = this.phase === 'select' ? 0 : 7.0;
-      const focus = new THREE.Vector3(
+      this._tmpFocus.set(
         p1.pos.x + Math.sin(p1.yaw) * leadDist,
         p1.pos.y,
         p1.pos.z + Math.cos(p1.yaw) * leadDist,
       );
-      this.updateSunShadowTarget(focus);
+      this.updateSunShadowTarget(this._tmpFocus);
     }
 
     if (this.playerCount === 2 && this.phase !== 'select' && p1 && p2) {
@@ -1757,13 +1815,21 @@ export class RaceEngine {
       const halfW = Math.floor(w / 2);
       this.renderer.setScissorTest(true);
 
-      this.cam1.cam.aspect = halfW / h;
+      const a1 = halfW / h;
+      if (Math.abs(this.cam1.cam.aspect - a1) > 0.001) {
+        this.cam1.cam.aspect = a1;
+        this.cam1.cam.updateProjectionMatrix();
+      }
       this.updateSingleCamera(this.cam1, p1, dt);
       this.renderer.setViewport(0, 0, halfW, h);
       this.renderer.setScissor(0, 0, halfW, h);
       this.renderer.render(this.scene, this.cam1.cam);
 
-      this.cam2.cam.aspect = (w - halfW) / h;
+      const a2 = (w - halfW) / h;
+      if (Math.abs(this.cam2.cam.aspect - a2) > 0.001) {
+        this.cam2.cam.aspect = a2;
+        this.cam2.cam.updateProjectionMatrix();
+      }
       this.updateSingleCamera(this.cam2, p2, dt);
       this.renderer.setViewport(halfW, 0, w - halfW, h);
       this.renderer.setScissor(halfW, 0, w - halfW, h);
@@ -1773,10 +1839,14 @@ export class RaceEngine {
     } else {
       this.renderer.setScissorTest(false);
       this.renderer.setViewport(0, 0, w, h);
-      this.cam1.cam.aspect = w / h;
+      const a = w / h;
+      if (Math.abs(this.cam1.cam.aspect - a) > 0.001) {
+        this.cam1.cam.aspect = a;
+        this.cam1.cam.updateProjectionMatrix();
+      }
       if (p1) this.updateSingleCamera(this.cam1, p1, dt);
-      if (this.isMobileEnv) {
-        // Direct ACES Filmic single-pass render on mobile: eliminates multi-pass Bloom frame drops!
+      if (this.isMobileEnv || this.lowPerfFallback) {
+        // Direct ACES Filmic single-pass render on mobile or constrained iGPUs -> silky 60fps!
         this.renderer.render(this.scene, this.cam1.cam);
       } else {
         const speedFx =
@@ -5871,27 +5941,25 @@ export class RaceEngine {
   }
 
   private captureCandidMoment(focus: RacerState, caption: string, force = false): void {
-    // Skip extra mid-race canvas readback on mobile to avoid WebGL stalls / white-frame flashes!
+    // ZERO mid-race GPU stalls! Never call extra renderer.render() or synchronous toDataURL() mid-race.
+    // Instead queue a lightweight 360x202 blit right after the current frame finishes, and JPEG-encode ONLY at finish!
     if (this.isMobileEnv && !force) return;
     if (!force && this.candidCooldown > 0) return;
-    this.candidCooldown = 6.5;
     if (!Number.isFinite(focus.pos.x) || !Number.isFinite(focus.pos.y) || !Number.isFinite(focus.pos.z)) return;
-    const w = this.container.clientWidth || window.innerWidth;
-    const h = Math.max(1, this.container.clientHeight || window.innerHeight);
-    const snapCam = new THREE.PerspectiveCamera(36, w / h, 0.25, 160);
-    const frontYaw = focus.yaw + 0.52;
-    snapCam.position.set(
-      focus.pos.x + Math.sin(frontYaw) * 5.0,
-      focus.pos.y + focus.yOffset + 1.9,
-      focus.pos.z + Math.cos(frontYaw) * 5.0,
-    );
-    snapCam.lookAt(focus.pos.x, focus.pos.y + focus.yOffset + 0.8, focus.pos.z);
+    this.candidCooldown = 7.5;
+    this.pendingCandidCaption = caption;
+  }
 
-    this.renderer.setScissorTest(false);
-    this.renderer.setViewport(0, 0, w, h);
-    this.renderer.render(this.scene, snapCam);
-    const dataUrl = this.renderer.domElement.toDataURL('image/jpeg', 0.78);
-    this.candidMoment = { dataUrl, caption };
+  private blitCandidThumbnail(caption: string): void {
+    if (!this.candidCanvas) {
+      this.candidCanvas = document.createElement('canvas');
+      this.candidCanvas.width = 360;
+      this.candidCanvas.height = 202;
+    }
+    const ctx = this.candidCanvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(this.renderer.domElement, 0, 0, 360, 202);
+    this.candidCaptionSaved = caption;
   }
 
   // ==================== ANIMATION ====================
@@ -6148,6 +6216,7 @@ export class RaceEngine {
     const isNewBest = prevBest === null || this.raceTime < prevBest;
     const bestTime = isNewBest ? this.raceTime : prevBest;
     if (isNewBest) {
+      this.cachedBestTimeSec = bestTime;
       try {
         localStorage.setItem(`${BEST_TIME_KEY}_${this.themeId}_${this.totalLaps}`, this.raceTime.toFixed(2));
       } catch {
@@ -6170,7 +6239,24 @@ export class RaceEngine {
     snapCam.lookAt(finisher.pos.x, finisher.pos.y + 0.85, finisher.pos.z);
 
     this.renderer.render(this.scene, snapCam);
-    const photoDataUrl = this.renderer.domElement.toDataURL('image/jpeg', 0.86);
+    // Downsample finish polaroid onto fast 768x432 offscreen canvas before JPEG encode!
+    const snapOut = document.createElement('canvas');
+    snapOut.width = 768;
+    snapOut.height = 432;
+    const sCtx = snapOut.getContext('2d');
+    let photoDataUrl = '';
+    if (sCtx) {
+      sCtx.drawImage(this.renderer.domElement, 0, 0, 768, 432);
+      photoDataUrl = snapOut.toDataURL('image/jpeg', 0.84);
+    } else {
+      photoDataUrl = this.renderer.domElement.toDataURL('image/jpeg', 0.82);
+    }
+    if (!this.candidMoment && this.candidCanvas && this.candidCaptionSaved) {
+      this.candidMoment = {
+        dataUrl: this.candidCanvas.toDataURL('image/jpeg', 0.78),
+        caption: this.candidCaptionSaved,
+      };
+    }
 
     const lootMeta = finisher.stolenLoot ? LOOT_METAS[finisher.stolenLoot] : null;
     const winnerTag =
@@ -6308,17 +6394,21 @@ export class RaceEngine {
       // Adaptive Full-Screen Hero Framing for Desktop, Mobile Landscape & Mobile Portrait!
       const isPortrait = rig.cam.aspect < 0.85;
       const sway = Math.sin(this.elapsed * 0.45) * (isPortrait ? 0.45 : 0.65);
-      const desiredPos = isPortrait
-        ? new THREE.Vector3(p.pos.x + 1.5 + sway, p.pos.y + 2.35, p.pos.z + 6.9)
-        : new THREE.Vector3(p.pos.x + 1.95 + sway, p.pos.y + 1.92, p.pos.z + 4.45);
-      const desiredLook = isPortrait
-        ? new THREE.Vector3(p.pos.x, p.pos.y + 0.3, p.pos.z - 0.6)
-        : new THREE.Vector3(p.pos.x + 0.05, p.pos.y + 0.62, p.pos.z - 1.3);
-      rig.posSmooth.lerp(desiredPos, Math.min(1, dt * 6));
-      rig.lookSmooth.lerp(desiredLook, Math.min(1, dt * 7));
+      if (isPortrait) {
+        this._tmpCamPos.set(p.pos.x + 1.5 + sway, p.pos.y + 2.35, p.pos.z + 6.9);
+        this._tmpCamLook.set(p.pos.x, p.pos.y + 0.3, p.pos.z - 0.6);
+      } else {
+        this._tmpCamPos.set(p.pos.x + 1.95 + sway, p.pos.y + 1.92, p.pos.z + 4.45);
+        this._tmpCamLook.set(p.pos.x + 0.05, p.pos.y + 0.62, p.pos.z - 1.3);
+      }
+      rig.posSmooth.lerp(this._tmpCamPos, Math.min(1, dt * 6));
+      rig.lookSmooth.lerp(this._tmpCamLook, Math.min(1, dt * 7));
       rig.rollSmooth += (0 - rig.rollSmooth) * Math.min(1, dt * 8);
-      rig.cam.fov += ((isPortrait ? 52 : 45) - rig.cam.fov) * Math.min(1, dt * 6);
-      rig.cam.updateProjectionMatrix();
+      const nextFov = rig.cam.fov + ((isPortrait ? 52 : 45) - rig.cam.fov) * Math.min(1, dt * 6);
+      if (Math.abs(nextFov - rig.cam.fov) > 0.02) {
+        rig.cam.fov = nextFov;
+        rig.cam.updateProjectionMatrix();
+      }
       rig.cam.position.copy(rig.posSmooth);
       rig.cam.lookAt(rig.lookSmooth);
       return;
@@ -6326,10 +6416,10 @@ export class RaceEngine {
 
     if (this.phase === 'finished') {
       const angle = p.yaw + 0.7 + this.elapsed * 0.55;
-      const desiredPos = new THREE.Vector3(p.pos.x + Math.sin(angle) * 6.5, p.pos.y + 2.4, p.pos.z + Math.cos(angle) * 6.5);
-      rig.posSmooth.lerp(desiredPos, Math.min(1, dt * 4));
-      rig.lookSmooth.lerp(new THREE.Vector3(p.pos.x, p.pos.y + 0.85, p.pos.z), Math.min(1, dt * 5));
-      rig.cam.updateProjectionMatrix();
+      this._tmpCamPos.set(p.pos.x + Math.sin(angle) * 6.5, p.pos.y + 2.4, p.pos.z + Math.cos(angle) * 6.5);
+      this._tmpCamLook.set(p.pos.x, p.pos.y + 0.85, p.pos.z);
+      rig.posSmooth.lerp(this._tmpCamPos, Math.min(1, dt * 4));
+      rig.lookSmooth.lerp(this._tmpCamLook, Math.min(1, dt * 5));
       rig.cam.position.copy(rig.posSmooth);
       rig.cam.lookAt(rig.lookSmooth);
       return;
@@ -6347,19 +6437,19 @@ export class RaceEngine {
     const dist = (this.camMode === 'close' ? 7.2 : 10.6) + (isPortrait ? 1.85 : 0) + (isBoost ? 0.95 : 0) + airPull;
     const height = (this.camMode === 'close' ? 3.05 : 4.65) + (isPortrait ? 0.7 : 0) + p.yOffset * 0.88 - (p.diveTimer > 0 ? 0.35 : 0);
 
-    const desiredPos = new THREE.Vector3(
+    this._tmpCamPos.set(
       p.pos.x - Math.sin(rig.yawSmooth) * dist,
       p.pos.y + height,
       p.pos.z - Math.cos(rig.yawSmooth) * dist,
     );
-    const desiredLook = new THREE.Vector3(
+    this._tmpCamLook.set(
       p.pos.x + Math.sin(rig.yawSmooth) * 6.6,
       p.pos.y + 1.0 + p.yOffset * 0.86 + aheadF.tangent.y * 1.15,
       p.pos.z + Math.cos(rig.yawSmooth) * 6.6,
     );
 
-    rig.posSmooth.lerp(desiredPos, Math.min(1, dt * 14));
-    rig.lookSmooth.lerp(desiredLook, Math.min(1, dt * 15));
+    rig.posSmooth.lerp(this._tmpCamPos, Math.min(1, dt * 14));
+    rig.lookSmooth.lerp(this._tmpCamLook, Math.min(1, dt * 15));
 
     // Subtle dynamic camera banking into turns (deeper expressive bank during species apex carving!)
     const targetRoll = THREE.MathUtils.clamp(-(p.steerSmooth * 0.026 + p.carving * 0.024), -0.052, 0.052);
@@ -6376,8 +6466,11 @@ export class RaceEngine {
         : p.chiliTimer > 0 || p.feverTimer > 0
           ? 10.5
           : Math.max(slapFov, p.boostTimer > 0 || p.ghostTimer > 0 || p.skillActiveTimer > 0 || p.draftCharge > 0.65 ? 6.5 : 0));
-    rig.cam.fov += (targetFov - rig.cam.fov) * Math.min(1, dt * 7.5);
-    rig.cam.updateProjectionMatrix();
+    const nextFov = rig.cam.fov + (targetFov - rig.cam.fov) * Math.min(1, dt * 7.5);
+    if (Math.abs(nextFov - rig.cam.fov) > 0.02) {
+      rig.cam.fov = nextFov;
+      rig.cam.updateProjectionMatrix();
+    }
 
     rig.cam.position.copy(rig.posSmooth);
     if (this.screenShake > 0) {
@@ -6567,7 +6660,7 @@ export class RaceEngine {
       themeDesc: this.track.theme.desc,
       lowGravity: this.track.theme.lowGravity,
       slippery: this.track.theme.slippery,
-      bestTimeSec: this.getSavedBestTime(this.themeId, this.totalLaps),
+      bestTimeSec: this.cachedBestTimeSec,
       selectedSpecies: this.selectedSpecies,
       selectedHat: this.selectedHat,
       p2Species: this.p2Species,
