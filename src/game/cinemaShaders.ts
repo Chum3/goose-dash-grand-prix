@@ -65,7 +65,7 @@ const CinemaGradeShader = {
       // NEVER evaluate x*x*(3-2*x) above 1.0 (where 3-2x turns negative and creates purple/magenta artifacts!).
       vec3 c01 = clamp(col, vec3(0.0), vec3(1.0));
       vec3 hdrExcess = max(col - vec3(1.0), vec3(0.0));
-      vec3 curved = mix(c01, c01 * c01 * (3.0 - 2.0 * c01), 0.18);
+      vec3 curved = mix(c01, c01 * c01 * (3.0 - 2.0 * c01), 0.22);
       // Soft shoulder rolloff on HDR speculars above 1.0 so bright sunlight stays luminous & creamy!
       col = curved + hdrExcess / (vec3(1.0) + hdrExcess * 0.85);
 
@@ -74,18 +74,18 @@ const CinemaGradeShader = {
       float maxC = max(col.r, max(col.g, col.b));
       float minC = min(col.r, min(col.g, col.b));
       float sat = clamp(maxC - minC, 0.0, 1.0);
-      col = mix(vec3(luma), col, 1.0 + (1.0 - sat) * 0.22);
+      col = mix(vec3(luma), col, 1.0 + (1.0 - sat) * 0.24);
 
-      // Golden-Hour Split Toning: crisp cerulean sky shadows vs honey-warm sunlit highlights!
-      vec3 shadowTint = vec3(0.92, 0.97, 1.05);
-      vec3 highTint = mix(vec3(1.02, 1.01, 0.98), vec3(1.05, 1.01, 0.94), uWarmTone);
-      float hiMask = smoothstep(0.22, 0.84, luma);
+      // Cinema Golden-Hour Split Toning: cool sapphire shadows vs champagne-gold highlights!
+      vec3 shadowTint = vec3(0.89, 0.96, 1.08);
+      vec3 highTint = mix(vec3(1.03, 1.01, 0.97), vec3(1.06, 1.02, 0.93), uWarmTone);
+      float hiMask = smoothstep(0.20, 0.82, luma);
       col *= mix(shadowTint, highTint, hiMask);
 
       // Subtle warm speed-edge sheen when turbo sprinting + soft cinematic lens vignette
       float edgeMask = smoothstep(0.45, 0.96, dist);
       col += vec3(0.12, 0.08, 0.03) * edgeMask * uSpeedFx * 0.35;
-      float vig = 1.0 - smoothstep(0.52, 0.99, dist) * 0.13;
+      float vig = 1.0 - smoothstep(0.48, 0.99, dist) * 0.16;
       col *= vig;
 
       gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);

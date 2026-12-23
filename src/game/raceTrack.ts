@@ -1004,26 +1004,81 @@ function createSeagullMesh(): { root: THREE.Group; wingL: THREE.Mesh; wingR: THR
   return { root, wingL, wingR };
 }
 
-/** Builds a crossed 3-blade stylized 3D grass tuft geometry for wind-swaying InstancedMesh! */
+/**
+ * Builds a lush 7-blade botanical curved 3D grass clump (each blade is a gracefully arched
+ * 2-segment tapered ribbon — 3 crisp triangles per blade = 21 tris/clump) for blade-by-blade
+ * Zelda: BotW / Studio Ghibli wind-rippling meadows!
+ * uv.x = per-blade random phase (0..1), uv.y = blade height fraction (0..1)
+ */
 function createGrassTuftGeometry(): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
   const bladeSpecs = [
-    { rot: 0, tilt: 0.16, h: 0.62, w: 0.15, offX: 0, offZ: 0 },
-    { rot: 2.09, tilt: 0.22, h: 0.52, w: 0.14, offX: 0.08, offZ: 0.05 },
-    { rot: 4.18, tilt: 0.2, h: 0.56, w: 0.14, offX: -0.07, offZ: 0.06 },
+    { rot: 0.12, arch: 0.24, h: 0.68, w: 0.068, offX: 0.0, offZ: 0.0, phase: 0.08 },
+    { rot: 1.05, arch: 0.28, h: 0.56, w: 0.062, offX: 0.16, offZ: 0.08, phase: 0.24 },
+    { rot: 2.02, arch: 0.26, h: 0.74, w: 0.07, offX: -0.14, offZ: 0.13, phase: 0.41 },
+    { rot: 2.98, arch: 0.3, h: 0.52, w: 0.058, offX: 0.12, offZ: -0.15, phase: 0.57 },
+    { rot: 3.92, arch: 0.25, h: 0.64, w: 0.064, offX: -0.18, offZ: -0.09, phase: 0.73 },
+    { rot: 4.86, arch: 0.32, h: 0.48, w: 0.056, offX: 0.24, offZ: -0.02, phase: 0.86 },
+    { rot: 5.75, arch: 0.27, h: 0.6, w: 0.062, offX: -0.04, offZ: -0.22, phase: 0.95 },
   ];
   for (const b of bladeSpecs) {
     const c = Math.cos(b.rot);
     const s = Math.sin(b.rot);
-    const lx = -b.w * c + b.offX;
-    const lz = -b.w * s + b.offZ;
-    const rx = b.w * c + b.offX;
-    const rz = b.w * s + b.offZ;
-    const tx = b.offX + s * b.tilt;
-    const tz = b.offZ - c * b.tilt;
-    positions.push(lx, 0, lz, rx, 0, rz, tx, b.h, tz);
-    uvs.push(0, 0, 1, 0, 0.5, 1);
+    // Blade tangent across width = (c, 0, s); outward arch direction = (s, 0, -c)
+    const archX = s;
+    const archZ = -c;
+
+    // Row 0: Base rooted in turf (y = 0, full width)
+    const b0Lx = b.offX - b.w * c;
+    const b0Lz = b.offZ - b.w * s;
+    const b0Rx = b.offX + b.w * c;
+    const b0Rz = b.offZ + b.w * s;
+
+    // Row 1: Mid-knuckle (y = 0.55h, tapered 58% width, gentle outward curve)
+    const midH = b.h * 0.55;
+    const midW = b.w * 0.58;
+    const midArch = b.arch * 0.36;
+    const mCx = b.offX + archX * midArch;
+    const mCz = b.offZ + archZ * midArch;
+    const b1Lx = mCx - midW * c;
+    const b1Lz = mCz - midW * s;
+    const b1Rx = mCx + midW * c;
+    const b1Rz = mCz + midW * s;
+
+    // Row 2: Graceful pointed arched blade tip (y = 1.0h, full outward curve)
+    const tipX = b.offX + archX * b.arch;
+    const tipZ = b.offZ + archZ * b.arch;
+
+    // Segment 1 (2 triangles: base -> mid)
+    positions.push(
+      b0Lx, 0, b0Lz,
+      b0Rx, 0, b0Rz,
+      b1Lx, midH, b1Lz,
+      b0Rx, 0, b0Rz,
+      b1Rx, midH, b1Rz,
+      b1Lx, midH, b1Lz,
+    );
+    uvs.push(
+      b.phase, 0,
+      b.phase, 0,
+      b.phase, 0.55,
+      b.phase, 0,
+      b.phase, 0.55,
+      b.phase, 0.55,
+    );
+
+    // Segment 2 (1 crisp pointed tip triangle: mid -> tip)
+    positions.push(
+      b1Lx, midH, b1Lz,
+      b1Rx, midH, b1Rz,
+      tipX, b.h, tipZ,
+    );
+    uvs.push(
+      b.phase, 0.55,
+      b.phase, 0.55,
+      b.phase, 1.0,
+    );
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -1032,8 +1087,19 @@ function createGrassTuftGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
-/** Custom GLSL Wind-Swaying Sunlit 3D Grass Material (Breath of the Wild × Animal Crossing!) */
-function createSwayingGrassMaterial(baseHex: number, tipHex: number, sunDir: THREE.Vector3): THREE.ShaderMaterial {
+/**
+ * Custom GLSL Blade-by-Blade Wind-Rippling Sunlit 3D Meadow Grass Shader (Zelda: BotW × Studio Ghibli!)
+ * - Traveling diagonal golden-hour wind waves + individual per-blade flutter & graceful Y-bowing arc
+ * - Deep root ambient occlusion -> lush emerald mid-blade -> sunlit translucent golden blade tips
+ * - Synchronized drifting cloud shadows + wind-gust specular sheen + smooth aerial fog + distance LOD taper!
+ */
+function createSwayingGrassMaterial(
+  baseHex: number,
+  tipHex: number,
+  sunDir: THREE.Vector3,
+  fogHex: number,
+  fogDensity: number,
+): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     uniforms: {
@@ -1041,42 +1107,94 @@ function createSwayingGrassMaterial(baseHex: number, tipHex: number, sunDir: THR
       uBaseColor: { value: new THREE.Color(baseHex) },
       uTipColor: { value: new THREE.Color(tipHex) },
       uSunDir: { value: sunDir.clone().normalize() },
+      uFogColor: { value: new THREE.Color(fogHex) },
+      uFogDensity: { value: fogDensity },
     },
     vertexShader: /* glsl */ `
       uniform float uTime;
       varying float vH;
+      varying float vGust;
+      varying float vBladeSeed;
       varying vec3 vColorTint;
+      varying vec3 vWorldPos;
+      varying float vCamDist;
 
       void main() {
         vH = uv.y;
+        vBladeSeed = uv.x;
         #ifdef USE_INSTANCING_COLOR
           vColorTint = instanceColor;
         #else
           vColorTint = vec3(1.0);
         #endif
 
-        vec3 p = position;
         vec4 worldBase = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        // Rolling meadow wind wave bending only the upper blade tips!
-        float gust = sin(uTime * 2.3 + worldBase.x * 0.22 + worldBase.z * 0.19) * 0.16
-                   + cos(uTime * 3.7 + worldBase.x * 0.45) * 0.05;
-        p.x += gust * uv.y * uv.y;
-        p.z += gust * 0.55 * uv.y * uv.y;
+        float camDist = length(cameraPosition - worldBase.xyz);
+        vCamDist = camDist;
 
+        // Smooth distance LOD taper beyond 82m -> zero hard pop-in & zero far fragment overdraw!
+        float lodScale = smoothstep(132.0, 78.0, camDist);
+
+        vec3 p = position;
+        p.y *= lodScale;
         vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.0);
+
+        // Dual-layer traveling diagonal meadow wind waves + crisp per-blade independent flutter!
+        vec2 windDir = normalize(vec2(0.84, 0.54));
+        float waveCoord = dot(worldBase.xz, windDir) * 0.13 - uTime * 2.25;
+        float mainWave = sin(waveCoord) * 0.55 + sin(waveCoord * 2.1 + 1.3) * 0.25 + 0.2;
+        float flutter = sin(uTime * 5.2 + worldBase.x * 0.9 + worldBase.z * 0.8 + vBladeSeed * 6.2831) * 0.18;
+        float bend = (mainWave * 0.34 + flutter * 0.14) * lodScale;
+        vGust = clamp(mainWave * 0.55 + 0.45, 0.0, 1.0);
+
+        float h2 = vH * vH;
+        // True curved botanical bending: tip sways along wind direction AND arcs slightly downward!
+        wp.x += windDir.x * bend * h2;
+        wp.z += windDir.y * bend * h2;
+        wp.y -= abs(bend) * 0.24 * h2;
+
+        vWorldPos = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `,
     fragmentShader: /* glsl */ `
+      uniform float uTime;
       uniform vec3 uBaseColor;
       uniform vec3 uTipColor;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
       varying float vH;
+      varying float vGust;
+      varying float vBladeSeed;
       varying vec3 vColorTint;
+      varying vec3 vWorldPos;
+      varying float vCamDist;
 
       void main() {
-        // Rich AO darkened roots -> glowing sunlit golden-green tips!
-        vec3 col = mix(uBaseColor * 0.72, uTipColor * 1.15, smoothstep(0.0, 1.0, vH));
-        col *= vColorTint;
+        // Rich root-to-tip botanical color ramp: deep earthy root AO -> emerald mid -> sunlit golden-green tip!
+        vec3 rootCol = uBaseColor * 0.44;
+        vec3 midCol = mix(uBaseColor, uTipColor, 0.48);
+        vec3 tipCol = uTipColor * 1.24;
+        vec3 col = vH < 0.48
+          ? mix(rootCol, midCol, smoothstep(0.0, 0.48, vH))
+          : mix(midCol, tipCol, smoothstep(0.48, 1.0, vH));
+
+        // Subtle blade-to-blade organic tone separation so every single blade stands out distinctly!
+        col *= (0.91 + vBladeSeed * 0.18) * vColorTint;
+
+        // Silky sunlit golden-emerald sheen rolling across the meadow whenever a wind wave bends the tips!
+        col += vec3(0.20, 0.22, 0.06) * vGust * vH * vH;
+
+        // Synchronized Studio-Ghibli drifting cloud-shadow pools matching the meadow ground underneath!
+        vec2 cw = vWorldPos.xz * 0.0155 + vec2(uTime * 0.022, uTime * 0.013);
+        float cWave = sin(cw.x * 2.1 + cos(cw.y * 1.7)) * 0.5 + cos(cw.y * 2.4 - sin(cw.x * 1.5)) * 0.5;
+        float sunPool = smoothstep(-0.25, 0.55, cWave);
+        col *= mix(vec3(0.76, 0.84, 0.94), vec3(1.06, 1.04, 0.96), sunPool);
+
+        // Seamless Exponential Aerial Perspective Fog blending distant meadow into the golden sky horizon!
+        float fogF = 1.0 - exp(-pow(vCamDist * uFogDensity, 2.0));
+        col = mix(col, uFogColor, clamp(fogF, 0.0, 0.85));
+
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -2606,6 +2724,7 @@ export function buildRaceTrack(
   const animatedWaterNormals: THREE.Texture[] = [getWaterNormalMap()];
   let oceanShaderMat: THREE.ShaderMaterial | null = null;
   let grassShaderMat: THREE.ShaderMaterial | null = null;
+  const cloudShadowUniform = { value: 0 };
   const surfFoams: { a: THREE.Mesh; b: THREE.Mesh; phase: number }[] = [];
   const circlingBirds: {
     bird: { root: THREE.Group; wingL: THREE.Mesh; wingR: THREE.Mesh };
@@ -2625,15 +2744,49 @@ export function buildRaceTrack(
         })()
       : (() => {
           const gpbr = getBiomeGroundPbr(themeId, theme.groundHex);
-          return new THREE.MeshStandardMaterial({
+          const mat = new THREE.MeshStandardMaterial({
             map: gpbr.map,
             normalMap: gpbr.normalMap,
-            normalScale: new THREE.Vector2(0.58, 0.58),
+            normalScale: new THREE.Vector2(0.75, 0.75),
             roughnessMap: gpbr.roughnessMap,
             roughness: 1.0,
             metalness: 0.0,
-            envMapIntensity: 0.65,
+            envMapIntensity: 0.56,
           });
+          // Subtle Studio-Ghibli drifting sunlight & soft cool cloud-shadow pools across the meadow!
+          mat.onBeforeCompile = (shader) => {
+            shader.uniforms.uCloudTime = cloudShadowUniform;
+            shader.vertexShader = shader.vertexShader
+              .replace(
+                '#include <common>',
+                `#include <common>
+                varying vec3 vGroundWorldPos;`,
+              )
+              .replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                vGroundWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+              );
+            shader.fragmentShader = shader.fragmentShader
+              .replace(
+                '#include <common>',
+                `#include <common>
+                uniform float uCloudTime;
+                varying vec3 vGroundWorldPos;`,
+              )
+              .replace(
+                '#include <dithering_fragment>',
+                `vec2 cw = vGroundWorldPos.xz * 0.0155 + vec2(uCloudTime * 0.022, uCloudTime * 0.013);
+                float cWave = sin(cw.x * 2.1 + cos(cw.y * 1.7)) * 0.5 + cos(cw.y * 2.4 - sin(cw.x * 1.5)) * 0.5;
+                float sunPool = smoothstep(-0.25, 0.55, cWave);
+                // Cool soft cloud shadow vs warm sunlit meadow highlight for rich spatial depth!
+                vec3 cloudMod = mix(vec3(0.80, 0.86, 0.93), vec3(1.06, 1.04, 0.97), sunPool);
+                gl_FragColor.rgb *= cloudMod;
+                #include <dithering_fragment>`,
+              );
+          };
+          mat.customProgramCacheKey = () => 'goose_cloud_meadow_v1';
+          return mat;
         })();
   const basePlane = new THREE.Mesh(
     themeId === 'seaside_harbor' ? new THREE.PlaneGeometry(1500, 1500, 96, 96) : new THREE.PlaneGeometry(1500, 1500),
@@ -2834,10 +2987,26 @@ export function buildRaceTrack(
     }
     const sideSign = chosenSide;
 
-    const p0 = fA.point.clone().addScaledVector(fA.right, sideSign * (halfWidth - 0.9));
-    const p2 = fB.point.clone().addScaledVector(fB.right, sideSign * (halfWidth - 0.9));
-    const chord1 = new THREE.Vector3().lerpVectors(p0, p2, 0.32);
-    const chord2 = new THREE.Vector3().lerpVectors(p0, p2, 0.68);
+    // Seamless 6-point highway off-ramp / merge-ramp spline:
+    // Tucks cleanly inside the main road shoulder and peels off gently along the main road tangent!
+    const p0 = fA.point.clone().addScaledVector(fA.right, sideSign * (halfWidth - 2.35));
+    p0.y = fA.y;
+    const p0Lead = fA.point
+      .clone()
+      .addScaledVector(fA.tangent, 11.5)
+      .addScaledVector(fA.right, sideSign * (halfWidth + 4.8));
+    p0Lead.y = fA.y + bp.yDelta * 0.14;
+
+    const p2 = fB.point.clone().addScaledVector(fB.right, sideSign * (halfWidth - 2.35));
+    p2.y = fB.y;
+    const p2Lead = fB.point
+      .clone()
+      .addScaledVector(fB.tangent, -11.5)
+      .addScaledVector(fB.right, sideSign * (halfWidth + 4.8));
+    p2Lead.y = fB.y + bp.yDelta * 0.14;
+
+    const chord1 = new THREE.Vector3().lerpVectors(p0Lead, p2Lead, 0.3);
+    const chord2 = new THREE.Vector3().lerpVectors(p0Lead, p2Lead, 0.7);
     const swing1 = f1.point.clone().addScaledVector(f1.right, sideSign * (halfWidth + 29.0));
     const swing2 = f2.point.clone().addScaledVector(f2.right, sideSign * (halfWidth + 33.5));
     const useChordBias = dotRight * sideSign > 6.0;
@@ -2846,7 +3015,7 @@ export function buildRaceTrack(
     w1.y = f1.y + bp.yDelta;
     w2.y = f2.y + bp.yDelta;
 
-    const cCurve = new THREE.CatmullRomCurve3([p0, w1, w2, p2], false, 'centripetal', 0.5);
+    const cCurve = new THREE.CatmullRomCurve3([p0, p0Lead, w1, w2, p2Lead, p2], false, 'centripetal', 0.5);
     const segs = 48;
     const frames: ShortcutCorridorFrame[] = [];
     const miniPts: { x: number; z: number }[] = [];
@@ -2987,57 +3156,138 @@ export function buildRaceTrack(
     solidColliders.push({ x, y, z, radius, height, kind });
   };
 
-  // 720 Clean Wind-Swaying Stylized 3D Grass Clusters lining the Grand-Tour verges (lighter GPU + crisp silhouettes!)
-  if (themeId !== 'seaside_harbor' && themeId !== 'sakura_sky') {
-    const grassCount = 720;
+  // Exact terrain elevation helper on land tracks:
+  // Road sits on a sculpted sloped grassy embankment; off-road trees, cottages, grass & boulders
+  // sit firmly grounded on the embankment or earth plane (ZERO floating off-road scenery!).
+  const isLandTrack = themeId !== 'seaside_harbor' && themeId !== 'sakura_sky';
+  const evalTerrainHeight = (absLat: number, roadY: number): number => {
+    if (!isLandTrack) return groundY;
+    const shoulderEdge = halfWidth + 1.35;
+    if (absLat <= shoulderEdge) return roadY;
+    const drop = Math.max(0, roadY - groundY);
+    const bankSpan = 3.6 + drop * 2.1;
+    if (absLat >= shoulderEdge + bankSpan) return groundY;
+    const frac = (absLat - shoulderEdge) / Math.max(0.01, bankSpan);
+    const smooth = frac * frac * (3 - 2 * frac);
+    return THREE.MathUtils.lerp(roadY, groundY, smooth);
+  };
+
+  // LUSH BLADE-BY-BLADE WIND-SWAYING MEADOW CARPET (~50,000+ curved 3D grass blades in 80m frustum-culled spatial chunks!)
+  if (isLandTrack) {
+    const isCoarseMobile =
+      typeof window !== 'undefined' &&
+      (window.matchMedia('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) <= 540);
+    const grassCount = isCoarseMobile ? 2600 : 7600;
     const gBaseHex =
       themeId === 'autumn_farm'
-        ? 0xa4742c
+        ? 0x8f5f22
         : themeId === 'desert_canyon'
-          ? 0x9b7a42
+          ? 0x8a6c36
           : themeId === 'snow_onsen'
-            ? 0x568478
-            : 0x4b853c;
+            ? 0x426e64
+            : 0x326e2a;
     const gTipHex =
       themeId === 'autumn_farm'
-        ? 0xe8ab48
+        ? 0xebb042
         : themeId === 'desert_canyon'
-          ? 0xd6b062
+          ? 0xdab464
           : themeId === 'snow_onsen'
             ? 0xdfeff7
-            : 0xa4d65e;
-    grassShaderMat = createSwayingGrassMaterial(gBaseHex, gTipHex, sunDir);
-    const grassInst = new THREE.InstancedMesh(createGrassTuftGeometry(), grassShaderMat, grassCount);
+            : 0xaee052;
+    const grassFogHex = new THREE.Color(theme.skyHex).lerp(new THREE.Color(0xffe9c6), 0.42).getHex();
+    grassShaderMat = createSwayingGrassMaterial(gBaseHex, gTipHex, sunDir, grassFogHex, 0.00182);
+    const sharedBladeGeo = createGrassTuftGeometry();
+
+    // Bucket instances into 80m×80m frustum-culled spatial InstancedMesh chunks -> 80% off-screen grass culled for FREE!
+    const GRASS_CELL = 80;
+    const chunkMap = new Map<string, { matrices: number[]; colors: number[] }>();
     const dummy = new THREE.Object3D();
     const tint = new THREE.Color();
     let placedGrass = 0;
+
     for (let g = 0; g < grassCount * 2 && placedGrass < grassCount; g++) {
       const f = samples[Math.floor((g / grassCount) * N) % N];
       const side = g % 2 === 0 ? -1 : 1;
-      const h1 = Math.sin(g * 12.9898) * 43758.5453;
+      const h1 = Math.sin(g * 12.9898 + 1.1) * 43758.5453;
       const r1 = h1 - Math.floor(h1);
-      const h2 = Math.sin(g * 78.233) * 43758.5453;
+      const h2 = Math.sin(g * 78.233 + 2.3) * 43758.5453;
       const r2 = h2 - Math.floor(h2);
-      const lat = side * (halfWidth + 2.25 + r1 * 8.5);
-      const p = f.point.clone().addScaledVector(f.right, lat);
-      if (!isClearOfRoad(p.x, p.z, 0.35)) continue;
-      dummy.position.set(p.x, f.y - 0.04, p.z);
+      const h3 = Math.sin(g * 39.425 + 4.7) * 43758.5453;
+      const r3 = h3 - Math.floor(h3);
+
+      // Quadratic bias concentrates ultra-dense blade carpet near roadsides/embankments while carpeting out to 36m!
+      const latMag = halfWidth + 1.55 + Math.pow(r1, 1.55) * 34.5;
+      const alongJitter = (r3 - 0.5) * 4.2;
+      const p = f.point
+        .clone()
+        .addScaledVector(f.right, side * latMag)
+        .addScaledVector(f.tangent, alongJitter);
+      if (!isClearOfRoad(p.x, p.z, 0.25)) continue;
+
+      const gy = evalTerrainHeight(latMag, f.y) - 0.05;
+      dummy.position.set(p.x, gy, p.z);
       dummy.rotation.set(0, r2 * Math.PI * 2, 0);
-      const sc = 0.72 + r1 * 0.85;
-      dummy.scale.set(sc, sc * (0.8 + r2 * 0.5), sc);
+      const scW = 0.85 + r2 * 0.72;
+      const scH = 0.82 + r3 * 0.88;
+      dummy.scale.set(scW, scH, scW);
       dummy.updateMatrix();
-      grassInst.setMatrixAt(placedGrass, dummy.matrix);
-      tint.setRGB(0.88 + r1 * 0.24, 0.92 + r2 * 0.18, 0.85 + r1 * 0.16);
-      grassInst.setColorAt(placedGrass, tint);
+
+      // Subtle natural grass hue variance + 7% sunlit meadow wildflower tip sparkle on Village!
+      if (themeId === 'village' && r3 > 0.93) {
+        tint.setRGB(1.18, 1.12, 0.86);
+      } else {
+        tint.setRGB(0.86 + r1 * 0.24, 0.92 + r2 * 0.18, 0.82 + r3 * 0.18);
+      }
+
+      const key = `${Math.floor(p.x / GRASS_CELL)}_${Math.floor(p.z / GRASS_CELL)}`;
+      let bucket = chunkMap.get(key);
+      if (!bucket) {
+        bucket = { matrices: [], colors: [] };
+        chunkMap.set(key, bucket);
+      }
+      for (let m = 0; m < 16; m++) bucket.matrices.push(dummy.matrix.elements[m]);
+      bucket.colors.push(tint.r, tint.g, tint.b);
       placedGrass++;
     }
-    grassInst.count = placedGrass;
-    grassInst.instanceMatrix.needsUpdate = true;
-    if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
-    root.add(grassInst);
+
+    const tmpMat = new THREE.Matrix4();
+    const tmpCol = new THREE.Color();
+    for (const bucket of chunkMap.values()) {
+      const count = bucket.colors.length / 3;
+      if (count <= 0) continue;
+      const inst = new THREE.InstancedMesh(sharedBladeGeo, grassShaderMat, count);
+      for (let i = 0; i < count; i++) {
+        tmpMat.fromArray(bucket.matrices, i * 16);
+        inst.setMatrixAt(i, tmpMat);
+        tmpCol.setRGB(bucket.colors[i * 3], bucket.colors[i * 3 + 1], bucket.colors[i * 3 + 2]);
+        inst.setColorAt(i, tmpCol);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.computeBoundingSphere();
+      inst.frustumCulled = true;
+      root.add(inst);
+    }
   }
 
-  // ==================== 2. 512px 3-CHANNEL PBR ROAD RIBBON, STRIPED CURBS, PILINGS & FENCES ====================
+  // Shortcut opening test shared by BOTH curbs & fences so road junctions open cleanly!
+  const isShortcutOpening = (sampleS: number, sideSign: number, margin: number, worldPt?: THREE.Vector3): boolean => {
+    for (const cor of shortcutPaths) {
+      if (cor.sideSign !== sideSign) continue;
+      const dStart = Math.abs(sampleS - cor.sStart);
+      const dEnd = Math.abs(sampleS - cor.sEnd);
+      if (Math.min(dStart, totalLength - dStart) < margin || Math.min(dEnd, totalLength - dEnd) < margin) {
+        return true;
+      }
+    }
+    if (worldPt) {
+      const sc = projectToShortcut(worldPt.x, worldPt.z);
+      if (sc && Math.abs(sc.lateral) < sc.corridor.halfWidth + 2.8) return true;
+    }
+    return false;
+  };
+
+  // ==================== 2. 512px 3-CHANNEL PBR ROAD RIBBON, STRIPED CURBS, EMBANKMENTS & FENCES ====================
   const buildRibbon = (
     innerW: number,
     outerW: number,
@@ -3047,6 +3297,7 @@ export function buildRaceTrack(
     pbr?: PbrTextureSet,
     vScale = 0.22,
     dashed = false,
+    openOnSide?: -1 | 1,
   ) => {
     const posArr: number[] = [];
     const normArr: number[] = [];
@@ -3070,8 +3321,11 @@ export function buildRaceTrack(
       colArr.push(col.r, col.g, col.b, col.r, col.g, col.b);
 
       if (i < N && (!dashed || Math.floor(i / 2) % 2 === 0)) {
-        const base = i * 2;
-        idxArr.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+        const skipForJunction = openOnSide !== undefined && isShortcutOpening(f.s, openOnSide, 12.5);
+        if (!skipForJunction) {
+          const base = i * 2;
+          idxArr.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+        }
       }
     }
     const geo = new THREE.BufferGeometry();
@@ -3091,7 +3345,7 @@ export function buildRaceTrack(
         vertexColors: true,
         roughness: pbr ? 1.0 : themeId === 'snow_onsen' ? 0.48 : 0.82,
         metalness: 0.0,
-        envMapIntensity: pbr ? 0.82 : 0.72,
+        envMapIntensity: pbr ? 0.72 : 0.62,
         side: THREE.DoubleSide,
       }),
     );
@@ -3099,47 +3353,102 @@ export function buildRaceTrack(
     root.add(mesh);
   };
 
-  // Solid underside apron on elevated tracks (Seaside Pier & Sakura Sky!)
-  if (themeId === 'seaside_harbor' || themeId === 'sakura_sky') {
+  // Solid underside apron on elevated ocean/sky tracks, OR sculpted sloped grassy embankments on land tracks!
+  if (!isLandTrack) {
     buildRibbon(-halfWidth - 0.9, halfWidth + 0.9, -0.35, themeId === 'seaside_harbor' ? 0x7a5638 : 0xe6d6dc, false);
   } else {
-    buildRibbon(-halfWidth - 1.5, halfWidth + 1.5, 0.01, theme.hillHexA, false);
+    buildRibbon(-halfWidth - 1.4, halfWidth + 1.4, 0.01, theme.hillHexA, false);
+    // Sloped grassy earthen embankments connecting elevated land-track roads naturally down to groundY!
+    const gpbr = getBiomeGroundPbr(themeId, theme.groundHex);
+    const embMat = new THREE.MeshStandardMaterial({
+      map: gpbr.map,
+      normalMap: gpbr.normalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: gpbr.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.0,
+      vertexColors: true,
+      envMapIntensity: 0.56,
+      side: THREE.DoubleSide,
+    });
+    const topCol = new THREE.Color(0xffffff);
+    const botCol = new THREE.Color(0xdfe8dc);
+    for (const sideSign of [-1, 1] as const) {
+      const posArr: number[] = [];
+      const uvArr: number[] = [];
+      const colArr: number[] = [];
+      const idxArr: number[] = [];
+      for (let i = 0; i <= N; i++) {
+        const f = samples[i % N];
+        const drop = Math.max(0, f.y - groundY);
+        const innerLat = sideSign * (halfWidth + 1.25);
+        const outerLat = sideSign * (halfWidth + 4.85 + drop * 2.1);
+        const pIn = f.point.clone().addScaledVector(f.right, innerLat);
+        const pOut = f.point.clone().addScaledVector(f.right, outerLat);
+        pIn.y = f.y + 0.0;
+        pOut.y = groundY - 0.16;
+        posArr.push(pIn.x, pIn.y, pIn.z, pOut.x, pOut.y, pOut.z);
+        uvArr.push(0, i * 0.25, 0.6, i * 0.25);
+        colArr.push(topCol.r, topCol.g, topCol.b, botCol.r, botCol.g, botCol.b);
+        if (i < N && !isShortcutOpening(f.s, sideSign, 13.5)) {
+          const b = i * 2;
+          if (sideSign > 0) idxArr.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+          else idxArr.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+        }
+      }
+      const embGeo = new THREE.BufferGeometry();
+      embGeo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+      embGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+      embGeo.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
+      embGeo.setIndex(idxArr);
+      embGeo.computeVertexNormals();
+      const embMesh = new THREE.Mesh(embGeo, embMat);
+      embMesh.receiveShadow = true;
+      root.add(embMesh);
+    }
   }
   const roadPbr = getBiomeRoadPbr(themeId);
   const stoneCurbPbr = getWeatheredStonePbr();
   buildRibbon(-halfWidth, halfWidth, 0.05, theme.roadHex, false, roadPbr, 0.22);
-  // Textured carved stone kerbs with subtle normal relief instead of flat ribbons!
-  buildRibbon(-halfWidth - 0.75, -halfWidth, 0.075, theme.curbHex, true, {
-    map: stoneCurbPbr.map,
-    normalMap: stoneCurbPbr.normalMap,
-    roughnessMap: stoneCurbPbr.roughnessMap,
-  });
-  buildRibbon(halfWidth, halfWidth + 0.75, 0.075, theme.curbHex, true, {
-    map: stoneCurbPbr.map,
-    normalMap: stoneCurbPbr.normalMap,
-    roughnessMap: stoneCurbPbr.roughnessMap,
-  });
+  // Textured carved stone kerbs that OPEN CLEANLY at every ecological shortcut entry & exit!
+  buildRibbon(
+    -halfWidth - 0.75,
+    -halfWidth,
+    0.075,
+    theme.curbHex,
+    true,
+    {
+      map: stoneCurbPbr.map,
+      normalMap: stoneCurbPbr.normalMap,
+      roughnessMap: stoneCurbPbr.roughnessMap,
+    },
+    0.22,
+    false,
+    -1,
+  );
+  buildRibbon(
+    halfWidth,
+    halfWidth + 0.75,
+    0.075,
+    theme.curbHex,
+    true,
+    {
+      map: stoneCurbPbr.map,
+      normalMap: stoneCurbPbr.normalMap,
+      roughnessMap: stoneCurbPbr.roughnessMap,
+    },
+    0.22,
+    false,
+    1,
+  );
   // Crisp warm-cream racing centerline dashes across country lanes for clear apex sightlines!
   if (themeId !== 'seaside_harbor') {
     buildRibbon(-0.13, 0.13, 0.082, 0xfffaf0, false, undefined, 0.22, true);
   }
 
-  // Fence rails + harbor wooden dock pilings — AUTOMATICALLY OPENS WIDE GATE GAPS FOR ALL 5 OFF-ROAD SHORTCUTS!!
-  const isFenceOpening = (sampleS: number, sideSign: number, worldPt?: THREE.Vector3): boolean => {
-    for (const cor of shortcutPaths) {
-      if (cor.sideSign !== sideSign) continue;
-      const dStart = Math.abs(sampleS - cor.sStart);
-      const dEnd = Math.abs(sampleS - cor.sEnd);
-      if (Math.min(dStart, totalLength - dStart) < 16.0 || Math.min(dEnd, totalLength - dEnd) < 16.0) {
-        return true;
-      }
-    }
-    if (worldPt) {
-      const sc = projectToShortcut(worldPt.x, worldPt.z);
-      if (sc && Math.abs(sc.lateral) < sc.corridor.halfWidth + 2.8) return true;
-    }
-    return false;
-  };
+  // Fence rails + harbor wooden dock pilings — AUTOMATICALLY OPENS WIDE GATE GAPS FOR ALL OFF-ROAD SHORTCUTS!!
+  const isFenceOpening = (sampleS: number, sideSign: number, worldPt?: THREE.Vector3): boolean =>
+    isShortcutOpening(sampleS, sideSign, 16.0, worldPt);
   const postGeo = new RoundedBoxGeometry(0.24, 0.98, 0.24, 2, 0.03);
   const postMat = themeId === 'autumn_farm' || themeId === 'desert_canyon'
     ? woodPbrMat(0xebd2b0)
@@ -3306,35 +3615,42 @@ export function buildRaceTrack(
       if (crossY < 0) board.rotation.y = Math.PI;
       board.castShadow = true;
       signG.add(post, board);
-      const sp = fCurr.point.clone().addScaledVector(fCurr.right, outerSide * (halfWidth + 2.15));
+      const signLatMag = halfWidth + 2.15;
+      const sp = fCurr.point.clone().addScaledVector(fCurr.right, outerSide * signLatMag);
       if (isClearOfRoad(sp.x, sp.z, 0.55)) {
-        signG.position.set(sp.x, fCurr.y, sp.z);
+        const sy = isLandTrack ? evalTerrainHeight(signLatMag, fCurr.y) - 0.08 : fCurr.y;
+        signG.position.set(sp.x, sy, sp.z);
         signG.rotation.y = Math.atan2(-fCurr.tangent.x, -fCurr.tangent.z);
         root.add(signG);
-        registerCollider(sp.x, fCurr.y, sp.z, 0.35, 2.0, 'pillar');
+        registerCollider(sp.x, sy, sp.z, 0.35, 2.0, 'pillar');
       }
     } else if (i % 12 === 0) {
-      // Cute biome-specific roadside accents (verified clear of every road segment!)
+      // Cute biome-specific roadside accents firmly grounded on embankment/ground!
       const side = i % 24 === 0 ? -1 : 1;
-      const dp = fCurr.point.clone().addScaledVector(fCurr.right, side * (halfWidth + 2.65));
+      const decLatMag = halfWidth + 2.65;
+      const dp = fCurr.point.clone().addScaledVector(fCurr.right, side * decLatMag);
       if (!isClearOfRoad(dp.x, dp.z, 0.65)) continue;
+      const dy = isLandTrack ? evalTerrainHeight(decLatMag, fCurr.y) - 0.04 : fCurr.y;
       if (themeId === 'snow_onsen') {
         const lan = createStoneLantern();
-        lan.position.set(dp.x, fCurr.y, dp.z);
+        lan.position.set(dp.x, dy, dp.z);
         root.add(lan);
-        registerCollider(dp.x, fCurr.y, dp.z, 0.65, 2.4, 'pillar');
+        registerCollider(dp.x, dy, dp.z, 0.65, 2.4, 'pillar');
       } else if (themeId === 'seaside_harbor') {
         if (i % 36 === 0) {
           const up = fCurr.point.clone().addScaledVector(fCurr.right, side * (halfWidth + 7.2));
           if (isClearOfRoad(up.x, up.z, 1.8)) {
+            const sandMound = createSculptedRock(2.4, i * 0.7, false, 0xeed7a3);
+            sandMound.scale.set(1.25, 0.22, 1.25);
+            sandMound.position.set(up.x, -0.18, up.z);
             const umb = createBeachUmbrella(i % 72 === 0 ? 0xe05d4b : 0x4b99b5);
-            umb.position.set(up.x, -0.1, up.z);
-            root.add(umb);
+            umb.position.set(up.x, 0.02, up.z);
+            root.add(sandMound, umb);
           }
         }
       } else if (themeId !== 'desert_canyon') {
         const patch = createWildflowerPatch(flowerCols);
-        patch.position.set(dp.x, fCurr.y, dp.z);
+        patch.position.set(dp.x, dy, dp.z);
         patch.scale.setScalar(1.2);
         root.add(patch);
       }
@@ -3421,12 +3737,22 @@ export function buildRaceTrack(
         return; // Strictly skip rather than ever letting a building or tree clip onto the road!
       }
     }
-    const baseY = (themeId === 'seaside_harbor' || themeId === 'sakura_sky' ? 0 : f.y) + yAdjust;
+    // Ground EVERY off-road tree, cottage, boulder & landmark firmly on terrain (ZERO floating above grass!)
+    const baseY =
+      (isLandTrack ? evalTerrainHeight(Math.abs(chosenLat), f.y) - 0.14 : themeId === 'seaside_harbor' ? -0.12 : 0) +
+      yAdjust;
     obj.position.set(p.x, baseY, p.z);
     if (faceRoad) {
       obj.rotation.y = Math.atan2(f.tangent.x, f.tangent.z) + (chosenLat > 0 ? -Math.PI / 2 : Math.PI / 2);
     }
     root.add(obj);
+    // On Seaside Harbor, cradle offshore palms on natural sandy coastal islets instead of floating in waves!
+    if (themeId === 'seaside_harbor' && colliderKind === 'tree') {
+      const islet = createSculptedRock(2.4, u * 47.0, true, 0xe8cf96, 0x629e4c);
+      islet.scale.set(1.25, 0.28, 1.25);
+      islet.position.set(p.x, -0.22, p.z);
+      root.add(islet);
+    }
     registerCollider(p.x, baseY, p.z, colliderRadius, 5.5, colliderKind);
   };
 
@@ -4030,15 +4356,33 @@ export function buildRaceTrack(
     yOff: number,
     mat: THREE.Material,
     gaps?: [number, number][],
+    flareEnds = true,
   ) => {
     const posArr: number[] = [];
     const uvArr: number[] = [];
     const idxArr: number[] = [];
     for (let i = 0; i < frames.length; i++) {
       const fr = frames[i];
-      const pL = fr.point.clone().addScaledVector(fr.right, -hw);
-      const pR = fr.point.clone().addScaledVector(fr.right, hw);
-      posArr.push(pL.x, fr.y + yOff, pL.z, pR.x, fr.y + yOff, pR.z);
+      // Flared bell-mouth taper at entry (t < 0.14) & exit (t > 0.86) + seamless vertical tuck under main road!
+      let extraW = 0;
+      let yBlend = yOff;
+      if (flareEnds) {
+        if (fr.t < 0.14) {
+          const u = 1.0 - fr.t / 0.14;
+          const sm = u * u * (3 - 2 * u);
+          extraW = sm * 2.1;
+          yBlend = THREE.MathUtils.lerp(yOff, 0.032, sm);
+        } else if (fr.t > 0.86) {
+          const u = (fr.t - 0.86) / 0.14;
+          const sm = u * u * (3 - 2 * u);
+          extraW = sm * 2.1;
+          yBlend = THREE.MathUtils.lerp(yOff, 0.032, sm);
+        }
+      }
+      const curHw = hw + extraW;
+      const pL = fr.point.clone().addScaledVector(fr.right, -curHw);
+      const pR = fr.point.clone().addScaledVector(fr.right, curHw);
+      posArr.push(pL.x, fr.y + yBlend, pL.z, pR.x, fr.y + yBlend, pR.z);
       uvArr.push(0, i * 0.45, 1, i * 0.45);
       if (i < frames.length - 1) {
         const midT = (fr.t + frames[i + 1].t) * 0.5;
@@ -4209,40 +4553,70 @@ export function buildRaceTrack(
   let scGateId = mysteryGates.length + 1;
   let scLootId = lootSpawns.length + 1;
 
+  const isOnMainRoad = (x: number, z: number, pad = 1.0): boolean => {
+    const req2 = (halfWidth + pad) * (halfWidth + pad);
+    for (let i = 0; i < N; i += 2) {
+      const p = samples[i].point;
+      const dx = x - p.x;
+      const dz = z - p.z;
+      if (dx * dx + dz * dz < req2) return true;
+    }
+    return false;
+  };
+
   for (const cor of shortcutPaths) {
     const fEntry = cor.frames[0];
-    const fGate = cor.frames[2];
+    const fGate = cor.frames[5];
     const lastIdx = cor.frames.length - 1;
 
-    // 1. Bespoke Surface Ribbons for each of the 8 ecological habitats!
+    // 1. Bespoke 3-Channel PBR Surface Ribbons with Flared Seamless Junction Aprons for ALL 8 Ecological Habitats!
     if (cor.kind === 'river_dive') {
-      buildCorridorRibbon(cor.frames, cor.halfWidth + 1.4, -0.05, matteMat(0x526b5c, 0.92));
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 1.4, -0.05, stonePbrMat(0x6c7c70));
       const riverMat = softWaterMat(0x16a8c7, 0.92, 8);
       if (riverMat.normalMap) animatedWaterNormals.push(riverMat.normalMap);
-      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.25, 0.12, riverMat);
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.25, 0.1, riverMat);
     } else if (cor.kind === 'bamboo_climb') {
-      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.2, -0.22, matteMat(0x2a6630, 0.85));
-      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.15, 0.06, glossMat(0x59b84e, 0.42));
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.2, -0.22, woodPbrMat(0x4c7840));
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.15, 0.06, woodPbrMat(0x88c068));
     } else if (cor.kind === 'burrow_warren') {
-      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.65, 0.02, matteMat(0x52402b, 0.95));
-      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.35, 0.08, matteMat(0x7c5e3a, 0.88));
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.75, 0.02, stonePbrMat(0x6b563c));
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.3, 0.075, plasterPbrMat(0x9a7852));
     } else if (cor.kind === 'boulder_smash') {
-      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.85, 0.03, matteMat(0x765a42, 0.94));
-      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.15, 0.08, matteMat(0xa87c52, 0.86));
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.85, 0.03, stonePbrMat(0x866e56));
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.15, 0.08, stonePbrMat(0xb68d64));
     } else if (cor.kind === 'sky_thermal') {
-      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.35, -0.28, matteMat(0x5e8fa8, 0.72), cor.gaps);
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.35, -0.28, stonePbrMat(0x6e98b2), cor.gaps);
       buildCorridorRibbon(cor.frames, cor.halfWidth, 0.06, woodPbrMat(0xf5dda8), cor.gaps);
     } else if (cor.kind === 'glacier_slide') {
-      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.75, 0.03, matteMat(0xbbe6f7, 0.45));
-      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.05, 0.09, glossMat(0x88e0ff, 0.14));
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.75, 0.03, plasterPbrMat(0xcceeff));
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.05, 0.085, glossMat(0x88e0ff, 0.14));
     } else if (cor.kind === 'mud_geyser') {
-      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.85, 0.03, matteMat(0x6e553b, 0.94));
-      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.1, 0.1, glossMat(0x4c2e19, 0.24));
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.85, 0.03, stonePbrMat(0x7c6244));
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.1, 0.095, glossMat(0x52321c, 0.24));
     } else {
       // alpine_ridge
-      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.55, -0.26, matteMat(0x6c6a66, 0.92));
-      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.1, 0.07, matteMat(0xb6a488, 0.88));
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.55, -0.26, stonePbrMat(0x787672));
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.1, 0.07, stonePbrMat(0xc2b298));
     }
+
+    // Carved Stone & Timber Junction Corner Bollards placed EXACTLY at the open main-road curb corners!
+    [cor.sStart - 12.2, cor.sStart + 12.2, cor.sEnd - 12.2, cor.sEnd + 12.2].forEach((cornerS) => {
+      const cf = sampleAt(cornerS);
+      const bp = cf.point.clone().addScaledVector(cf.right, cor.sideSign * (halfWidth + 1.05));
+      if (isOnMainRoad(bp.x, bp.z, 0.35)) return;
+      const bollard = new THREE.Group();
+      bollard.position.set(bp.x, cf.y, bp.z);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.65, 8), stonePbrMat(0x9a9488));
+      base.position.y = 0.32;
+      base.castShadow = true;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.15, 8), woodPbrMat(0xb88454));
+      post.position.y = 1.05;
+      post.castShadow = true;
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), getLanternGlowMat());
+      lamp.position.y = 1.72;
+      bollard.add(base, post, lamp);
+      root.add(bollard);
+    });
 
     // Single crisp entrance landmark sign (removed redundant exit signs to keep horizon clean & uncluttered!)
     const gateSign = createShortcutSignMesh(cor.icon, cor.label, cor.colorHex, cor.allowedLabel);
@@ -4265,9 +4639,10 @@ export function buildRaceTrack(
     // 2. Bespoke 3D Sculpted Architecture & Gameplay Set-Pieces per EcoShortcutKind!
     if (cor.kind === 'river_dive') {
       // 🌊 CLIFF DIVING PIER + SUNKEN TURQUOISE RIVER CANYON + WATERFALLS + SPINNING WATERMILL!
+      const fPier = cor.frames[4];
       const pier = new THREE.Group();
-      pier.position.set(fEntry.point.x, fEntry.y + 0.05, fEntry.point.z);
-      pier.rotation.y = Math.atan2(fEntry.tangent.x, fEntry.tangent.z);
+      pier.position.set(fPier.point.x, fPier.y + 0.05, fPier.point.z);
+      pier.rotation.y = Math.atan2(fPier.tangent.x, fPier.tangent.z);
       const board = new THREE.Mesh(new RoundedBoxGeometry(3.8, 0.24, 5.2, 2, 0.05), woodPbrMat(0xc48e58));
       board.position.set(0, 0.12, 2.2);
       board.castShadow = true;
@@ -4309,12 +4684,13 @@ export function buildRaceTrack(
       root.add(wheelGrp);
       shortcutSpinners.push(wheelGrp);
 
-      // Flanking Sculpted Mossy Cliff Boulders + Cascading Waterfalls + Cattails!
+      // Flanking Sculpted Mossy Cliff Boulders + Cascading Waterfalls + Cattails (strictly clear of main road!)
       const fallMat = softWaterMat(0x78e6ff, 0.78, 3);
-      for (let k = 4; k < lastIdx - 3; k += 3) {
+      for (let k = 6; k < lastIdx - 5; k += 3) {
         const fr = cor.frames[k];
         [-cor.halfWidth - 1.15, cor.halfWidth + 1.15].forEach((side, sIdx) => {
           const rp = fr.point.clone().addScaledVector(fr.right, side);
+          if (isOnMainRoad(rp.x, rp.z, 2.2)) return;
           const bank = createSculptedRock(1.48, k * 1.9 + sIdx * 3.7, true, 0x6c7a72, 0x529448);
           bank.position.set(rp.x, fr.y + 0.95, rp.z);
           bank.scale.set(1.25, 1.4, 1.35);
@@ -4349,11 +4725,12 @@ export function buildRaceTrack(
       [9, 18, 26, 35, 42].forEach((fi, i) => spawnShortcutApple(cor, fi, (i % 2 === 0 ? -1 : 1) * 1.1));
       spawnShortcutJump(cor, lastIdx - 3, 0, false);
 
-      // Towering swaying bamboo stalks + bamboo support stilts + Zen stone lanterns!
-      for (let k = 2; k < lastIdx - 1; k += 2) {
+      // Towering swaying bamboo stalks + bamboo support stilts + Zen stone lanterns (strictly clear of main road!)
+      for (let k = 5; k < lastIdx - 4; k += 2) {
         const fr = cor.frames[k];
         [-cor.halfWidth - 0.55, cor.halfWidth + 0.55].forEach((side, sIdx) => {
           const bp = fr.point.clone().addScaledVector(fr.right, side);
+          if (isOnMainRoad(bp.x, bp.z, 1.3)) return;
           // Support stilt reaching down to ground!
           const stiltH = Math.max(1.2, fr.y + 0.8);
           const stilt = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.24, stiltH, 8), bamMatA);
@@ -4416,7 +4793,6 @@ export function buildRaceTrack(
     } else if (cor.kind === 'burrow_warren') {
       // 🕳️ HOBBIT MOSSY HILLSIDE RABBIT BURROW + GLOWING BIOLAUMINESCENT FAIRY MUSHROOMS!
       const earthMat = matteMat(0x5a4630, 0.94);
-      const mossMat = plushMat(0x4a8f3b, 0.86);
       const mushGlowA = new THREE.MeshStandardMaterial({
         color: 0x5eead4,
         emissive: 0x14b8a6,
@@ -4430,22 +4806,96 @@ export function buildRaceTrack(
         roughness: 0.25,
       });
 
-      // Hobbit Round Wooden Door Ring carved into a lush mossy hillock at Entry!
+      // TRUE HOLLOW HOBBIT RABBIT-BURROW TUNNEL PORTAL (open arched hole you can see & race straight through!)
       const hobbitPortal = new THREE.Group();
       hobbitPortal.position.set(fGate.point.x, fGate.y, fGate.point.z);
       hobbitPortal.rotation.y = Math.atan2(fGate.tangent.x, fGate.tangent.z);
-      const mound = new THREE.Mesh(new THREE.SphereGeometry(cor.halfWidth + 2.4, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), mossMat);
-      mound.scale.set(1.25, 0.72, 0.65);
-      const doorRing = new THREE.Mesh(new THREE.TorusGeometry(cor.halfWidth - 0.15, 0.48, 10, 24, Math.PI), woodPbrMat(0x9a6b3d));
-      doorRing.position.set(0, 0.4, 0.8);
-      hobbitPortal.add(mound, doorRing);
+
+      // 1. Hollow grassy hillside arch shell built via ExtrudeGeometry with real open semicircular doorway cutout!
+      const outerW = cor.halfWidth + 3.2;
+      const outerH = 6.2;
+      const holeR = cor.halfWidth - 0.25;
+      const archShape = new THREE.Shape();
+      archShape.moveTo(-outerW, 0);
+      archShape.quadraticCurveTo(-outerW * 0.95, outerH * 0.92, 0, outerH);
+      archShape.quadraticCurveTo(outerW * 0.95, outerH * 0.92, outerW, 0);
+      archShape.lineTo(holeR, 0);
+      // Hollow semicircular rabbit-burrow opening (counter-clockwise back to -holeR)!
+      archShape.absarc(0, 0.2, holeR, 0, Math.PI, false);
+      archShape.lineTo(-outerW, 0);
+
+      const tunnelGeo = new THREE.ExtrudeGeometry(archShape, {
+        depth: 3.1,
+        bevelEnabled: true,
+        bevelThickness: 0.38,
+        bevelSize: 0.34,
+        bevelSegments: 2,
+      });
+      tunnelGeo.translate(0, -0.1, -1.55);
+      const tunnelHill = new THREE.Mesh(tunnelGeo, foliagePbrMat(0x529642));
+      tunnelHill.castShadow = true;
+      tunnelHill.receiveShadow = true;
+      hobbitPortal.add(tunnelHill);
+
+      // 2. Thick Carved Oak Hobbit Archway Frame + Stone Footings on front & back of the open tunnel!
+      const oakArchMat = woodPbrMat(0xa67242);
+      const archStoneMat = stonePbrMat(0x988e80);
+      [-1.55, 1.55].forEach((fz) => {
+        const timberRing = new THREE.Mesh(new THREE.TorusGeometry(holeR + 0.12, 0.42, 10, 24, Math.PI), oakArchMat);
+        timberRing.position.set(0, 0.2, fz);
+        timberRing.castShadow = true;
+        hobbitPortal.add(timberRing);
+        [-holeR - 0.12, holeR + 0.12].forEach((sx) => {
+          const foot = new THREE.Mesh(new RoundedBoxGeometry(0.95, 0.95, 0.95, 2, 0.08), archStoneMat);
+          foot.position.set(sx, 0.42, fz);
+          foot.castShadow = true;
+          hobbitPortal.add(foot);
+        });
+      });
+
+      // 3. Cute Wooden Bunny-Ear Arch Ornament + Hanging Warm Brass Lantern right at top of the open arch!
+      [-0.78, 0.78].forEach((ex, eIdx) => {
+        const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 1.25, 6, 10), oakArchMat);
+        ear.position.set(ex, holeR + 1.05, 1.72);
+        ear.rotation.z = eIdx === 0 ? 0.28 : -0.28;
+        ear.castShadow = true;
+        hobbitPortal.add(ear);
+      });
+      const hangChain = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.72, 6), metalMat(0x2d3238));
+      hangChain.position.set(0, holeR - 0.28, 1.62);
+      const hangLantern = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), getLanternGlowMat());
+      hangLantern.position.set(0, holeR - 0.72, 1.62);
+      hobbitPortal.add(hangChain, hangLantern);
+
+      // 4. Giant Whimsical Orange Carrot Landmark + Glowing Fairy Mushrooms flanking the open doorway!
+      const carrotRoot = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.25, 12), glossMat(0xf07a28, 0.3));
+      carrotRoot.rotation.x = Math.PI;
+      carrotRoot.rotation.z = 0.22;
+      carrotRoot.position.set(holeR + 1.55, 1.18, 1.85);
+      carrotRoot.castShadow = true;
+      const carrotTop = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.95, 7), foliagePbrMat(0x4ea642));
+      carrotTop.position.set(holeR + 1.78, 2.55, 1.85);
+      carrotTop.rotation.z = 0.22;
+      hobbitPortal.add(carrotRoot, carrotTop);
+
+      [-holeR - 1.35, holeR + 1.1].forEach((mx, mIdx) => {
+        const mStem = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.9, 8), plasterPbrMat(0xf7f0dd));
+        mStem.position.set(mx, 0.45, 2.05);
+        const mCap = new THREE.Mesh(
+          new THREE.SphereGeometry(0.68, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
+          mIdx === 0 ? mushGlowA : mushGlowB,
+        );
+        mCap.position.set(mx, 0.86, 2.05);
+        hobbitPortal.add(mStem, mCap);
+      });
       root.add(hobbitPortal);
 
-      for (let k = 3; k < lastIdx - 2; k += 2) {
+      for (let k = 6; k < lastIdx - 5; k += 2) {
         const fr = cor.frames[k];
         const yawF = Math.atan2(fr.tangent.x, fr.tangent.z);
-        [-cor.halfWidth - 0.4, cor.halfWidth + 0.4].forEach((side, sIdx) => {
+        [-cor.halfWidth - 0.55, cor.halfWidth + 0.55].forEach((side, sIdx) => {
           const wp = fr.point.clone().addScaledVector(fr.right, side);
+          if (isOnMainRoad(wp.x, wp.z, 2.0)) return;
           const wall = createSculptedRock(1.45, k * 2.3 + sIdx * 4.1, true, 0x6b563c, 0x4c943e);
           wall.position.set(wp.x, fr.y + 0.95, wp.z);
           wall.scale.set(1.05, 1.3, 1.42);
@@ -4539,10 +4989,11 @@ export function buildRaceTrack(
         arm,
       });
 
-      for (let k = 3; k < lastIdx - 2; k += 3) {
+      for (let k = 6; k < lastIdx - 5; k += 3) {
         const fr = cor.frames[k];
         [-cor.halfWidth - 0.85, cor.halfWidth + 0.85].forEach((side, sIdx) => {
           const rp = fr.point.clone().addScaledVector(fr.right, side);
+          if (isOnMainRoad(rp.x, rp.z, 2.0)) return;
           const boulder = createSculptedRock(1.38 + ((k + sIdx) % 2) * 0.5, k * 2.7 + sIdx * 5.3, true, 0x8e7e70, 0x64964c);
           boulder.position.set(rp.x, fr.y + 0.98, rp.z);
           boulder.scale.set(1.12, 1.35, 1.12);
@@ -4563,11 +5014,12 @@ export function buildRaceTrack(
         radius: 3.6,
       });
 
-      for (let k = 2; k < lastIdx - 2; k += 3) {
+      for (let k = 5; k < lastIdx - 4; k += 3) {
         const fr = cor.frames[k];
         if (isFrameInGap(fr.t, cor.gaps)) continue;
         [-cor.halfWidth, cor.halfWidth].forEach((side) => {
           const bp = fr.point.clone().addScaledVector(fr.right, side);
+          if (isOnMainRoad(bp.x, bp.z, 1.2)) return;
           const colH = Math.max(0.8, fr.y + 0.6);
           const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, colH, 8), woodPbrMat(0xc49568));
           pillar.position.set(bp.x, fr.y - colH * 0.5, bp.z);
@@ -4626,11 +5078,12 @@ export function buildRaceTrack(
       [8, 17, 25, 34, 42].forEach((fi, i) => spawnShortcutApple(cor, fi, (i % 2 === 0 ? 1 : -1) * 1.15));
       spawnShortcutJump(cor, lastIdx - 3, 0, false);
 
-      for (let k = 3; k < lastIdx - 2; k += 3) {
+      for (let k = 6; k < lastIdx - 5; k += 3) {
         const fr = cor.frames[k];
         const yawF = Math.atan2(fr.tangent.x, fr.tangent.z);
         [-cor.halfWidth - 0.45, cor.halfWidth + 0.45].forEach((side, sIdx) => {
           const ip = fr.point.clone().addScaledVector(fr.right, side);
+          if (isOnMainRoad(ip.x, ip.z, 1.6)) return;
           // Sloped glacier half-pipe bank wall!
           const bank = new THREE.Mesh(new RoundedBoxGeometry(0.95, 1.65, 3.6, 2, 0.18), snowArchMat);
           bank.position.set(ip.x, fr.y + 0.72, ip.z);
@@ -4692,11 +5145,12 @@ export function buildRaceTrack(
 
       const bubbleMat = glossMat(0x6e4427, 0.25);
       const steamMat = new THREE.MeshBasicMaterial({ color: 0xfffdf8, transparent: true, opacity: 0.42 });
-      for (let k = 3; k < lastIdx - 3; k += 3) {
+      for (let k = 6; k < lastIdx - 5; k += 3) {
         const fr = cor.frames[k];
         const yawF = Math.atan2(fr.tangent.x, fr.tangent.z);
         [-cor.halfWidth - 0.35, cor.halfWidth + 0.35].forEach((side) => {
           const lp = fr.point.clone().addScaledVector(fr.right, side);
+          if (isOnMainRoad(lp.x, lp.z, 1.2)) return;
           const log = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 3.4, 8), logBorderMat);
           log.rotation.x = Math.PI / 2;
           log.rotation.z = -yawF;
@@ -4726,8 +5180,9 @@ export function buildRaceTrack(
       [10, 18, 26, 34, 41].forEach((fi, i) => spawnShortcutApple(cor, fi, (i % 2 === 0 ? -1 : 1) * 0.95));
       spawnShortcutJump(cor, lastIdx - 4, 0, false);
 
-      for (let k = 2; k < lastIdx - 2; k += 3) {
+      for (let k = 5; k < lastIdx - 4; k += 3) {
         const fr = cor.frames[k];
+        if (isOnMainRoad(fr.point.x, fr.point.z, 1.6)) continue;
         const yawF = Math.atan2(fr.tangent.x, fr.tangent.z);
         // Solid rocky cliff column supporting the elevated alpine ridge!
         const colH = Math.max(1.2, fr.y + 0.6);
@@ -4870,8 +5325,9 @@ export function buildRaceTrack(
     projectToTrack,
     projectToShortcut,
     update: (time: number, dt: number) => {
-      // Animate Volumetric Sky Clouds, Stylized GLSL Ocean, Wind-Swaying 3D Grass & Shoreline Surf!
+      // Animate Volumetric Sky Clouds, Stylized GLSL Ocean, Drifting Meadow Cloud Shadows & Wind-Swaying 3D Grass!
       skyMat.uniforms.uTime.value = time;
+      cloudShadowUniform.value = time;
       if (oceanShaderMat) oceanShaderMat.uniforms.uTime.value = time;
       if (grassShaderMat) grassShaderMat.uniforms.uTime.value = time;
       for (const um of updraftMeshes) {

@@ -67,23 +67,125 @@ function cachedMat<T extends THREE.Material>(key: string, create: () => T): T {
   return created;
 }
 
-/** Tactile velvet-plush fur / plumage physical material with micro-fiber fleece albedo + directional fur normal map + golden rim sheen! */
-export function plushMat(color: number, roughness = 0.74): THREE.MeshPhysicalMaterial {
+/**
+ * Pixar-Style Subsurface Warm-Wrap + Champagne-Gold Fresnel Rim + Ground-Crease Occlusion!
+ * Gives every plush animal & wool coat lifelike volumetric warmth, crisp silhouette separation,
+ * and rich tonal hierarchy (shared shader program via customProgramCacheKey -> zero perf overhead!).
+ */
+function attachPixarPlushShader(mat: THREE.MeshPhysicalMaterial): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vPlushWorldNormal;
+        varying vec3 vPlushWorldPos;`,
+      )
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+        vPlushWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vPlushWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vPlushWorldNormal;
+        varying vec3 vPlushWorldPos;`,
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `vec3 pN = normalize(vPlushWorldNormal);
+        vec3 pV = normalize(cameraPosition - vPlushWorldPos);
+        vec3 pSun = normalize(vec3(28.0, 11.4, -15.0));
+        vec3 pRimDir = normalize(vec3(-24.0, 12.0, 22.0));
+        float nDotSun = dot(pN, pSun);
+        // 1. Warm peach-gold subsurface wrap along the sunlit terminator (prevents muddy gray shadows!)
+        float wrapBand = smoothstep(-0.32, 0.35, nDotSun) * smoothstep(0.75, 0.05, nDotSun);
+        gl_FragColor.rgb += diffuseColor.rgb * vec3(0.24, 0.14, 0.05) * wrapBand;
+        // 2. Sculptural golden velvet Fresnel rim light separating animals crisply off the world!
+        float fresnel = pow(1.0 - clamp(dot(pN, pV), 0.0, 1.0), 2.75);
+        float rimMask = smoothstep(-0.35, 0.65, dot(pN, pRimDir)) * 0.65 + smoothstep(-0.2, 0.8, nDotSun) * 0.45;
+        gl_FragColor.rgb += vec3(0.30, 0.25, 0.16) * fresnel * rimMask;
+        // 3. Soft vertical ground-crease ambient occlusion for chubby 3D form & belly depth!
+        float bellyAo = mix(0.82, 1.04, smoothstep(-0.65, 0.45, pN.y));
+        gl_FragColor.rgb *= bellyAo;
+        #include <dithering_fragment>`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'goose_pixar_plush_v1';
+}
+
+/**
+ * Sunlit Backlit Foliage Translucency + Deep Shadowed Underside Hierarchy for Trees & Hedges!
+ */
+function attachSunlitFoliageShader(mat: THREE.MeshStandardMaterial): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vLeafWorldNormal;
+        varying vec3 vLeafWorldPos;`,
+      )
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+        vLeafWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vLeafWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vLeafWorldNormal;
+        varying vec3 vLeafWorldPos;`,
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `vec3 lN = normalize(vLeafWorldNormal);
+        vec3 lV = normalize(cameraPosition - vLeafWorldPos);
+        vec3 lSun = normalize(vec3(28.0, 11.4, -15.0));
+        // Sunlit warm emerald/gold crown translucency + cool shaded underside depth!
+        float crownSun = smoothstep(0.05, 0.88, lN.y) * 0.5 + smoothstep(-0.1, 0.85, dot(lN, lSun)) * 0.5;
+        float leafRim = pow(1.0 - clamp(dot(lN, lV), 0.0, 1.0), 2.6) * crownSun;
+        gl_FragColor.rgb += vec3(0.20, 0.22, 0.08) * leafRim;
+        vec3 depthTint = mix(vec3(0.76, 0.84, 0.94), vec3(1.06, 1.04, 0.95), smoothstep(-0.55, 0.55, lN.y));
+        gl_FragColor.rgb *= depthTint;
+        #include <dithering_fragment>`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'goose_foliage_sss_v1';
+}
+
+/** Tactile velvet-plush fur / plumage physical material with SSS warm-wrap + golden Fresnel rim + fur normal! */
+export function plushMat(color: number, roughness = 0.7): THREE.MeshPhysicalMaterial {
   return cachedMat(`plush|${color}|${roughness.toFixed(2)}`, () => {
     const baseCol = new THREE.Color(color);
-    const sheenCol = baseCol.clone().lerp(new THREE.Color(0xfff4dc), 0.56);
-    return new THREE.MeshPhysicalMaterial({
+    const sheenCol = baseCol.clone().lerp(new THREE.Color(0xfff0cc), 0.62);
+    const mat = new THREE.MeshPhysicalMaterial({
       color,
       map: getPlushFleeceAlbedoMap(),
       roughness,
-      metalness: 0.0,
-      sheen: 0.92,
-      sheenRoughness: 0.42,
+      metalness: 0.02,
+      sheen: 0.95,
+      sheenRoughness: 0.38,
       sheenColor: sheenCol,
       normalMap: getPlushFurNormalMap(),
-      normalScale: new THREE.Vector2(0.38, 0.38),
-      envMapIntensity: 0.85,
+      normalScale: new THREE.Vector2(0.48, 0.48),
+      envMapIntensity: 0.72,
     });
+    attachPixarPlushShader(mat);
+    return mat;
   });
 }
 
@@ -93,7 +195,7 @@ export function matteMat(color: number, roughness = 0.82): THREE.MeshStandardMat
       color,
       roughness,
       metalness: 0.0,
-      envMapIntensity: 0.88,
+      envMapIntensity: 0.68,
     }),
   );
 }
@@ -110,26 +212,28 @@ export function fabricMat(color: number): THREE.MeshPhysicalMaterial {
       sheenColor: sheenCol,
       normalMap: getKnitFabricNormalMap(),
       normalScale: new THREE.Vector2(0.75, 0.75),
-      envMapIntensity: 0.82,
+      envMapIntensity: 0.66,
     });
   });
 }
 
 export function woolMat(color: number): THREE.MeshPhysicalMaterial {
-  return cachedMat(`wool|${color}`, () =>
-    new THREE.MeshPhysicalMaterial({
+  return cachedMat(`wool|${color}`, () => {
+    const mat = new THREE.MeshPhysicalMaterial({
       color,
       map: getPlushFleeceAlbedoMap(),
-      roughness: 0.88,
+      roughness: 0.86,
       metalness: 0.0,
       sheen: 1.0,
-      sheenRoughness: 0.42,
-      sheenColor: new THREE.Color(0xfff9ee),
+      sheenRoughness: 0.4,
+      sheenColor: new THREE.Color(0xfff7e4),
       normalMap: getFeltedWoolNormalMap(),
-      normalScale: new THREE.Vector2(0.78, 0.78),
-      envMapIntensity: 0.95,
-    }),
-  );
+      normalScale: new THREE.Vector2(0.84, 0.84),
+      envMapIntensity: 0.74,
+    });
+    attachPixarPlushShader(mat);
+    return mat;
+  });
 }
 
 export function denimMat(): THREE.MeshPhysicalMaterial {
@@ -264,21 +368,23 @@ export function plasterPbrMat(tint = 0xffffff): THREE.MeshStandardMaterial {
   });
 }
 
-/** Painterly Sunlit Leaf-Cluster Foliage PBR material (fast Standard PBR shader + waxy leaf normals + vertex AO!) */
+/** Painterly Sunlit Leaf-Cluster Foliage PBR material (fast Standard PBR + backlit crown translucency + cool underside depth!) */
 export function foliagePbrMat(tint = 0xffffff, vertexColors = false): THREE.MeshStandardMaterial {
   return cachedMat(`foliage|${tint}|${vertexColors ? 1 : 0}`, () => {
     const set = getFoliageCanopyPbr();
-    return new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshStandardMaterial({
       color: tint,
       map: set.map,
       normalMap: set.normalMap,
-      normalScale: new THREE.Vector2(1.18, 1.18),
+      normalScale: new THREE.Vector2(1.25, 1.25),
       roughnessMap: set.roughnessMap,
       roughness: 1.0,
       metalness: 0.0,
       vertexColors,
-      envMapIntensity: 0.96,
+      envMapIntensity: 0.72,
     });
+    attachSunlitFoliageShader(mat);
+    return mat;
   });
 }
 
@@ -302,11 +408,11 @@ export function createStorybookEnvMap(
   c.height = 256;
   const ctx = c.getContext('2d')!;
   const skyCol = new THREE.Color(skyHex);
-  const zenith = skyCol.clone().offsetHSL(0, 0.16, -0.14);
-  const midSky = skyCol.clone().offsetHSL(0, 0.08, 0.02);
-  const horizon = new THREE.Color(0xffe9c2).lerp(skyCol, 0.2);
-  const gndMid = new THREE.Color(groundHex).multiplyScalar(0.85);
-  const gndDark = new THREE.Color(groundHex).multiplyScalar(0.46);
+  const zenith = skyCol.clone().offsetHSL(0.01, 0.24, -0.24);
+  const midSky = skyCol.clone().offsetHSL(0, 0.12, -0.04);
+  const horizon = new THREE.Color(0xffe2b0).lerp(skyCol, 0.16);
+  const gndMid = new THREE.Color(groundHex).multiplyScalar(0.62);
+  const gndDark = new THREE.Color(groundHex).multiplyScalar(0.26);
 
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
   grad.addColorStop(0.0, `#${zenith.getHexString()}`);
@@ -356,15 +462,15 @@ export function createStorybookEnvMap(
     tempDisposables.push(geo, mat);
   };
 
-  // 1. Golden-Hour Key Sun Softbox (crisp specular glint without clipping diffuse whites!)
-  addHdrPanel(new THREE.CircleGeometry(4.2, 24), 3.4, 2.75, 1.85, 18, 10.5, -10);
-  // 2. Warm Amber Rim-Bounce Strip on opposite horizon (lights up plush fur silhouettes & clearcoat!)
-  addHdrPanel(new THREE.PlaneGeometry(16, 5.5), 1.42, 1.18, 0.82, -16, 8.5, 14);
-  // 3. Vibrant Cool Cerulean Sky Zenith Softbox (rich sky reflection on roofs, water & eyes!)
-  addHdrPanel(new THREE.CircleGeometry(13, 24), 0.92, 1.36, 1.98, 0, 22, 0);
-  // 4. Warm Sunlit Meadow Ground Bounce Card (prevents dead dark undersides on cottages & animals!)
-  const gBounce = new THREE.Color(groundHex).lerp(new THREE.Color(0xfff0c4), 0.24);
-  addHdrPanel(new THREE.CircleGeometry(15, 20), gBounce.r * 0.92, gBounce.g * 0.92, gBounce.b * 0.86, 0, -18, 0);
+  // 1. Focused Blazing Golden-Hour Key Sun Softbox (jewel-like reflections on eyes, gold & water!)
+  addHdrPanel(new THREE.CircleGeometry(3.8, 24), 4.2, 3.25, 2.0, 20, 9.5, -11);
+  // 2. Warm Champagne Rim-Bounce Strip on opposite horizon
+  addHdrPanel(new THREE.PlaneGeometry(15, 5.0), 1.65, 1.32, 0.88, -16, 8.2, 14);
+  // 3. Rich Deep Sapphire Sky Zenith Card (gives shadow faces cool azure luxury!)
+  addHdrPanel(new THREE.CircleGeometry(13, 24), 0.72, 1.18, 1.92, 0, 22, 0);
+  // 4. Grounded Deep Meadow Lower Bounce (preserves deep sculptural 3D shadow contrast!)
+  const gBounce = new THREE.Color(groundHex).multiplyScalar(0.55);
+  addHdrPanel(new THREE.CircleGeometry(15, 20), gBounce.r, gBounce.g, gBounce.b, 0, -18, 0);
 
   const rt = pmrem.fromScene(envScene, 0.016);
   for (const d of tempDisposables) d.dispose();

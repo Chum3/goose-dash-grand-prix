@@ -808,7 +808,8 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
   const hit = biomeGroundCache.get(themeId);
   if (hit) return hit;
 
-  const S = 256;
+  const isLushTurf = themeId === 'village' || themeId === 'autumn_farm';
+  const S = isLushTurf ? 512 : 256;
   const cc = document.createElement('canvas');
   cc.width = S;
   cc.height = S;
@@ -822,9 +823,11 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
   const rImg = rctx.createImageData(S, S);
 
   const base = new THREE.Color(groundHex);
-  const br = base.r * 255;
-  const bg = base.g * 255;
-  const bb = base.b * 255;
+  // Slightly deeper living soil-turf base on village/autumn so bright sunlit 3D blades pop with crisp depth!
+  const depthScale = isLushTurf ? 0.88 : 1.0;
+  const br = base.r * 255 * depthScale;
+  const bg = base.g * 255 * depthScale;
+  const bb = base.b * 255 * depthScale;
 
   for (let y = 0; y < S; y++) {
     for (let x = 0; x < S; x++) {
@@ -832,18 +835,17 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
       const v = y / S;
       const idx = (y * S + x) * 4;
       const macro = fbmTileable(u, v, 5, 3);
-      const blade = fbmTileable(u, v, 20, 2);
+      const blade = fbmTileable(u, v, 24, 3);
       const dapple = fbmTileable(u, v, 10, 2);
-      const stripe = themeId === 'village' || themeId === 'autumn_farm' ? (Math.floor(u * 4) % 2 === 0 ? 1.03 : 0.97) : 1.0;
-      const hv = macro * 0.58 + blade * 0.42;
+      const stripe = isLushTurf ? (Math.floor(u * 4) % 2 === 0 ? 1.035 : 0.965) : 1.0;
+      const hv = macro * 0.48 + blade * 0.52;
       h[y * S + x] = hv;
 
-      // Studio Ghibli sunlit buttercup-sage meadow variation (gentle warm highlights instead of harsh dark noise!)
-      const vary = (0.89 + hv * 0.22) * stripe;
-      const sunWarm = themeId === 'village' ? Math.max(0, dapple - 0.56) * 34 : 0;
-      cImg.data[idx] = Math.min(255, Math.round(br * vary + sunWarm * 1.1));
-      cImg.data[idx + 1] = Math.min(255, Math.round(bg * vary + sunWarm * 0.9));
-      cImg.data[idx + 2] = Math.min(255, Math.round(bb * vary - sunWarm * 0.2));
+      const vary = (0.86 + hv * 0.26) * stripe;
+      const sunWarm = themeId === 'village' ? Math.max(0, dapple - 0.54) * 32 : 0;
+      cImg.data[idx] = Math.min(255, Math.round(br * vary + sunWarm * 1.05));
+      cImg.data[idx + 1] = Math.min(255, Math.round(bg * vary + sunWarm * 0.92));
+      cImg.data[idx + 2] = Math.min(255, Math.round(bb * vary - sunWarm * 0.25));
       cImg.data[idx + 3] = 255;
 
       const rough =
@@ -851,7 +853,7 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
           ? 28
           : themeId === 'snow_onsen'
             ? Math.round((0.36 + (1 - hv) * 0.32) * 255)
-            : Math.round((0.78 + (1 - hv) * 0.2) * 255);
+            : Math.round((0.72 + (1 - hv) * 0.24) * 255);
       rImg.data[idx] = rough;
       rImg.data[idx + 1] = rough;
       rImg.data[idx + 2] = rough;
@@ -861,45 +863,63 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
   cctx.putImageData(cImg, 0, 0);
   rctx.putImageData(rImg, 0, 0);
 
-  // Hand-painted painterly meadow grass tufts & delicate sunlit clover/petal flecks!
-  if (themeId === 'village' || themeId === 'autumn_farm') {
-    for (let i = 0; i < 160; i++) {
+  // Dense 3-layer hand-painted blade-by-blade turf micro-strokes (shadow roots -> mid blades -> sunlit tips!)
+  if (isLushTurf) {
+    const bladeCount = 1100;
+    for (let i = 0; i < bladeCount; i++) {
+      const layer = i / bladeCount;
       const gx = hash2(i, 3.1) * S;
       const gy = hash2(i, 17.7) * S;
-      const len = 5 + hash2(i, 9.4) * 7;
-      const lean = (hash2(i, 23.1) - 0.5) * 4;
-      cctx.strokeStyle =
-        themeId === 'village'
-          ? i % 3 === 0
-            ? 'rgba(182, 224, 112, 0.36)'
-            : 'rgba(72, 118, 56, 0.28)'
-          : i % 3 === 0
-            ? 'rgba(232, 178, 86, 0.36)'
-            : 'rgba(138, 86, 42, 0.28)';
-      cctx.lineWidth = 1.6;
-      cctx.beginPath();
-      cctx.moveTo(gx, gy);
-      cctx.quadraticCurveTo(gx + lean * 0.5, gy - len * 0.5, gx + lean, gy - len);
-      cctx.stroke();
+      const len = 8 + hash2(i, 9.4) * 14;
+      const lean = (hash2(i, 23.1) - 0.32) * 9;
+      if (themeId === 'village') {
+        cctx.strokeStyle =
+          layer < 0.34
+            ? 'rgba(34, 68, 28, 0.55)'
+            : layer < 0.72
+              ? 'rgba(84, 146, 56, 0.52)'
+              : 'rgba(176, 224, 96, 0.56)';
+      } else {
+        cctx.strokeStyle =
+          layer < 0.34
+            ? 'rgba(92, 54, 24, 0.52)'
+            : layer < 0.72
+              ? 'rgba(168, 114, 44, 0.5)'
+              : 'rgba(236, 184, 78, 0.54)';
+      }
+      cctx.lineWidth = 1.6 + (1 - layer) * 1.1;
+      cctx.lineCap = 'round';
+      // Tile-wrapped drawing so 512px turf has ZERO seams!
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          const px = gx + ox * S;
+          const py = gy + oy * S;
+          if (px < -24 || px > S + 24 || py < -24 || py > S + 24) continue;
+          cctx.beginPath();
+          cctx.moveTo(px, py);
+          cctx.quadraticCurveTo(px + lean * 0.45, py - len * 0.55, px + lean, py - len);
+          cctx.stroke();
+        }
+      }
     }
     if (themeId === 'village') {
-      for (let f = 0; f < 22; f++) {
+      for (let f = 0; f < 34; f++) {
         const fx = hash2(f, 71.3) * S;
         const fy = hash2(f, 89.1) * S;
-        cctx.fillStyle = f % 3 === 0 ? 'rgba(255, 245, 178, 0.72)' : 'rgba(255, 253, 244, 0.65)';
+        cctx.fillStyle = f % 3 === 0 ? 'rgba(255, 244, 162, 0.82)' : 'rgba(255, 253, 242, 0.75)';
         cctx.beginPath();
-        cctx.arc(fx, fy, 2.2, 0, Math.PI * 2);
+        cctx.arc(fx, fy, 2.8, 0, Math.PI * 2);
         cctx.fill();
       }
     }
   }
 
-  const nc = themeId === 'seaside_harbor' ? heightToNormalCanvas(h, S, 3.6) : heightToNormalCanvas(h, S, 2.8);
-  const rep = themeId === 'seaside_harbor' ? 28 : 42;
+  const nc = themeId === 'seaside_harbor' ? heightToNormalCanvas(h, S, 3.6) : heightToNormalCanvas(h, S, 3.2);
+  const rep = themeId === 'seaside_harbor' ? 28 : isLushTurf ? 52 : 42;
   const set: PbrTextureSet = {
-    map: makeTex(cc, true, rep, rep, 8),
-    normalMap: makeTex(nc, false, rep, rep, 8),
-    roughnessMap: makeTex(rc, false, rep, rep, 8),
+    map: makeTex(cc, true, rep, rep, 12),
+    normalMap: makeTex(nc, false, rep, rep, 12),
+    roughnessMap: makeTex(rc, false, rep, rep, 12),
   };
   biomeGroundCache.set(themeId, set);
   return set;
