@@ -363,7 +363,7 @@ export function getWeatheredStonePbr(): PbrTextureSet {
       cImg.data[idx + 2] = Math.min(255, Math.round(baseLum * 0.96));
       cImg.data[idx + 3] = 255;
 
-      const rough = Math.round((0.54 + (1 - hv) * 0.42) * 255);
+      const rough = Math.round((0.78 + (1 - hv) * 0.2) * 255);
       rImg.data[idx] = rough;
       rImg.data[idx + 1] = rough;
       rImg.data[idx + 2] = rough;
@@ -372,7 +372,7 @@ export function getWeatheredStonePbr(): PbrTextureSet {
   }
   cctx.putImageData(cImg, 0, 0);
   rctx.putImageData(rImg, 0, 0);
-  const nc = heightToNormalCanvas(h, S, 3.4);
+  const nc = heightToNormalCanvas(h, S, 2.25);
   cachedStoneSet = {
     map: makeTex(cc, true, 2, 2, 8),
     normalMap: makeTex(nc, false, 2, 2, 8),
@@ -716,52 +716,47 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
         rImg.data[idx + 2] = rough;
         rImg.data[idx + 3] = 255;
       } else {
-        // VILLAGE: Refined Animal-Crossing × Mario-Kart Sunlit Cotswold Sandstone Pavers!
-        // Fine warm-cream interlocking stones with soft sandy-taupe joints (ZERO harsh black grid lines!)
-        const rows = 14;
-        const cols = 16;
-        const warp = (fbmTileable(u, v, 7, 2) - 0.5) * 0.016;
+        // VILLAGE: Serene Sunlit Cotswold Honey-Sandstone Country Lane (clean, calm, ZERO noisy dark brick grid!)
+        const rows = 7;
+        const cols = 8;
+        const warp = (fbmTileable(u, v, 5, 2) - 0.5) * 0.022;
         const wu = (u + warp + 1) % 1;
-        const wv = (v + warp * 0.7 + 1) % 1;
+        const wv = (v + warp * 0.8 + 1) % 1;
         const row = Math.floor(wv * rows);
         const ry = (wv * rows) % 1;
-        const rowShift = (row % 2) * 0.5 + (hash2(row, 17) - 0.5) * 0.18;
+        const rowShift = (row % 2) * 0.48 + (hash2(row, 17) - 0.5) * 0.2;
         const shiftedU = (wu * cols + rowShift + cols) % cols;
         const col = Math.floor(shiftedU);
         const rx = shiftedU % 1;
 
-        const bx = Math.max(0, Math.abs(rx - 0.5) - 0.36);
-        const by = Math.max(0, Math.abs(ry - 0.5) - 0.34);
+        const bx = Math.max(0, Math.abs(rx - 0.5) - 0.39);
+        const by = Math.max(0, Math.abs(ry - 0.5) - 0.38);
         const cornerDist = Math.hypot(bx, by);
-        const bevelWidth = 0.12;
-        const stoneMask = cornerDist < bevelWidth ? 1 - Math.pow(cornerDist / bevelWidth, 2.0) : 0.0;
+        const bevelWidth = 0.095;
+        const stoneMask = cornerDist < bevelWidth ? 1 - Math.pow(cornerDist / bevelWidth, 1.8) : 0.0;
 
-        const grain = fbmTileable(u, v, 18, 3);
-        const macroWarm = fbmTileable(u, v, 4, 2);
+        const grain = fbmTileable(u, v, 16, 3);
+        const macroWarm = fbmTileable(u, v, 3, 2);
         const jitter = hash2(col, row);
-        // Subtle worn sunlit cream racing tracks along center lanes!
-        const laneWear = Math.exp(-Math.pow((Math.abs(u - 0.5) - 0.16) / 0.16, 2)) * 0.06;
-        const hv =
-          stoneMask > 0.02
-            ? Math.min(1, 0.58 + stoneMask * 0.28 + grain * 0.08)
-            : 0.36 + grain * 0.05;
+        // Gentle warm worn-sand sunlit wheel tracks along the lane for natural readability!
+        const laneWear = Math.exp(-Math.pow((Math.abs(u - 0.5) - 0.18) / 0.17, 2)) * 0.055;
+        // Soft low-contrast dressed flagstones blending gently with compacted sandy-limestone mortar!
+        const hv = 0.52 + stoneMask * 0.22 + grain * 0.14 + macroWarm * 0.08;
         h[y * S + x] = hv;
 
-        // Warm Cotswold honey-limestone pavers with rich sandstone depth (zero blinding white glare!)
-        const warmTint = (jitter - 0.5) * 20 + (macroWarm - 0.5) * 14;
-        const hueShift = (hash2(col + 19, row + 5) - 0.5) * 10;
-        const isStone = stoneMask > 0.04;
-        const rBase = isStone ? 204 + warmTint + hueShift + grain * 12 : 164 + grain * 10;
-        const gBase = isStone ? 188 + warmTint * 0.88 + grain * 10 : 150 + grain * 9;
-        const bBase = isStone ? 158 + warmTint * 0.72 - hueShift * 0.5 + grain * 8 : 126 + grain * 8;
-        const shade = shoulderDark * (isStone ? 0.93 + stoneMask * 0.07 + laneWear : 0.88);
+        const warmTint = (jitter - 0.5) * 8 + (macroWarm - 0.5) * 9;
+        const jointBlend = 0.92 + stoneMask * 0.08;
+        // Creamy sunlit Untitled-Goose-Game Cotswold ivory-sandstone lane (healing, calm, cozy!)
+        const rBase = (232 + warmTint + grain * 8) * jointBlend;
+        const gBase = (222 + warmTint * 0.88 + grain * 7) * jointBlend;
+        const bBase = (200 + warmTint * 0.72 + grain * 6) * jointBlend;
+        const shade = shoulderDark * (0.96 + laneWear);
         cImg.data[idx] = Math.min(255, Math.max(0, Math.round(rBase * shade)));
         cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gBase * shade)));
         cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bBase * shade)));
         cImg.data[idx + 3] = 255;
 
-        // Tactile matte-satin dressed limestone (`0.64`) vs dry sandy joint (`0.92`) — no mirror glare!
-        const rough = Math.round((isStone ? 0.64 + (1 - stoneMask) * 0.22 + (1 - grain) * 0.1 : 0.92) * 255);
+        const rough = Math.round((0.72 + (1 - stoneMask) * 0.18 + (1 - grain) * 0.08) * 255);
         rImg.data[idx] = rough;
         rImg.data[idx + 1] = rough;
         rImg.data[idx + 2] = rough;
@@ -793,7 +788,7 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
     }
   }
 
-  const normStrength = themeId === 'village' ? 1.55 : themeId === 'seaside_harbor' ? 2.6 : 2.1;
+  const normStrength = themeId === 'village' ? 1.05 : themeId === 'seaside_harbor' ? 2.5 : 1.95;
   const nc = heightToNormalCanvas(h, S, normStrength);
   const set: PbrTextureSet = {
     map: makeTex(cc, true, 1, 1, 12),
@@ -808,8 +803,9 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
   const hit = biomeGroundCache.get(themeId);
   if (hit) return hit;
 
-  const isLushTurf = themeId === 'village' || themeId === 'autumn_farm';
-  const S = isLushTurf ? 512 : 256;
+  // Village & Autumn Farm sit directly on rich dark-brown loamy soil (`泥土`) beneath the wall-to-wall 3D grass!
+  const isRichSoil = themeId === 'village' || themeId === 'autumn_farm';
+  const S = isRichSoil ? 512 : 256;
   const cc = document.createElement('canvas');
   cc.width = S;
   cc.height = S;
@@ -823,99 +819,91 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
   const rImg = rctx.createImageData(S, S);
 
   const base = new THREE.Color(groundHex);
-  // Slightly deeper living soil-turf base on village/autumn so bright sunlit 3D blades pop with crisp depth!
-  const depthScale = isLushTurf ? 0.88 : 1.0;
-  const br = base.r * 255 * depthScale;
-  const bg = base.g * 255 * depthScale;
-  const bb = base.b * 255 * depthScale;
+  const br = base.r * 255;
+  const bg = base.g * 255;
+  const bb = base.b * 255;
 
   for (let y = 0; y < S; y++) {
     for (let x = 0; x < S; x++) {
       const u = x / S;
       const v = y / S;
       const idx = (y * S + x) * 4;
-      const macro = fbmTileable(u, v, 5, 3);
-      const blade = fbmTileable(u, v, 24, 3);
-      const dapple = fbmTileable(u, v, 10, 2);
-      const stripe = isLushTurf ? (Math.floor(u * 4) % 2 === 0 ? 1.035 : 0.965) : 1.0;
-      const hv = macro * 0.48 + blade * 0.52;
-      h[y * S + x] = hv;
 
-      const vary = (0.86 + hv * 0.26) * stripe;
-      const sunWarm = themeId === 'village' ? Math.max(0, dapple - 0.54) * 32 : 0;
-      cImg.data[idx] = Math.min(255, Math.round(br * vary + sunWarm * 1.05));
-      cImg.data[idx + 1] = Math.min(255, Math.round(bg * vary + sunWarm * 0.92));
-      cImg.data[idx + 2] = Math.min(255, Math.round(bb * vary - sunWarm * 0.25));
-      cImg.data[idx + 3] = 255;
+      if (isRichSoil) {
+        // Authentic Living Dark-Brown Loamy Soil (`泥土`): organic soil clods, fine humus grit, moisture variation!
+        const macro = fbmTileable(u, v, 5, 3);
+        const clod = fbmTileable(u, v, 14, 3);
+        const grit = fbmTileable(u, v, 36, 2);
+        const pebbleNoise = hash2(x, y);
+        const isPebble = pebbleNoise > 0.992 ? 1.0 : 0.0;
+        const hv = Math.min(1.0, macro * 0.36 + clod * 0.42 + grit * 0.22 + isPebble * 0.26);
+        h[y * S + x] = hv;
 
-      const rough =
-        themeId === 'seaside_harbor'
-          ? 28
-          : themeId === 'snow_onsen'
-            ? Math.round((0.36 + (1 - hv) * 0.32) * 255)
-            : Math.round((0.72 + (1 - hv) * 0.24) * 255);
-      rImg.data[idx] = rough;
-      rImg.data[idx + 1] = rough;
-      rImg.data[idx + 2] = rough;
-      rImg.data[idx + 3] = 255;
+        // Warm cozy storybook garden loam (`#6d5239`..`#957555`): rich soil underfoot without harsh black mud!
+        const warmShift = themeId === 'autumn_farm' ? 1.07 : 1.0;
+        const shade = 0.78 + hv * 0.44;
+        const rSoil = (128 * warmShift * shade) + isPebble * 48;
+        const gSoil = (98 * shade) + isPebble * 42;
+        const bSoil = (68 * shade) + isPebble * 32;
+        cImg.data[idx] = Math.min(255, Math.max(0, Math.round(rSoil)));
+        cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gSoil)));
+        cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bSoil)));
+        cImg.data[idx + 3] = 255;
+
+        // Tactile matte-damp garden soil roughness (0.78..0.97)
+        const rough = Math.round((0.8 + (1 - hv) * 0.17 - isPebble * 0.15) * 255);
+        rImg.data[idx] = Math.max(120, rough);
+        rImg.data[idx + 1] = Math.max(120, rough);
+        rImg.data[idx + 2] = Math.max(120, rough);
+        rImg.data[idx + 3] = 255;
+      } else {
+        const macro = fbmTileable(u, v, 5, 3);
+        const blade = fbmTileable(u, v, 24, 3);
+        const hv = macro * 0.48 + blade * 0.52;
+        h[y * S + x] = hv;
+
+        const vary = 0.86 + hv * 0.26;
+        cImg.data[idx] = Math.min(255, Math.round(br * vary));
+        cImg.data[idx + 1] = Math.min(255, Math.round(bg * vary));
+        cImg.data[idx + 2] = Math.min(255, Math.round(bb * vary));
+        cImg.data[idx + 3] = 255;
+
+        const rough =
+          themeId === 'seaside_harbor'
+            ? 28
+            : themeId === 'snow_onsen'
+              ? Math.round((0.36 + (1 - hv) * 0.32) * 255)
+              : Math.round((0.76 + (1 - hv) * 0.22) * 255);
+        rImg.data[idx] = rough;
+        rImg.data[idx + 1] = rough;
+        rImg.data[idx + 2] = rough;
+        rImg.data[idx + 3] = 255;
+      }
     }
   }
   cctx.putImageData(cImg, 0, 0);
   rctx.putImageData(rImg, 0, 0);
 
-  // Dense 3-layer hand-painted blade-by-blade turf micro-strokes (shadow roots -> mid blades -> sunlit tips!)
-  if (isLushTurf) {
-    const bladeCount = 1100;
-    for (let i = 0; i < bladeCount; i++) {
-      const layer = i / bladeCount;
-      const gx = hash2(i, 3.1) * S;
-      const gy = hash2(i, 17.7) * S;
-      const len = 8 + hash2(i, 9.4) * 14;
-      const lean = (hash2(i, 23.1) - 0.32) * 9;
-      if (themeId === 'village') {
-        cctx.strokeStyle =
-          layer < 0.34
-            ? 'rgba(34, 68, 28, 0.55)'
-            : layer < 0.72
-              ? 'rgba(84, 146, 56, 0.52)'
-              : 'rgba(176, 224, 96, 0.56)';
-      } else {
-        cctx.strokeStyle =
-          layer < 0.34
-            ? 'rgba(92, 54, 24, 0.52)'
-            : layer < 0.72
-              ? 'rgba(168, 114, 44, 0.5)'
-              : 'rgba(236, 184, 78, 0.54)';
-      }
-      cctx.lineWidth = 1.6 + (1 - layer) * 1.1;
-      cctx.lineCap = 'round';
-      // Tile-wrapped drawing so 512px turf has ZERO seams!
-      for (let ox = -1; ox <= 1; ox++) {
-        for (let oy = -1; oy <= 1; oy++) {
-          const px = gx + ox * S;
-          const py = gy + oy * S;
-          if (px < -24 || px > S + 24 || py < -24 || py > S + 24) continue;
-          cctx.beginPath();
-          cctx.moveTo(px, py);
-          cctx.quadraticCurveTo(px + lean * 0.45, py - len * 0.55, px + lean, py - len);
-          cctx.stroke();
-        }
-      }
-    }
-    if (themeId === 'village') {
-      for (let f = 0; f < 34; f++) {
-        const fx = hash2(f, 71.3) * S;
-        const fy = hash2(f, 89.1) * S;
-        cctx.fillStyle = f % 3 === 0 ? 'rgba(255, 244, 162, 0.82)' : 'rgba(255, 253, 242, 0.75)';
-        cctx.beginPath();
-        cctx.arc(fx, fy, 2.8, 0, Math.PI * 2);
-        cctx.fill();
-      }
+  // Subtle scattered natural earth humus crumbs & tiny dry soil pebbles on soil biomes (zero fake painted green stripes!)
+  if (isRichSoil) {
+    for (let i = 0; i < 360; i++) {
+      const gx = hash2(i, 7.3) * S;
+      const gy = hash2(i, 29.1) * S;
+      const rad = 1.4 + hash2(i, 13.7) * 3.2;
+      cctx.fillStyle =
+        i % 3 === 0
+          ? 'rgba(46, 30, 17, 0.42)'
+          : i % 3 === 1
+            ? 'rgba(132, 102, 70, 0.32)'
+            : 'rgba(72, 52, 32, 0.36)';
+      cctx.beginPath();
+      cctx.ellipse(gx, gy, rad * 1.25, rad * 0.85, hash2(i, 5.1) * Math.PI, 0, Math.PI * 2);
+      cctx.fill();
     }
   }
 
-  const nc = themeId === 'seaside_harbor' ? heightToNormalCanvas(h, S, 3.6) : heightToNormalCanvas(h, S, 3.2);
-  const rep = themeId === 'seaside_harbor' ? 28 : isLushTurf ? 52 : 42;
+  const nc = themeId === 'seaside_harbor' ? heightToNormalCanvas(h, S, 3.6) : heightToNormalCanvas(h, S, 2.85);
+  const rep = themeId === 'seaside_harbor' ? 28 : isRichSoil ? 58 : 42;
   const set: PbrTextureSet = {
     map: makeTex(cc, true, rep, rep, 12),
     normalMap: makeTex(nc, false, rep, rep, 12),

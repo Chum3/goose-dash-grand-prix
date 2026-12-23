@@ -826,41 +826,35 @@ body,
 /* Live In-Race Species-Aware Ecological Shortcut Compass Banner */
 .rc-shortcut-hint {
   align-self: flex-start;
-  padding: 6px 15px;
+  padding: 4.5px 12px;
   border-radius: 999px;
-  font-size: 12.5px;
-  font-weight: 900;
+  font-size: 11.5px;
+  font-weight: 800;
   white-space: nowrap;
 }
 
 .rc-shortcut-hint.master {
-  background: linear-gradient(135deg, #10b981 0%, #059669 52%, #0284c7 100%);
-  border: 2.5px solid #ffe46b;
+  background: rgba(12, 128, 102, 0.88);
+  backdrop-filter: blur(8px);
+  border: 2px solid rgba(255, 228, 107, 0.9);
   color: #fffdf8;
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.45),
-    0 4px 0 rgba(10, 62, 56, 0.55),
-    0 0 22px rgba(255, 224, 107, 0.58);
-  animation: rcShortcutPulse 0.85s ease-in-out infinite alternate;
+  box-shadow: 0 3px 12px rgba(10, 52, 46, 0.28);
 }
 
 .rc-shortcut-hint.adapt {
-  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 60%, #1d4ed8 100%);
-  border: 2.5px solid #e0f2fe;
+  background: rgba(14, 116, 178, 0.86);
+  backdrop-filter: blur(8px);
+  border: 2px solid rgba(224, 242, 254, 0.85);
   color: #fffdf8;
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.38),
-    0 4px 0 rgba(14, 52, 92, 0.5),
-    0 0 16px rgba(56, 189, 248, 0.45);
+  box-shadow: 0 3px 10px rgba(14, 52, 92, 0.26);
 }
 
 .rc-shortcut-hint.struggle {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.94) 0%, rgba(217, 119, 6, 0.94) 100%);
-  border: 2.5px solid #fef3c7;
-  color: #291404;
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.45),
-    0 4px 0 rgba(120, 53, 15, 0.48);
+  background: rgba(217, 119, 6, 0.88);
+  backdrop-filter: blur(8px);
+  border: 2px solid rgba(254, 243, 199, 0.88);
+  color: #fffdf8;
+  box-shadow: 0 3px 10px rgba(120, 53, 15, 0.28);
 }
 
 .rc-shortcut-hint.blocked {
@@ -1036,18 +1030,18 @@ body,
 /* ==================== SHARED COUNTDOWN, WHISPER & TRICK BANNER ==================== */
 .rc-whisper {
   position: fixed;
-  top: 92px;
+  top: 86px;
   left: 50%;
   transform: translateX(-50%);
-  max-width: min(560px, calc(100vw - 32px));
-  background: linear-gradient(180deg, rgba(255, 253, 248, 0.96) 0%, rgba(246, 238, 218, 0.94) 100%);
-  backdrop-filter: blur(12px);
-  border: 3px solid #ffffff;
-  color: #1f2b33;
-  padding: 7.5px 19px;
+  max-width: min(460px, calc(100vw - 32px));
+  background: rgba(251, 247, 238, 0.9);
+  backdrop-filter: blur(10px);
+  border: 2px solid rgba(122, 162, 108, 0.65);
+  color: #343d38;
+  padding: 5.5px 15px;
   border-radius: 999px;
-  font-size: 13px;
-  font-weight: 900;
+  font-size: 12px;
+  font-weight: 800;
   text-align: center;
   box-shadow:
     inset 0 2px 0 #ffffff,
@@ -1238,16 +1232,15 @@ body,
 
 .rc-bounty-pill,
 .rc-event-pill {
-  padding: 5.5px 13px;
-  border-radius: 12px;
-  transform: skewX(-5deg);
-  background: linear-gradient(180deg, rgba(255, 253, 248, 0.94) 0%, rgba(246, 238, 218, 0.92) 100%);
-  backdrop-filter: blur(10px);
-  border: 2.5px solid #ffffff;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 253, 248, 0.84);
+  backdrop-filter: blur(8px);
+  border: 2px solid rgba(255, 255, 255, 0.88);
   color: #1f2b33;
-  font-size: 11.5px;
-  font-weight: 900;
-  box-shadow: inset 0 1.5px 0 #ffffff, 0 4px 0 rgba(30, 42, 52, 0.28);
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 3px 10px rgba(30, 42, 52, 0.18);
 }
 
 .rc-bounty-pill.done {
@@ -1257,10 +1250,10 @@ body,
 }
 
 .rc-event-pill {
-  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
-  border-color: #ffffff;
+  background: rgba(108, 168, 198, 0.88);
+  border-color: rgba(255, 253, 248, 0.92);
   color: #fffdf8;
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), 0 4px 0 rgba(10, 62, 102, 0.42);
+  box-shadow: 0 3px 10px rgba(42, 72, 92, 0.22);
 }
 
 /* TOP-CENTER: Mario-Kart Spinning Sunburst Item Roulette Orb */
@@ -1888,21 +1881,31 @@ body,
 /* BOTTOM-CENTER: Sleek Sunlit Key Hint Bar (Generous gap from Bottom-Left & Minimap at 1280px!) */
 .rc-keybar {
   position: fixed;
-  bottom: 18px;
+  bottom: 14px;
   left: 55.5%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4.5px 11px;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(16, 26, 36, 0.72);
+  background: rgba(16, 26, 36, 0.62);
   backdrop-filter: blur(8px);
-  border: 2px solid rgba(255, 253, 248, 0.48);
+  border: 1.5px solid rgba(255, 253, 248, 0.36);
   font-size: 10px;
   font-weight: 800;
-  color: rgba(255, 253, 248, 0.92);
+  color: rgba(255, 253, 248, 0.88);
   white-space: nowrap;
+  pointer-events: auto;
+  transition: opacity 0.45s ease;
+}
+
+.rc-keybar.faded {
+  opacity: 0.08;
+}
+
+.rc-keybar.faded:hover {
+  opacity: 0.92;
 }
 
 .rc-keybar kbd {
@@ -3800,18 +3803,17 @@ body,
 .rc-standings {
   pointer-events: auto;
   position: fixed;
-  top: 64px;
-  right: 20px;
-  width: 206px;
-  padding: 6px 7px 7px;
-  border-radius: 16px;
-  background: linear-gradient(175deg, rgba(18, 28, 38, 0.8) 0%, rgba(12, 20, 30, 0.86) 100%);
+  top: 62px;
+  right: 18px;
+  width: 186px;
+  padding: 5px 6px 6px;
+  border-radius: 14px;
+  background: linear-gradient(175deg, rgba(48, 58, 52, 0.62) 0%, rgba(36, 46, 42, 0.7) 100%);
   backdrop-filter: blur(10px);
-  border: 2.5px solid rgba(255, 253, 248, 0.88);
+  border: 2px solid rgba(251, 247, 238, 0.82);
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.22),
-    0 5px 0 rgba(10, 16, 24, 0.38),
-    0 12px 24px rgba(10, 16, 24, 0.24);
+    inset 0 1px 0 rgba(255, 253, 246, 0.22),
+    0 6px 18px rgba(36, 46, 40, 0.18);
   color: #fffdf8;
   z-index: 26;
   display: flex;

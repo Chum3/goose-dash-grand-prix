@@ -178,6 +178,7 @@ export class RaceHud {
   private standingsList!: HTMLElement;
   private standingsToggleBtn!: HTMLButtonElement;
   private standings2pList!: HTMLElement;
+  private keybarEl!: HTMLElement;
   private standingsCollapsed = false;
   private lastStandingsKey = '';
   private standingsRowPools = new WeakMap<
@@ -517,8 +518,8 @@ export class RaceHud {
           </div>
         </div>
 
-        <!-- Bottom-Center: Ultra-Clean Dark-Ink Key Hint Bar -->
-        <div class="rc-keybar">
+        <!-- Bottom-Center: Ultra-Clean Dark-Ink Key Hint Bar (auto-fades after 5s of racing!) -->
+        <div class="rc-keybar" id="rc-keybar">
           <span><kbd>WASD</kbd>转向</span>
           <span><kbd>L/Shift</kbd>拍打加速</span>
           <span><kbd>F/I</kbd>滑铲/压弯</span>
@@ -663,6 +664,7 @@ export class RaceHud {
     this.standingsList = this.root.querySelector('#rc-st-list')!;
     this.standingsToggleBtn = this.root.querySelector('#rc-st-toggle')!;
     this.standings2pList = this.root.querySelector('#rc-st-list-2p')!;
+    this.keybarEl = this.root.querySelector('#rc-keybar')!;
     this.finishModal = this.root.querySelector('#rc-finish-modal')!;
     this.onlineCard = this.root.querySelector('#rc-online-card')!;
     this.onlineSetupEl = this.root.querySelector('#rc-online-setup')!;
@@ -1131,7 +1133,12 @@ export class RaceHud {
       this.bountyPill.classList.add('hidden');
     }
 
-    if (snap.activeEventLabel) {
+    this.keybarEl.classList.toggle('faded', snap.phase === 'racing' && snap.raceTime > 4.8);
+
+    const showEventPill =
+      Boolean(snap.activeEventLabel) &&
+      (snap.raceTime < 4.5 || !snap.activeEventLabel!.includes('经典欢乐大乱斗'));
+    if (showEventPill && snap.activeEventLabel) {
       this.eventPill.textContent = snap.activeEventLabel;
       this.eventPill.classList.remove('hidden');
     } else {
@@ -1546,7 +1553,7 @@ export class RaceHud {
     if (this.whisperTimer) window.clearTimeout(this.whisperTimer);
     this.whisperTimer = window.setTimeout(() => {
       this.whisperEl.classList.add('hidden');
-    }, 3400);
+    }, 2400);
   }
 
   public showFinish(summary: RaceFinishSummary): void {

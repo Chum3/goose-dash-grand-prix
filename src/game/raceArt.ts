@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { denimMat, fabricMat, foliagePbrMat, glossMat, matteMat, metalMat, plasterPbrMat, plushMat, woodPbrMat, woolMat } from './gooseArt';
+import { denimMat, fabricMat, foliagePbrMat, glossMat, matteMat, metalMat, plasterPbrMat, plushMat, stonePbrMat, woodPbrMat, woolMat } from './gooseArt';
 import { getKnitFabricNormalMap } from './pbrTextures';
 import { buildExtraAnimalBody, ExtraAnimalSpecies } from './extraAnimalsArt';
 
@@ -2340,30 +2340,30 @@ export function createShortcutSignMesh(icon: string, label: string, bgHex: strin
   c.height = subLabel ? 192 : 148;
   const ctx = c.getContext('2d')!;
 
-  // Glossy candy-arcade badge board with crisp cream border & subtle top specular highlight
-  ctx.fillStyle = bgHex;
-  ctx.strokeStyle = '#fffdf8';
+  // Healing Untitled-Goose-Game matte cream-paper village signboard with soft pastel header band!
+  ctx.fillStyle = '#fbf7ee';
+  ctx.strokeStyle = bgHex;
   ctx.lineWidth = 14;
   ctx.beginPath();
-  ctx.roundRect(14, 14, c.width - 28, c.height - 28, 42);
+  ctx.roundRect(14, 14, c.width - 28, c.height - 28, 38);
   ctx.fill();
   ctx.stroke();
 
-  // Top glossy sheen strip
+  // Soft pastel accent header band across top half
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(22, 22, c.width - 44, (c.height - 44) * 0.44, 32);
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.roundRect(22, 22, c.width - 44, subLabel ? 96 : c.height - 44, 28);
+  ctx.fillStyle = bgHex;
   ctx.fill();
   ctx.restore();
 
   const mainY = subLabel ? 72 : c.height * 0.52;
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 56px "Microsoft YaHei", system-ui, sans-serif';
+  ctx.fillStyle = '#fffdf8';
+  ctx.font = '900 52px "Microsoft YaHei", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.shadowColor = 'rgba(0,0,0,0.35)';
-  ctx.shadowBlur = 6;
+  ctx.shadowColor = 'rgba(32,42,38,0.22)';
+  ctx.shadowBlur = 4;
   ctx.shadowOffsetY = 3;
   ctx.fillText(`${icon} ${label}`, c.width / 2, mainY, c.width - 64);
 
@@ -2466,34 +2466,50 @@ export function createUpdraftColumnMesh(): THREE.Group {
 
 export function createSkyBoostRingMesh(): THREE.Group {
   const g = new THREE.Group();
-  const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xffd75e,
-    emissive: 0xf7a428,
-    emissiveIntensity: 0.85,
-    roughness: 0.2,
-    metalness: 0.5,
-  });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.25, 0.2, 12, 32), goldMat);
-  g.add(ring);
+  const brassMat = metalMat(0xf0c966, 0.28, 0.55);
+  const creamMat = matteMat(0xfcf6e8, 0.72);
+  const wingMat = plushMat(0xfffdf8, 0.8);
+  const sageMat = matteMat(0x7ca86b, 0.78);
 
-  // Inner shimmering cyan chevron vortex disc
+  // Double-beaded warm antique-brass & cream storybook halo ring!
+  const outerRing = new THREE.Mesh(new THREE.TorusGeometry(2.28, 0.16, 12, 36), brassMat);
+  const innerRim = new THREE.Mesh(new THREE.TorusGeometry(2.04, 0.08, 10, 32), creamMat);
+  g.add(outerRing, innerRim);
+
+  // Soft sunlit pastel sky shimmer ring inside
   const inner = new THREE.Mesh(
-    new THREE.RingGeometry(1.4, 2.02, 24),
+    new THREE.RingGeometry(1.48, 1.98, 28),
     new THREE.MeshBasicMaterial({
-      color: 0x9cf7ff,
+      color: 0xfef3c7,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.32,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
   );
   g.add(inner);
 
-  // 4 floating winged speed chevrons around the ring rim
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2;
-    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), metalMat(0xfff1a8, 0.15, 0.7));
-    star.position.set(Math.cos(a) * 2.55, Math.sin(a) * 2.55, 0);
+  // Sculpted feathered goose-wing ornaments flanking left & right of the ring!
+  [-1, 1].forEach((side) => {
+    const wg = new THREE.Group();
+    wg.position.set(side * 2.48, 0.12, 0);
+    for (let f = 0; f < 3; f++) {
+      const feather = new THREE.Mesh(new THREE.CapsuleGeometry(0.14 - f * 0.02, 0.65 - f * 0.12, 6, 10), wingMat);
+      feather.scale.set(1.0, 1.0, 0.35);
+      feather.position.set(side * (0.28 + f * 0.08), 0.28 - f * 0.24, 0);
+      feather.rotation.z = side * (-0.95 - f * 0.22);
+      wg.add(feather);
+    }
+    const clasp = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), sageMat);
+    wg.add(clasp);
+    g.add(wg);
+  });
+
+  // 6 warm golden star studs around the halo
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), brassMat);
+    star.position.set(Math.cos(a) * 2.38, Math.sin(a) * 2.38, 0);
     g.add(star);
   }
   return g;
@@ -2528,42 +2544,63 @@ export function createTornadoItemMesh(): THREE.Group {
   }
   return g;
 }
-// ==================== COMEDY CHAOS TRACK CONTRAPTIONS ====================
+// ==================== HAND-CRAFTED STORYBOOK TRACK CONTRAPTIONS ====================
 export function createSweeperBarMesh(): { root: THREE.Group; arm: THREE.Group } {
   const root = new THREE.Group();
-  const baseMat = metalMat(0x3a424d, 0.35, 0.6);
-  const redGloss = glossMat(0xe04238, 0.18);
-  const creamMat = glossMat(0xfff9eb, 0.25);
-  const goldMat = metalMat(0xf5c842, 0.2, 0.8);
+  const stoneBase = stonePbrMat(0xa5a096);
+  const woodMat = woodPbrMat(0xc89a6a);
+  const coralMat = matteMat(0xd46a5a, 0.56);
+  const creamMat = matteMat(0xfbf5e8, 0.72);
+  const brassMat = metalMat(0xe5bf5e, 0.3, 0.55);
 
-  // Sturdy central carnival turntable pedestal
-  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 1.35, 16), baseMat);
-  ped.position.y = 0.68;
+  // Carved Stone & Timber Village Fairground Turntable Base with Scalloped Tent Cap!
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.88, 0.34, 8), stoneBase);
+  plinth.position.y = 0.17;
+  plinth.castShadow = true;
+  plinth.receiveShadow = true;
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.58, 1.05, 14), woodMat);
+  ped.position.y = 0.84;
   ped.castShadow = true;
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.58, 16, 12), goldMat);
-  cap.position.y = 1.36;
-  root.add(ped, cap);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.08, 8, 18), brassMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = 1.32;
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.72, 0.56, 12), coralMat);
+  roof.position.y = 1.64;
+  roof.castShadow = true;
+  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), brassMat);
+  finial.position.y = 1.98;
+  root.add(plinth, ped, collar, roof, finial);
 
-  // Rotating candy-striped slapstick sweeper arm with TWO oversized red boxing-glove pads!
+  // Rotating Barber-Pole Wooden Sweeper Arms with Sculpted Padded Boxing-Glove Bumpers (with Thumb + Lace Cuff!)
   const arm = new THREE.Group();
-  arm.position.y = 0.88;
-  for (let side of [-1, 1]) {
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 3.6, 12), side > 0 ? redGloss : creamMat);
+  arm.position.y = 0.9;
+  for (const side of [-1, 1]) {
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 3.55, 12), woodMat);
     beam.rotation.z = Math.PI / 2;
-    beam.position.x = side * 1.85;
+    beam.position.x = side * 1.82;
     beam.castShadow = true;
-    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.1, 12), side > 0 ? creamMat : redGloss);
-    stripe.rotation.z = Math.PI / 2;
-    stripe.position.x = side * 1.85;
-    // Giant puffy cartoon boxing-glove bumper at the tip!
-    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.56, 16, 14), redGloss);
-    glove.scale.set(1.25, 0.95, 1.05);
+    // Alternating painted fairground stripes along beam
+    [1.15, 2.35].forEach((sx) => {
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.42, 12), creamMat);
+      band.rotation.z = Math.PI / 2;
+      band.position.x = side * sx;
+      arm.add(band);
+    });
+    // Sculpted plush boxing-glove bumper: main fist + side thumb lobe + padded wristband + brass rivets!
+    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.54, 18, 14), coralMat);
+    glove.scale.set(1.22, 0.96, 1.06);
     glove.position.set(side * 3.85, 0, 0);
     glove.castShadow = true;
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.26, 14), creamMat);
+    const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), coralMat);
+    thumb.scale.set(1.15, 0.85, 0.85);
+    thumb.position.set(side * 3.68, 0.14, side * 0.42);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.35, 0.34, 14), creamMat);
     cuff.rotation.z = Math.PI / 2;
-    cuff.position.set(side * 3.3, 0, 0);
-    arm.add(beam, stripe, glove, cuff);
+    cuff.position.set(side * 3.24, 0, 0);
+    const cuffTrim = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.045, 8, 16), brassMat);
+    cuffTrim.rotation.y = Math.PI / 2;
+    cuffTrim.position.set(side * 3.08, 0, 0);
+    arm.add(beam, glove, thumb, cuff, cuffTrim);
   }
   root.add(arm);
   return { root, arm };
@@ -2571,84 +2608,177 @@ export function createSweeperBarMesh(): { root: THREE.Group; arm: THREE.Group } 
 
 export function createWhoopeeCushionMesh(): THREE.Group {
   const g = new THREE.Group();
-  const magenta = glossMat(0xe8488a, 0.24);
-  const rim = glossMat(0xc42d6e, 0.3);
-  // Plump squishable pink whoopee cushion body
-  const pad = new THREE.Mesh(new THREE.SphereGeometry(1.18, 22, 14), magenta);
-  pad.scale.set(1.0, 0.26, 1.05);
-  pad.position.y = 0.22;
+  const roseMat = matteMat(0xde8294, 0.66);
+  const rimMat = matteMat(0xc4677b, 0.72);
+  const creamMat = matteMat(0xfdf7ea, 0.76);
+  const brassMat = metalMat(0xe5c166, 0.34, 0.5);
+
+  // Plump Quilted Ribbed Vintage Circus Cushion with Stitched Piping Seam!
+  const bodyGeo = new THREE.SphereGeometry(1.18, 24, 14);
+  const bp = bodyGeo.attributes.position;
+  for (let i = 0; i < bp.count; i++) {
+    const vx = bp.getX(i);
+    const vy = bp.getY(i);
+    const vz = bp.getZ(i);
+    const ang = Math.atan2(vz, vx);
+    const pleat = 1.0 + Math.sin(ang * 10) * 0.045;
+    bp.setXYZ(i, vx * pleat, vy * 0.28, vz * 1.04 * pleat);
+  }
+  bodyGeo.computeVertexNormals();
+  const pad = new THREE.Mesh(bodyGeo, roseMat);
+  pad.position.y = 0.23;
   pad.castShadow = true;
   pad.receiveShadow = true;
-  // Flappy rubber tail nozzle
-  const nozzle = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.1, 0.56, 2, 0.04), rim);
-  nozzle.position.set(0, 0.14, -1.25);
-  // Comic star emblem on top
-  const emblem = new THREE.Mesh(
-    new THREE.CircleGeometry(0.48, 16),
-    new THREE.MeshBasicMaterial({ color: 0xffe066 }),
-  );
-  emblem.rotation.x = -Math.PI / 2;
-  emblem.position.y = 0.535;
-  g.add(pad, nozzle, emblem);
+
+  // Rolled cream stitched piping around the cushion waist
+  const piping = new THREE.Mesh(new THREE.TorusGeometry(1.16, 0.055, 8, 28), creamMat);
+  piping.rotation.x = Math.PI / 2;
+  piping.scale.set(1.0, 1.04, 1.0);
+  piping.position.y = 0.21;
+
+  // Tapered fluted rubber puff-nozzle + brass collar ring!
+  const nozzle = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.11, 0.58, 3, 0.045), rimMat);
+  nozzle.position.set(0, 0.15, -1.26);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.035, 8, 14), brassMat);
+  collar.position.set(0, 0.16, -1.04);
+
+  // Layered storybook cream-and-buttercup medallion button in center!
+  const medOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.48, 0.06, 18), creamMat);
+  medOuter.position.y = 0.54;
+  const medCenter = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.08, 16), matteMat(0xf4cf6b, 0.58));
+  medCenter.position.y = 0.555;
+  const button = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), rimMat);
+  button.scale.set(1, 0.45, 1);
+  button.position.y = 0.6;
+
+  g.add(pad, piping, nozzle, collar, medOuter, medCenter, button);
   return g;
 }
 
 export function createMysteryGateMesh(): THREE.Group {
   const g = new THREE.Group();
-  const purple = glossMat(0x7c3aed, 0.28);
-  const gold = metalMat(0xfacc15, 0.2, 0.8);
-  const cream = matteMat(0xfffbeb, 0.72);
-  [-1.75, 1.75].forEach((px) => {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 3.6, 12), purple);
-    post.position.set(px, 1.8, 0);
+  const woodPost = woodPbrMat(0xb88b62);
+  const stoneFoot = stonePbrMat(0xa6a095);
+  const lavender = matteMat(0x9a8ab8, 0.68);
+  const brass = metalMat(0xe8c468, 0.32, 0.52);
+  const cream = matteMat(0xfbf6ea, 0.78);
+  const ivyMat = foliagePbrMat(0x6c9c58);
+
+  // Charming Storybook English-Garden Pergola Fortune Arch with Stone Plinths, Climbing Ivy & Paper Lanterns!
+  [-1.78, 1.78].forEach((px, pIdx) => {
+    const plinth = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.62, 0.76, 2, 0.07), stoneFoot);
+    plinth.position.set(px, 0.31, 0);
+    plinth.castShadow = true;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 3.25, 12), woodPost);
+    post.position.set(px, 2.0, 0);
     post.castShadow = true;
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.45, 12), gold);
-    band.position.set(px, 2.2, 0);
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), gold);
-    orb.position.set(px, 3.72, 0);
-    g.add(post, band, orb);
+    const cap = new THREE.Mesh(new RoundedBoxGeometry(0.64, 0.22, 0.64, 2, 0.05), cream);
+    cap.position.set(px, 3.66, 0);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), brass);
+    orb.position.set(px, 3.92, 0);
+    // Climbing woodland ivy leaves hugging each pillar
+    for (let iv = 0; iv < 4; iv++) {
+      const a = iv * 1.6 + pIdx * 1.2;
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), ivyMat);
+      leaf.scale.set(1.2, 0.75, 0.85);
+      leaf.position.set(px + Math.cos(a) * 0.26, 0.9 + iv * 0.68, Math.sin(a) * 0.26);
+      g.add(leaf);
+    }
+    g.add(plinth, post, cap, orb);
   });
-  const arch = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.22, 10, 24, Math.PI), cream);
-  arch.position.y = 3.2;
-  // Translucent shimmering rainbow curtain inside the mystery gate!
+
+  // Double-curved wooden garden pergola arch with warm hanging paper lanterns!
+  const archOuter = new THREE.Mesh(new THREE.TorusGeometry(1.78, 0.2, 10, 26, Math.PI), cream);
+  archOuter.position.y = 3.22;
+  archOuter.castShadow = true;
+  const archTrim = new THREE.Mesh(new THREE.TorusGeometry(1.56, 0.09, 8, 22, Math.PI), lavender);
+  archTrim.position.y = 3.22;
+  g.add(archOuter, archTrim);
+
+  // 3 soft glowing warm-cream paper lanterns suspended under the arch
+  const lanGlow = new THREE.MeshStandardMaterial({
+    color: 0xfff5d4,
+    emissive: 0xf4c45c,
+    emissiveIntensity: 1.15,
+    roughness: 0.4,
+  });
+  [-0.95, 0, 0.95].forEach((lx, i) => {
+    const ly = 3.22 + Math.sqrt(Math.max(0.1, 1.56 * 1.56 - lx * lx)) - 0.42;
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.35, 6), woodPost);
+    cord.position.set(lx, ly + 0.24, 0);
+    const lan = new THREE.Mesh(new THREE.SphereGeometry(0.22 + (i === 1 ? 0.05 : 0), 12, 10), lanGlow);
+    lan.scale.set(1, 1.18, 1);
+    lan.position.set(lx, ly, 0);
+    g.add(cord, lan);
+  });
+
+  // Soft pastel lavender-cream gossamer silk curtain fluttering inside the arch!
   const curtain = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.2, 3.1),
+    new THREE.PlaneGeometry(3.05, 3.05),
     new THREE.MeshBasicMaterial({
-      color: 0xc084fc,
+      color: 0xd8c8f0,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.22,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
   );
   curtain.position.y = 1.65;
-  g.add(arch, curtain);
+  g.add(curtain);
   return g;
 }
 
 export function createCheeseWheelMesh(): THREE.Group {
   const g = new THREE.Group();
-  const cheese = glossMat(0xf7c942, 0.35);
-  const rind = matteMat(0xd99226, 0.75);
-  const holeMat = matteMat(0xc47e18, 0.88);
-  const wheel = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.72, 22), cheese);
+  const cheese = matteMat(0xf2cf66, 0.52);
+  const rind = plasterPbrMat(0xd69b42);
+  const waxBand = fabricMat(0xc95e4c);
+  const holeMat = matteMat(0xc48b2c, 0.85);
+  const creamMat = matteMat(0xfcf6e8, 0.76);
+
+  // Artisan Beveled Farmhouse Swiss Cheese Wheel with Waxed Rind & Red Village Dairy Ribbon!
+  const wheel = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.02, 0.76, 26), cheese);
   wheel.rotation.z = Math.PI / 2;
   wheel.castShadow = true;
-  const band = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.08, 8, 22), rind);
-  band.rotation.y = Math.PI / 2;
-  g.add(wheel, band);
-  // Cute Swiss cheese dimples on both flat sides!
+  wheel.receiveShadow = true;
+
+  // Dual beveled waxed crust rims on both outer edges + red vintage farmhouse belly band!
+  [-0.36, 0.36].forEach((rx) => {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.01, 0.075, 8, 26), rind);
+    rim.rotation.y = Math.PI / 2;
+    rim.position.x = rx;
+    g.add(rim);
+  });
+  const bellyBand = new THREE.Mesh(new THREE.CylinderGeometry(1.045, 1.045, 0.26, 26, 1, true), waxBand);
+  bellyBand.rotation.z = Math.PI / 2;
+  g.add(wheel, bellyBand);
+
+  // Cream vintage dairy stamp medallion on both flat faces + recessed Swiss cheese craters!
+  [-0.388, 0.388].forEach((fx) => {
+    const stamp = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.02, 18), creamMat);
+    stamp.rotation.z = Math.PI / 2;
+    stamp.position.x = fx;
+    const stampRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.025, 6, 18), waxBand);
+    stampRim.rotation.y = Math.PI / 2;
+    stampRim.position.x = fx + Math.sign(fx) * 0.008;
+    g.add(stamp, stampRim);
+  });
   [
-    [0.37, 0.32, 0.34, 0.18],
-    [0.37, -0.28, 0.18, 0.14],
-    [0.37, 0.05, -0.42, 0.21],
-    [-0.37, 0.24, -0.28, 0.19],
-    [-0.37, -0.32, 0.25, 0.16],
+    [0.375, 0.44, 0.4, 0.17],
+    [0.375, -0.46, 0.22, 0.14],
+    [0.375, 0.12, -0.58, 0.2],
+    [0.375, -0.32, -0.48, 0.13],
+    [-0.375, 0.4, -0.42, 0.19],
+    [-0.375, -0.45, 0.35, 0.16],
+    [-0.375, -0.1, 0.62, 0.14],
   ].forEach(([hx, hy, hz, r]) => {
     const hole = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), holeMat);
-    hole.scale.set(0.3, 1, 1);
+    hole.scale.set(0.28, 1, 1);
     hole.position.set(hx, hy, hz);
-    g.add(hole);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(r * 0.96, 0.022, 6, 12), rind);
+    lip.rotation.y = Math.PI / 2;
+    lip.position.set(hx + Math.sign(hx) * 0.01, hy, hz);
+    g.add(hole, lip);
   });
   return g;
 }

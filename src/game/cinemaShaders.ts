@@ -61,31 +61,29 @@ const CinemaGradeShader = {
       if (!(col.b >= 0.0 && col.b < 64.0)) col.b = 0.5;
       col = clamp(col, vec3(0.0), vec3(4.0));
 
-      // Safe HDR-preserving filmic micro-contrast S-curve!
-      // NEVER evaluate x*x*(3-2*x) above 1.0 (where 3-2x turns negative and creates purple/magenta artifacts!).
+      // Safe HDR-preserving soft storybook micro-contrast (gentle Untitled-Goose-Game airiness!)
       vec3 c01 = clamp(col, vec3(0.0), vec3(1.0));
       vec3 hdrExcess = max(col - vec3(1.0), vec3(0.0));
-      vec3 curved = mix(c01, c01 * c01 * (3.0 - 2.0 * c01), 0.22);
-      // Soft shoulder rolloff on HDR speculars above 1.0 so bright sunlight stays luminous & creamy!
-      col = curved + hdrExcess / (vec3(1.0) + hdrExcess * 0.85);
+      vec3 curved = mix(c01, c01 * c01 * (3.0 - 2.0 * c01), 0.10);
+      col = curved + hdrExcess / (vec3(1.0) + hdrExcess * 0.95);
 
-      // Nintendo / Studio Ghibli Vibrance boost (vivid lush greens, turquoise water, warm sunlit accents!)
+      // Gentle healing pastel vibrance (cohesive matte storybook pigments — ZERO harsh neon!)
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       float maxC = max(col.r, max(col.g, col.b));
       float minC = min(col.r, min(col.g, col.b));
       float sat = clamp(maxC - minC, 0.0, 1.0);
-      col = mix(vec3(luma), col, 1.0 + (1.0 - sat) * 0.24);
+      col = mix(vec3(luma), col, 1.0 + (1.0 - sat) * 0.09);
 
-      // Cinema Golden-Hour Split Toning: cool sapphire shadows vs champagne-gold highlights!
-      vec3 shadowTint = vec3(0.89, 0.96, 1.08);
-      vec3 highTint = mix(vec3(1.03, 1.01, 0.97), vec3(1.06, 1.02, 0.93), uWarmTone);
-      float hiMask = smoothstep(0.20, 0.82, luma);
+      // Soft airy morning pastel toning: lifted breezy sky shadows + creamy sunlit highlights!
+      vec3 shadowTint = vec3(0.96, 0.99, 1.03);
+      vec3 highTint = mix(vec3(1.02, 1.01, 0.985), vec3(1.04, 1.02, 0.965), uWarmTone);
+      float hiMask = smoothstep(0.18, 0.80, luma);
       col *= mix(shadowTint, highTint, hiMask);
 
-      // Subtle warm speed-edge sheen when turbo sprinting + soft cinematic lens vignette
+      // Soft warm sunlit sheen & whisper-light framing vignette
       float edgeMask = smoothstep(0.45, 0.96, dist);
-      col += vec3(0.12, 0.08, 0.03) * edgeMask * uSpeedFx * 0.35;
-      float vig = 1.0 - smoothstep(0.48, 0.99, dist) * 0.16;
+      col += vec3(0.08, 0.06, 0.03) * edgeMask * uSpeedFx * 0.25;
+      float vig = 1.0 - smoothstep(0.54, 1.02, dist) * 0.09;
       col *= vig;
 
       gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
@@ -118,10 +116,10 @@ export function createCinemaComposer(
   const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
 
-  // Half-resolution golden sun-glint bloom: 75% less GPU blur fillrate with 100% identical soft Pixar glow!
+  // Delicate storybook sunlit bloom (soft creamy highlights without harsh neon glare!)
   const bloomW = Math.max(1, Math.floor(width * 0.5));
   const bloomH = Math.max(1, Math.floor(height * 0.5));
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(bloomW, bloomH), 0.16, 0.44, 1.05);
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(bloomW, bloomH), 0.1, 0.4, 1.14);
   composer.addPass(bloomPass);
 
   const gradePass = new ShaderPass(CinemaGradeShader);
