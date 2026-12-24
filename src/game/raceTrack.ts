@@ -57,7 +57,8 @@ export type TrackThemeId =
   | 'autumn_farm'
   | 'snow_onsen'
   | 'desert_canyon'
-  | 'sakura_sky';
+  | 'sakura_sky'
+  | 'akina_pass';
 
 export interface TrackThemeMeta {
   id: TrackThemeId;
@@ -85,6 +86,7 @@ export const TRACK_THEME_LIST: TrackThemeId[] = [
   'snow_onsen',
   'desert_canyon',
   'sakura_sky',
+  'akina_pass',
 ];
 
 export const TRACK_THEMES: Record<TrackThemeId, TrackThemeMeta> = {
@@ -195,6 +197,24 @@ export const TRACK_THEMES: Record<TrackThemeId, TrackThemeMeta> = {
     slippery: false,
     lowGravity: true,
     speedBonus: 0.7,
+  },
+  akina_pass: {
+    id: 'akina_pass',
+    name: '秋名山五连发卡弯',
+    emoji: '🏔️',
+    tag: '排水渠过弯',
+    desc: '参考真实榛名山地形 · 山顶秋名湖水塔、五连发卡弯排水渠与藤原豆腐店！',
+    skyHex: 0x7ba4cc,
+    groundHex: 0x567850,
+    hillHexA: 0x5c7e5a,
+    hillHexB: 0x45634a,
+    roadHex: 0x5b636e,
+    curbHex: 0xdfe3e6,
+    waterHex: 0x4698b4,
+    fenceHex: 0xe6e8ea,
+    slippery: false,
+    lowGravity: false,
+    speedBonus: 0.65,
   },
 };
 
@@ -457,7 +477,7 @@ export interface StuntRamp {
 }
 
 export interface RoadSurfaceZone {
-  kind: 'washboard' | 'tri_crossing' | 'crosswind' | 'chicane_island';
+  kind: 'washboard' | 'tri_crossing' | 'crosswind' | 'chicane_island' | 'gutter_boost';
   sStart: number;
   sEnd: number;
   /** For tri_crossing: which side (+1 right / -1 left) holds the raised dry wooden bridge vs the swim water channel! */
@@ -1492,7 +1512,7 @@ function createBeachUmbrella(colorA: number): THREE.Group {
 
 // ==================== BESPOKE HAND-SCULPTED STORYBOOK LANDMARK BUILDERS FOR ALL 6 WORLDS ====================
 let treeSeedCounter = 1;
-function createTree(scale: number, color: number, style: 'round' | 'pine' | 'palm' | 'sakura' | 'cactus'): THREE.Group {
+function createTree(scale: number, color: number, style: 'round' | 'pine' | 'cedar' | 'palm' | 'sakura' | 'cactus'): THREE.Group {
   const g = new THREE.Group();
   const seed = (treeSeedCounter++ * 1.73) % 97.3;
   if (style !== 'palm') addWorldGroundAo(g, 1.65 * scale);
@@ -1603,7 +1623,7 @@ function createTree(scale: number, color: number, style: 'round' | 'pine' | 'pal
 
   const barkMat = woodPbrMat(style === 'sakura' ? 0x9e7a72 : 0xb88c66);
 
-  if (style === 'pine') {
+  if (style === 'pine' || style === 'cedar') {
     // Organic Scalloped-Bough Storybook Alpine Pine with Painted Foliage PBR & Sculpted Snow Drifts!
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * scale, 0.4 * scale, 2.4 * scale, 12), barkMat);
     trunk.position.y = 1.2 * scale;
@@ -1661,22 +1681,26 @@ function createTree(scale: number, color: number, style: 'round' | 'pine' | 'pal
       tier.castShadow = true;
       tier.receiveShadow = true;
 
-      // Sculpted wavy snow drift cap hugging each pine bough!
-      const capGeo = new THREE.SphereGeometry(r * 0.58 * scale, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.52);
-      const cp = capGeo.attributes.position;
-      for (let i = 0; i < cp.count; i++) {
-        const cx = cp.getX(i);
-        const cy = cp.getY(i);
-        const cz = cp.getZ(i);
-        const a = Math.atan2(cz, cx);
-        const wave = 1.0 + Math.sin(a * 7 + seed + tIdx) * 0.12;
-        cp.setXYZ(i, cx * wave, cy * 0.68, cz * wave);
+      if (style === 'pine') {
+        // Sculpted wavy snow drift cap hugging each winter pine bough!
+        const capGeo = new THREE.SphereGeometry(r * 0.58 * scale, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.52);
+        const cp = capGeo.attributes.position;
+        for (let i = 0; i < cp.count; i++) {
+          const cx = cp.getX(i);
+          const cy = cp.getY(i);
+          const cz = cp.getZ(i);
+          const a = Math.atan2(cz, cx);
+          const wave = 1.0 + Math.sin(a * 7 + seed + tIdx) * 0.12;
+          cp.setXYZ(i, cx * wave, cy * 0.68, cz * wave);
+        }
+        capGeo.computeVertexNormals();
+        const cap = new THREE.Mesh(capGeo, snowMat);
+        cap.position.y = (py + h * 0.54) * scale;
+        cap.rotation.y = rotOff;
+        g.add(tier, cap);
+      } else {
+        g.add(tier);
       }
-      capGeo.computeVertexNormals();
-      const cap = new THREE.Mesh(capGeo, snowMat);
-      cap.position.y = (py + h * 0.54) * scale;
-      cap.rotation.y = rotOff;
-      g.add(tier, cap);
     });
     return g;
   }
@@ -2858,6 +2882,36 @@ function getSplineForTheme(themeId: TrackThemeId): THREE.Vector3[] {
         [-26, 6.2, 76],
         [12, 3.8, 52],
       ]);
+    case 'akina_pass':
+      // Real-World Mount Haruna (榛名山 / 群马县道 33 号) Mountain Pass Topography:
+      // Wide-radius smooth U-turn 5 Consecutive Hairpins (R >= 18m -> ZERO road fold!) descending from y=18.8m to y=0.5m!
+      return scalePts([
+        [0, 11.4, 28],      // Summit Start beside Lake Haruna & Water Tower
+        [0, 11.1, -18],     // High-speed summit straight
+        [-22, 10.1, -56],   // Fast cedar S-curve entry
+        [-58, 9.0, -70],    // Fast mountain gorge sweep
+        [-90, 8.0, -56],    // Approach to Five Hairpins
+        [-106, 7.1, -42],   // Hairpin 1 entry
+        [-104, 6.4, -28],   // Hairpin 1 smooth U-apex
+        [-62, 5.7, -22],    // Hairpin 1 exit straight
+        [-48, 5.0, -12],    // Hairpin 2 entry
+        [-50, 4.4, 2],      // Hairpin 2 smooth U-apex
+        [-94, 3.8, 8],      // Hairpin 2 exit straight
+        [-108, 3.2, 18],    // Hairpin 3 entry
+        [-106, 2.6, 32],    // Hairpin 3 smooth U-apex
+        [-62, 2.1, 38],     // Hairpin 3 exit straight
+        [-48, 1.6, 48],     // Hairpin 4 entry
+        [-50, 1.2, 62],     // Hairpin 4 smooth U-apex
+        [-92, 0.8, 68],     // Hairpin 4 exit straight
+        [-104, 0.5, 80],    // Hairpin 5 entry
+        [-96, 0.3, 95],     // Hairpin 5 final valley U-apex
+        [-52, 0.3, 102],    // Valley straight past Fujiwara Tofu Shop
+        [-6, 0.5, 98],      // Mountain outlook straight
+        [34, 2.4, 82],      // Sweeping cedar ridge climb start
+        [52, 5.8, 54],      // Outer mountain ridge climb
+        [42, 9.2, 34],      // Approaching summit plateau
+        [18, 11.0, 36],     // Final curve back to Lake Haruna straight
+      ]);
     default:
       // English Lakeside Village: Rolling Stone Bridge Crest (+6.5m), Meadow S-Curves & Lakeside Straight!
       return scalePts([
@@ -3102,11 +3156,13 @@ export function buildRaceTrack(
   const groundCamUniform = { value: new THREE.Vector3(0, 5, 0) };
   const grassCenterUniform = { value: new THREE.Vector2(0, 0) };
   const grassFadeRangeUniform = { value: new THREE.Vector2(54, 78) };
-  const isRichSoilBiome = themeId === 'village' || themeId === 'autumn_farm';
+  const isRichSoilBiome = themeId === 'village' || themeId === 'autumn_farm' || themeId === 'akina_pass';
   const distantMeadowRgb =
     themeId === 'autumn_farm'
       ? new THREE.Color(0xc29c5a)
-      : new THREE.Color(0x7ca65c);
+      : themeId === 'akina_pass'
+        ? new THREE.Color(0x52724e)
+        : new THREE.Color(0x7ca65c);
   const surfFoams: { a: THREE.Mesh; b: THREE.Mesh; phase: number }[] = [];
   const animatedWaterShaders: THREE.ShaderMaterial[] = [];
   const animatedWaterMeshes: THREE.Mesh[] = [];
@@ -3780,9 +3836,15 @@ export function buildRaceTrack(
   const isFenceOpening = (sampleS: number, sideSign: number, worldPt?: THREE.Vector3): boolean =>
     isShortcutOpening(sampleS, sideSign, 16.0, worldPt);
   const postGeo = new RoundedBoxGeometry(0.24, 0.98, 0.24, 2, 0.03);
-  const postMat = themeId === 'autumn_farm' || themeId === 'desert_canyon'
-    ? woodPbrMat(0xebd2b0)
-    : matteMat(theme.fenceHex, 0.72);
+  const postMat = themeId === 'akina_pass'
+    ? metalMat(0x8894a0, 0.42, 0.56)
+    : themeId === 'autumn_farm' || themeId === 'desert_canyon'
+      ? woodPbrMat(0xebd2b0)
+      : matteMat(theme.fenceHex, 0.72);
+  const akinaBeamMat = themeId === 'akina_pass' ? metalMat(0xd6dee6, 0.32, 0.6) : postMat;
+  const akinaReflectorMat = themeId === 'akina_pass'
+    ? new THREE.MeshStandardMaterial({ color: 0xffc83b, emissive: 0xffa012, emissiveIntensity: 0.75, roughness: 0.25 })
+    : postMat;
   const pilingMat = woodPbrMat(0xb68a62);
   for (let i = 0; i < N; i += 4) {
     const f = samples[i];
@@ -3798,6 +3860,12 @@ export function buildRaceTrack(
       post.receiveShadow = true;
       root.add(post);
 
+      if (themeId === 'akina_pass' && i % 8 === 0) {
+        const refl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), akinaReflectorMat);
+        refl.position.set(p0.x, f.y + 1.04, p0.z);
+        root.add(refl);
+      }
+
       if (themeId === 'seaside_harbor' && i % 8 === 0) {
         const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, f.y + 1.4, 10), pilingMat);
         piling.position.set(p0.x, f.y * 0.5 - 0.3, p0.z);
@@ -3807,11 +3875,24 @@ export function buildRaceTrack(
 
       if (!isFenceOpening(fNext.s, sSign, p1)) {
         const segLen = p0.distanceTo(p1);
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, segLen), postMat);
-        rail.position.set((p0.x + p1.x) / 2, (f.y + fNext.y) / 2 + 0.72, (p0.z + p1.z) / 2);
-        rail.lookAt(p1.x, fNext.y + 0.72, p1.z);
-        rail.receiveShadow = true;
-        root.add(rail);
+        if (themeId === 'akina_pass') {
+          // Authentic Japanese Mountain Pass Galvanized Steel W-Beam Guardrail (双层银灰金属波形防撞护栏)!
+          const upperBeam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, segLen), akinaBeamMat);
+          upperBeam.position.set((p0.x + p1.x) / 2, (f.y + fNext.y) / 2 + 0.78, (p0.z + p1.z) / 2);
+          upperBeam.lookAt(p1.x, fNext.y + 0.78, p1.z);
+          upperBeam.receiveShadow = true;
+          const lowerBeam = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, segLen), akinaBeamMat);
+          lowerBeam.position.set((p0.x + p1.x) / 2, (f.y + fNext.y) / 2 + 0.44, (p0.z + p1.z) / 2);
+          lowerBeam.lookAt(p1.x, fNext.y + 0.44, p1.z);
+          lowerBeam.receiveShadow = true;
+          root.add(upperBeam, lowerBeam);
+        } else {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, segLen), postMat);
+          rail.position.set((p0.x + p1.x) / 2, (f.y + fNext.y) / 2 + 0.72, (p0.z + p1.z) / 2);
+          rail.lookAt(p1.x, fNext.y + 0.72, p1.z);
+          rail.receiveShadow = true;
+          root.add(rail);
+        }
       }
     });
   }
@@ -4335,6 +4416,261 @@ export function buildRaceTrack(
       sak.position.set(p.x, f.y, p.z);
       root.add(isle, sak);
       registerCollider(p.x, f.y, p.z, 1.25, 4.5, 'tree');
+    }
+  } else if (themeId === 'akina_pass') {
+    // ==================== REAL MOUNT HARUNA (秋名山 / 榛名山) BESPOKE LANDMARKS ====================
+    // 1. Iconic White Start Water Tower (秋名山起点白水塔) right beside the summit start straight!
+    const createAkinaWaterTower = (): THREE.Group => {
+      const g = new THREE.Group();
+      const concrete = plasterPbrMat(0xebeae4);
+      const darkSteel = metalMat(0x5a6570, 0.45, 0.55);
+      const redBand = matteMat(0xd64f42, 0.58);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.4, 2.2, 18), stonePbrMat(0x9a9c98));
+      base.position.y = 1.1;
+      base.castShadow = true;
+      base.receiveShadow = true;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 12.2, 18), concrete);
+      shaft.position.y = 8.2;
+      shaft.castShadow = true;
+      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(2.68, 2.68, 1.1, 18), redBand);
+      stripe.position.y = 12.6;
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(2.65, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), concrete);
+      dome.position.y = 14.2;
+      const catwalk = new THREE.Mesh(new THREE.TorusGeometry(2.95, 0.12, 8, 24), darkSteel);
+      catwalk.rotation.x = Math.PI / 2;
+      catwalk.position.y = 11.4;
+      const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.6, 6), darkSteel);
+      antenna.position.y = 17.2;
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), getLanternGlowMat());
+      beacon.position.y = 18.6;
+      g.add(base, shaft, stripe, dome, catwalk, antenna, beacon);
+      return g;
+    };
+
+    // 2. Iconic Fujiwara Tofu Shop (藤原豆腐店) with glowing shoji door, sign & roadside vending machine!
+    const createFujiwaraTofuShop = (): THREE.Group => {
+      const g = new THREE.Group();
+      const plaster = plasterPbrMat(0xf2ead8);
+      const darkWood = woodPbrMat(0x634832);
+      const roofSlate = shinglePbrMat(0x3f4a56);
+      const base = new THREE.Mesh(new RoundedBoxGeometry(9.2, 5.4, 6.2, 2, 0.08), plaster);
+      base.position.y = 2.7;
+      base.castShadow = true;
+      base.receiveShadow = true;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(7.2, 2.6, 4), roofSlate);
+      roof.position.y = 6.55;
+      roof.rotation.y = Math.PI / 4;
+      roof.scale.set(1.22, 1, 0.92);
+      roof.castShadow = true;
+      const awning = new THREE.Mesh(new RoundedBoxGeometry(9.6, 0.28, 1.7, 2, 0.04), darkWood);
+      awning.position.set(0, 2.85, 3.6);
+      awning.rotation.x = 0.24;
+      const doorGlow = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.2), getWinGlowMat());
+      doorGlow.position.set(-1.1, 1.25, 3.13);
+      for (let m = -2; m <= 2; m++) {
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.25, 0.08), darkWood);
+        mullion.position.set(-1.1 + m * 0.86, 1.25, 3.16);
+        g.add(mullion);
+      }
+      // Crisp Canvas Signboard: "藤原豆腐店（自家用）"
+      const sc = document.createElement('canvas');
+      sc.width = 512;
+      sc.height = 128;
+      const sctx = sc.getContext('2d')!;
+      sctx.fillStyle = '#fbf6e8';
+      sctx.fillRect(0, 0, 512, 128);
+      sctx.strokeStyle = '#3b2e24';
+      sctx.lineWidth = 10;
+      sctx.strokeRect(8, 8, 496, 112);
+      sctx.fillStyle = '#1d2228';
+      sctx.font = '900 66px "Microsoft YaHei", "PingFang SC", sans-serif';
+      sctx.textAlign = 'center';
+      sctx.textBaseline = 'middle';
+      sctx.fillText('藤原豆腐店', 256, 66);
+      const signTex = new THREE.CanvasTexture(sc);
+      signTex.colorSpace = THREE.SRGBColorSpace;
+      const signBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(5.6, 1.32, 0.16),
+        new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.52 }),
+      );
+      signBoard.position.set(-0.6, 4.15, 3.18);
+      // Classic Japanese blue roadside drinks vending machine beside the shop!
+      const vendBody = new THREE.Mesh(new RoundedBoxGeometry(1.45, 2.35, 1.05, 2, 0.06), matteMat(0x3a7ec4, 0.4));
+      vendBody.position.set(3.2, 1.18, 3.25);
+      vendBody.castShadow = true;
+      const vendGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 1.05), getWinGlowMat());
+      vendGlow.position.set(3.2, 1.55, 3.79);
+      g.add(base, roof, awning, doorGlow, signBoard, vendBody, vendGlow);
+      return g;
+    };
+
+    // 3. Yellow-Black Hairpin Chevron Warning Sign (`>>>`)
+    const createHairpinChevronSign = (flip = false): THREE.Group => {
+      const g = new THREE.Group();
+      const postMat = metalMat(0x7c8690, 0.45, 0.5);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 2.8, 8), postMat);
+      post.position.y = 1.4;
+      post.castShadow = true;
+      const board = new THREE.Mesh(new RoundedBoxGeometry(2.5, 0.96, 0.12, 2, 0.03), matteMat(0xf5c42e, 0.42));
+      board.position.y = 2.45;
+      board.castShadow = true;
+      const blackMat = matteMat(0x1f2428, 0.55);
+      for (let i = -1; i <= 1; i++) {
+        const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.15), blackMat);
+        topBar.position.set(i * 0.72, 2.6, 0);
+        topBar.rotation.z = flip ? 0.58 : -0.58;
+        const botBar = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.15), blackMat);
+        botBar.position.set(i * 0.72, 2.3, 0);
+        botBar.rotation.z = flip ? -0.58 : 0.58;
+        g.add(topBar, botBar);
+      }
+      g.add(post, board);
+      return g;
+    };
+
+    // 4. Orange-Hooded Roadside Convex Corner Mirror (秋名山弯道凸面镜)
+    const createConvexMirror = (): THREE.Group => {
+      const g = new THREE.Group();
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 3.4, 8), matteMat(0xeab308, 0.5));
+      pole.position.y = 1.7;
+      pole.castShadow = true;
+      const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.22, 18), matteMat(0xe86c2c, 0.42));
+      hood.rotation.x = Math.PI / 2;
+      hood.position.set(0, 3.15, 0.06);
+      const mirror = new THREE.Mesh(new THREE.SphereGeometry(0.54, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.35), metalMat(0xdce8f4, 0.08, 0.92));
+      mirror.rotation.x = Math.PI / 2;
+      mirror.position.set(0, 3.15, 0.12);
+      g.add(pole, hood, mirror);
+      return g;
+    };
+
+    // Place Water Tower near summit start (left side) & Fujiwara Tofu Shop in lower valley (right side)!
+    placeBeside(0.035, -14.2, createAkinaWaterTower(), false, 0, 3.5, 'building');
+    placeBeside(0.74, 15.6, createFujiwaraTofuShop(), true, 0, 4.6, 'building');
+
+    // Summit Lake Haruna (秋名湖 / 榛名湖) glistening beside the high start plateau!
+    const summitFrame = sampleAt(0.015 * totalLength);
+    const lakePos = summitFrame.point.clone().addScaledVector(summitFrame.right, 44.0);
+    if (isClearOfRoad(lakePos.x, lakePos.z, 28)) {
+      const lakeY = summitFrame.y - 0.55;
+      const lakeBasin = new THREE.Mesh(
+        new THREE.CylinderGeometry(31.5, 35.5, lakeY + 2.5, 28),
+        stonePbrMat(0x7c8674),
+      );
+      lakeBasin.position.set(lakePos.x, (lakeY - 2.5) * 0.5, lakePos.z);
+      lakeBasin.receiveShadow = true;
+      const lakeWaterMat = createStylizedRiverWaterMaterial(0x64bed4, 0x2f749c, waterSunDir, {
+        opacity: 0.92,
+        flowSpeed: 0.42,
+        shoreFoam: true,
+      });
+      animatedWaterShaders.push(lakeWaterMat);
+      const lakeWater = new THREE.Mesh(new THREE.CircleGeometry(29.8, 32), lakeWaterMat);
+      lakeWater.rotation.x = -Math.PI / 2;
+      lakeWater.position.set(lakePos.x, lakeY + 0.04, lakePos.z);
+      lakeWater.renderOrder = 2;
+      animatedWaterMeshes.push(lakeWater);
+      // Charming wooden lakeside jetty on Lake Haruna
+      const jetty = new THREE.Mesh(new RoundedBoxGeometry(3.4, 0.36, 9.5, 2, 0.06), woodPbrMat(0x9a744e));
+      jetty.position.set(lakePos.x - 24.5, lakeY + 0.35, lakePos.z);
+      jetty.rotation.y = Math.PI / 2;
+      jetty.castShadow = true;
+      root.add(lakeBasin, lakeWater, jetty);
+      registerCollider(lakePos.x, lakeY, lakePos.z, 26.0, 2.5, 'rock');
+    }
+
+    // Detect sharp hairpin apexes automatically & place Yellow-Black Chevron Signs + Convex Mirrors on the outside!
+    let lastSignS = -40;
+    for (let i = 0; i < samples.length; i += 6) {
+      const prevF = samples[(i - 4 + samples.length) % samples.length];
+      const curF = samples[i];
+      const nextF = samples[(i + 4) % samples.length];
+      const crossY = prevF.tangent.x * nextF.tangent.z - prevF.tangent.z * nextF.tangent.x;
+      if (Math.abs(crossY) > 0.24 && curF.s - lastSignS > 28) {
+        lastSignS = curF.s;
+        // Outside of the curve: if turning left (crossY > 0), outside is right (+1); if turning right, outside is left (-1)
+        const outsideSign = crossY > 0 ? -1 : 1;
+        const chev = createHairpinChevronSign(outsideSign < 0);
+        placeBeside(curF.s / totalLength, outsideSign * (halfWidth + 2.2), chev, true, 0, 0.5, 'pillar');
+        const mirror = createConvexMirror();
+        placeBeside(((curF.s + 8) % totalLength) / totalLength, outsideSign * (halfWidth + 2.1), mirror, true, 0.3, 0.4, 'pillar');
+      }
+    }
+
+    // Lush Snow-Free Japanese Cedar Pine Forest (榛名山翠绿杉树林) + Carved Mountain Cliff Walls (盘山石砌挡土墙 & 岩石山坡)!
+    const cliffRockMat = stonePbrMat(0x6d746e);
+    const cliffMossMat = foliagePbrMat(0x4b6e49);
+    const retainWallMat = stonePbrMat(0x8a918e);
+    for (let i = 0; i < samples.length; i += 6) {
+      const f = samples[i];
+      const fNext = samples[(i + 6) % samples.length];
+      // Build authentic mountain-side stepped concrete retaining wall + rising mossy cliffside rockface along the pass!
+      const wallSide = -1; // Inner mountain flank
+      const p0 = f.point.clone().addScaledVector(f.right, wallSide * (halfWidth + 4.4));
+      const p1 = fNext.point.clone().addScaledVector(fNext.right, wallSide * (halfWidth + 4.4));
+      if (isClearOfRoad(p0.x, p0.z, 2.2) && isClearOfRoad(p1.x, p1.z, 2.2) && !isFenceOpening(f.s, wallSide, p0)) {
+        const segLen = p0.distanceTo(p1);
+        if (segLen > 1.5 && segLen < 24) {
+          const wallH = 3.8 + (i % 3) * 0.9;
+          const wall = new THREE.Mesh(new THREE.BoxGeometry(2.6, wallH, segLen + 0.8), retainWallMat);
+          wall.position.set((p0.x + p1.x) * 0.5, (f.y + fNext.y) * 0.5 + wallH * 0.38, (p0.z + p1.z) * 0.5);
+          wall.lookAt(p1.x, fNext.y + wallH * 0.38, p1.z);
+          wall.castShadow = true;
+          wall.receiveShadow = true;
+          root.add(wall);
+          // Mossy cedar ridge crest crowning the retaining wall!
+          if (i % 12 === 0) {
+            const crestP = f.point.clone().addScaledVector(f.right, wallSide * (halfWidth + 9.2));
+            if (isClearOfRoad(crestP.x, crestP.z, 5.2)) {
+              const rockRidge = createSculptedRock(5.2 + (i % 4) * 1.4, i * 1.37, false, 0x677068);
+              rockRidge.scale.set(1.25, 1.45, 1.25);
+              rockRidge.position.set(crestP.x, f.y + 3.2, crestP.z);
+              const mossCap = createSculptedRock(4.2, i * 2.11, false, 0x486d48);
+              mossCap.scale.set(1.3, 0.55, 1.3);
+              mossCap.position.set(crestP.x, f.y + 7.2, crestP.z);
+              root.add(rockRidge, mossCap);
+              registerCollider(crestP.x, f.y, crestP.z, 4.2, 9.0, 'rock');
+            }
+          }
+        }
+      }
+      // On the outer downhill cliff edge, add sculpted volcanic basalt cliff buttresses under elevated mountain stretches!
+      if (f.y > 3.2 && i % 18 === 0) {
+        const dropP = f.point.clone().addScaledVector(f.right, halfWidth + 11.5);
+        if (isClearOfRoad(dropP.x, dropP.z, 5.5)) {
+          const buttress = createSculptedRock(4.6, i * 1.9, false, 0x626b66);
+          buttress.scale.set(1.2, Math.max(0.8, f.y * 0.22), 1.2);
+          buttress.position.set(dropP.x, Math.max(0, f.y * 0.42), dropP.z);
+          root.add(buttress);
+        }
+      }
+    }
+    void cliffRockMat;
+    void cliffMossMat;
+
+    // Towering Mid-Range Mount Haruna Volcanic Ridges framing the pass (strictly road-cleared!)
+    [
+      [-180, -140, 32, 34],
+      [-340, -60, 38, 42],
+      [-355, 95, 36, 38],
+      [-235, 345, 34, 34],
+      [185, 225, 34, 36],
+      [215, 25, 36, 40],
+      [145, -165, 32, 34],
+      [-35, -235, 36, 38],
+    ].forEach(([mx, mz, mr, mh], idx) => {
+      if (!isClearOfRoad(mx, mz, mr * 1.45 + 10)) return;
+      const peak = createRidgedMountain(mr, mh, 0x43604a, 0x527352, 0x6a8c62, idx * 2.4 + 0.9, false);
+      peak.position.set(mx, -2.5, mz);
+      root.add(peak);
+    });
+
+    // Dense Lush Snow-Free Japanese Cedar Forest (榛名山绿杉林) along both cliffside & valley slopes!
+    for (let k = 0; k < 68; k++) {
+      const u = (k + 0.28) / 68;
+      const side = k % 2 === 0 ? 14.4 + (k % 3) * 2.4 : -(14.8 + (k % 3) * 2.2);
+      const col = [0x396342, 0x46724c, 0x2f573b, 0x527d54][k % 4];
+      placeBeside(u, side, createTree(1.45 + (k % 3) * 0.24, col, 'cedar'), false, 0, 1.35, 'tree');
     }
   }
 
@@ -4909,6 +5245,12 @@ export function buildRaceTrack(
     addChicaneIsland(0.71);
     addWashboardZone(0.79, 0.86);
     addStuntRamp(0.91, 0.0, 6.0, 7.8, 2.2, 15.8);
+  } else if (themeId === 'akina_pass') {
+    // Authentic Mount Haruna: Drainage Gutter-Hook Boost along the 5 consecutive hairpins + Summit Canyon Crosswind + Stunt Ramps!
+    roadZones.push({ kind: 'gutter_boost', sStart: 0.22 * totalLength, sEnd: 0.68 * totalLength });
+    addStuntRamp(0.11, 0.0, 5.8, 7.6, 1.95, 14.8);
+    addCrosswindZone(0.76, 0.84, -1);
+    addStuntRamp(0.89, 0.0, 5.8, 7.6, 2.0, 15.0);
   } else {
     // sakura_sky: Soaring Low-Gravity Cloud Jumps + Sakura Petal Crosswinds + Sky Stream Crossing!
     addStuntRamp(0.12, 0.0, 6.2, 8.0, 2.3, 16.4);
@@ -4937,32 +5279,9 @@ export function buildRaceTrack(
     mudPuddles.push({ s, lateral: lat, pos, radius: rad });
   }
 
-  const hf = sampleAt(0.41 * totalLength);
-  const hoseCenter = hf.point.clone().addScaledVector(hf.right, 1.6);
-  const hoseRadius = 2.8;
-  const splashPoolMat = createStylizedRiverWaterMaterial(0x7ae2ea, 0x3b9ec2, waterSunDir, {
-    opacity: 0.84,
-    flowSpeed: 0.9,
-    shoreFoam: false,
-    isPuddle: true,
-  });
-  animatedWaterShaders.push(splashPoolMat);
-  const splashPool = new THREE.Mesh(new THREE.CircleGeometry(hoseRadius, 28), splashPoolMat);
-  splashPool.rotation.x = -Math.PI / 2;
-  splashPool.position.set(hoseCenter.x, hf.y + 0.082, hoseCenter.z);
-  splashPool.renderOrder = 2;
-  root.add(splashPool);
-  animatedWaterMeshes.push(splashPool);
-
-  const hoseOrigin = hf.point.clone().addScaledVector(hf.right, halfWidth + 1.6);
-  hoseOrigin.y = hf.y + 1.1;
-  const jetDrops: { m: THREE.Mesh; p: number }[] = [];
-  const dropMat = softWaterMat(theme.waterHex, 0.86);
-  for (let i = 0; i < 12; i++) {
-    const dm = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 7), dropMat);
-    root.add(dm);
-    jetDrops.push({ m: dm, p: i / 12 });
-  }
+  // Removed confusing floating garden-hose water spheres (`jetDrops`) across all tracks!
+  const hoseCenter = new THREE.Vector3(0, -999, 0);
+  const hoseRadius = 0;
 
   // ==================== 7. LOOT BARRELS, BASKETS, APPLES, ROLLING HAZARDS & CHICKENS/CRABS ====================
   const lootSpawns: LootSpawn[] = [];
@@ -6791,13 +7110,6 @@ export function buildRaceTrack(
         hb.mesh.rotation.z -= dt * 3.8 * velSign;
       }
 
-      for (const jd of jetDrops) {
-        jd.p = (jd.p + dt * 1.25) % 1;
-        const t = jd.p;
-        jd.m.position.lerpVectors(hoseOrigin, hoseCenter, t);
-        jd.m.position.y += Math.sin(t * Math.PI) * 2.2;
-      }
-
       for (const c of chickens) {
         if (c.stunTimer > 0) {
           c.stunTimer = Math.max(0, c.stunTimer - dt);
@@ -6857,7 +7169,6 @@ export function buildRaceTrack(
     ...lootSpawns.map((l) => l.mesh),
     ...apples.map((a) => a.mesh),
     ...hayBales.map((h) => h.mesh),
-    ...jetDrops.map((j) => j.m),
     ...chickens.map((c) => c.mesh),
     ...jumpPads.map((jp) => jp.mesh),
     ...mysteryGates.map((mg) => mg.mesh),

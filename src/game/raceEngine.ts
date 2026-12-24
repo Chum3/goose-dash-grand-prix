@@ -163,6 +163,7 @@ export interface PlayerHudUnit {
   canAirTrick: boolean;
   speedIntensity: number;
   nearShortcutHint: { text: string; affinity: EcoAffinity } | null;
+  activeStatuses: { text: string; tone: 'debuff' | 'rule' | 'buff' }[];
 }
 
 export interface LiveStandingEntry {
@@ -739,6 +740,19 @@ export class RaceEngine {
       this.rimLight.intensity = 0.48;
       this.fillLight.color.setHex(0x92c8ea);
       this.fillLight.intensity = 0.22;
+    } else if (themeId === 'akina_pass') {
+      // Mount Haruna Scenic Twilight Dusk — crisp readable indigo-gold mountain light (cozy & luminous, NEVER pitch dark!)
+      this.warmTone = 0.5;
+      this.sunLight.color.setHex(0xffdfc2);
+      this.sunLight.intensity = 2.28;
+      this.sunOffset.set(28, 12.2, -16);
+      this.hemiLight.color.setHex(0x8db6dc);
+      this.hemiLight.groundColor.setHex(0x4c6852);
+      this.hemiLight.intensity = 0.62;
+      this.rimLight.color.setHex(0xffd8a8);
+      this.rimLight.intensity = 0.56;
+      this.fillLight.color.setHex(0x88b0d8);
+      this.fillLight.intensity = 0.28;
     } else if (themeId === 'sakura_sky') {
       this.warmTone = 0.52;
       this.sunLight.color.setHex(0xffeed4);
@@ -985,7 +999,7 @@ export class RaceEngine {
     this.bounty = { ...pick, progress: 0, done: false };
     this.setArchLanterns(0);
     const onlineTag = this.onlinePlayersInRace.length > 1 ? `🌐 ${this.onlinePlayersInRace.length}人联机开赛！` : '';
-    this.cb.onWhisper(`${onlineTag}${rolledMutator.emoji} 本局规则【${rolledMutator.name}】：${rolledMutator.desc}`);
+    this.cb.onWhisper(`${onlineTag}${rolledMutator.emoji} 本局奇遇【${rolledMutator.name}】：${rolledMutator.desc}`);
     this.emitHud();
   }
 
@@ -1035,18 +1049,15 @@ export class RaceEngine {
   public triggerAnimalSlap(r: RacerState): void {
     if (r.finished || r.bubbleTimer > 0 || r.spinTimer > 0 || r.ridingTarget || r.diveTimer > 0) return;
     if (r.zenSilenceTimer > 0) {
-      if (r.playerSlot > 0) this.cb.onWhisper('🍊 进入卡皮巴拉的佛系结界啦！心平气和暂时无法拍打冲刺～');
+      if (r.playerSlot > 0) this.cb.onWhisper('⚠️ 佛系沉默中：暂时无法拍打冲刺！');
       return;
     }
     if (r.frostLockTimer > 0) {
-      if (r.playerSlot > 0) this.cb.onWhisper('❄️ 体力条被北极熊极寒冻住啦！等 2 秒解冻再冲！');
+      if (r.playerSlot > 0) this.cb.onWhisper('⚠️ 体力被北极熊冻住：解冻前无法冲刺！');
       return;
     }
     if (r.pantTimer > 0) {
-      if (r.playerSlot > 0) {
-        audio.playPantBreath();
-        this.cb.onWhisper('🥵 冲太猛喘气中！歇一秒或吃颗🍎红苹果立刻回满体力！');
-      }
+      if (r.playerSlot > 0) audio.playPantBreath();
       return;
     }
     if (r.stamina < 2.0 && r.skillActiveTimer <= 0 && r.feverTimer <= 0 && r.chiliTimer <= 0) {
@@ -1072,14 +1083,9 @@ export class RaceEngine {
     this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), pKind, 5 + r.slapCombo * 2);
     if (r.playerSlot > 0) {
       audio.playAnimalSlap(r.slapCombo);
-      const badge = r.slapCombo >= 6 ? '⚡x6!!' : r.slapCombo >= 4 ? `🔥x${r.slapCombo}` : `👋x${r.slapCombo}`;
-      this.setThought(r, badge, r.slapCombo >= 5 ? '#fee2e2' : '#fef3c7', 0.7);
-      if (r.slapCombo === 5) {
-        this.cb.onWhisper(`🔥 5连拍红温狂飙！速度越快体力掉得越猛，注意节奏或抢吃🍎！`);
-      } else if (r.slapCombo === 6) {
-        this.screenShake = Math.max(this.screenShake, 0.1);
-        this.cb.onWhisper(`⚡ 6连拍超音速音爆!! 极速燃耐冲刺！`);
-      }
+      const badge = r.slapCombo >= 6 ? '⚡x6' : r.slapCombo >= 4 ? `🔥x${r.slapCombo}` : `👋x${r.slapCombo}`;
+      this.setThought(r, badge, r.slapCombo >= 5 ? '#fee2e2' : '#fef3c7', 0.65);
+      if (r.slapCombo === 6) this.screenShake = Math.max(this.screenShake, 0.1);
     }
   }
 
@@ -1112,17 +1118,11 @@ export class RaceEngine {
 
   public toggleCameraMode(): void {
     this.camMode = this.camMode === 'close' ? 'wide' : 'close';
-    this.cb.onWhisper(this.camMode === 'close' ? '🎥 已切换：贴身动感追尾视角' : '🎥 已切换：广角全景竞速视角');
     this.emitHud();
   }
 
   public toggleAutoRun(): void {
     this.autoRun = !this.autoRun;
-    this.cb.onWhisper(
-      this.autoRun
-        ? '🏃 自动奔跑已开启！下拉摇杆 / 按 S 仍可随时刹车倒车！'
-        : '🏃 手动驾驶已开启：上推摇杆 / W 前进，下拉摇杆 / S 刹车倒车！',
-    );
     this.emitHud();
   }
 
@@ -1131,7 +1131,7 @@ export class RaceEngine {
     const p = this.getPlayer(slot);
     if (!p || !p.heldItem) return;
     if (p.zenSilenceTimer > 0) {
-      if (slot === 1) this.cb.onWhisper('🍊 佛系和平结界生效中，暂时禁止使用道具！');
+      if (slot === 1) this.cb.onWhisper('⚠️ 佛系沉默生效中，暂时禁止使用道具！');
       return;
     }
     this.activateItem(p);
@@ -1141,10 +1141,7 @@ export class RaceEngine {
     if (this.phase !== 'racing') return;
     const p = this.getPlayer(slot);
     if (!p) return;
-    if (p.skillCd > 0) {
-      if (slot === 1) this.cb.onWhisper(`⏳ 【${p.spec.skillName}】冷却中（${p.skillCd.toFixed(1)}s）`);
-      return;
-    }
+    if (p.skillCd > 0) return;
     this.activateAnimalSkill(p);
   }
 
@@ -1184,7 +1181,6 @@ export class RaceEngine {
     if (r.stamina <= 1) {
       if (r.playerSlot > 0) {
         audio.playPantBreath();
-        this.cb.onWhisper('🥵 没体力滑铲啦！先松开加速键喘口气或吃颗红苹果！');
       }
       return;
     }
@@ -1215,7 +1211,6 @@ export class RaceEngine {
       audio.playBellyDive(isSlip);
       if (isSlip) {
         this.setThought(r, '🐧', '#e0f2fe', 1.1);
-        this.cb.onWhisper(`🐧 ${r.spec.name}低阻肚皮滑行！借着惯性丝滑切弯！`);
       }
     }
   }
@@ -2144,9 +2139,6 @@ export class RaceEngine {
         p1.speed = 17.5;
         this.playerBoostCount++;
         audio.playBoostChime();
-        this.cb.onWhisper('🚀 完美起跑！路边可顺手偷法棍/草帽/假发，还能跳到对手背上骑背蹭车！');
-      } else {
-        this.cb.onWhisper('🏁 起跑！试着找动物专属近道，或跳到对手背上蹭顺风车！');
       }
       this.emitHud();
     }
@@ -2263,9 +2255,15 @@ export class RaceEngine {
         const isKoalaParasite = r.spec.id === 'koala' && r.skillActiveTimer > 0;
         if (!host || (!isKoalaParasite && (host.bubbleTimer > 0 || host.spinTimer > 0)) || r.rideTimer <= 0) {
           if (host && r.spec.id === 'koala') {
-            this.applyStun(host, 0.85, 6.4, '🐨💤');
-            r.speed = Math.max(r.speed, r.spec.topSpeed + 7.5);
-            if (r.playerSlot > 0) this.cb.onWhisper(`🐨 考拉吸饱体力蹬背起跳，顺脚把【${host.spec.name}】踩晕反超!!`);
+            this.applyStun(host, 0.85, 6.4, '🐨 被踩晕超车');
+            if (host.playerSlot > 0) this.cb.onWhisper(`⚠️ 被【${r.spec.name}】蹬背踩晕反超！`);
+            const passF = this.track.sampleAt((host.trackS + 4.5) % this.track.totalLength);
+            r.pos.copy(passF.point);
+            r.trackS = passF.s;
+            r.lastTrackS = passF.s;
+            r.totalProgress = host.totalProgress + 4.5;
+            r.speed = Math.max(r.speed, r.spec.topSpeed + 7.8);
+            if (r.playerSlot === 1) this.snapCameraNear(r);
           }
           r.ridingTarget = null;
           r.rideImmunity = 1.5;
@@ -2314,13 +2312,11 @@ export class RaceEngine {
         ds += this.track.totalLength;
         if (this.phase === 'racing' && r.totalProgress > this.track.totalLength * 0.45) {
           r.lap++;
-          if (r.playerSlot > 0 && r.lap <= this.totalLaps) {
+          if (r.playerSlot > 0 && r.lap === this.totalLaps) {
             audio.playCountdownTone(true);
-            this.cb.onWhisper(
-              r.lap === this.totalLaps
-                ? `🔥 ${r.spec.name} 进入最后一圈！全速冲鸭!!`
-                : `🏁 ${r.spec.name} 进入第 ${r.lap} 圈！`,
-            );
+            this.cb.onWhisper(`🔥 最后一圈！全速冲线！`);
+          } else if (r.playerSlot > 0 && r.lap < this.totalLaps) {
+            audio.playCountdownTone(true);
           }
           if (r.lap > this.totalLaps && !r.finished) {
             r.finished = true;
@@ -2542,15 +2538,21 @@ export class RaceEngine {
               r.slapCombo = 0;
               r.slapComboTimer = 0;
               this.setThought(r, '🥵', '#fee2e2', 1.15);
-              if (r.playerSlot > 0) {
-                audio.playPantBreath();
-                this.cb.onWhisper(`🥵 ${r.spec.name}狂飙太猛体力耗尽喘气啦！歇一秒或吃颗🍎瞬间回气！`);
-              }
+              if (r.playerSlot > 0) audio.playPantBreath();
             }
           }
         }
         // AI rhythmic tap-to-slap boost on straightaways!
-        if (r.playerSlot === 0 && wantSprint && r.spurTimer <= 0.05 && r.pantTimer <= 0 && r.stamina > r.spec.maxStamina * 0.45 && Math.random() < dt * 1.4) {
+        if (
+          r.playerSlot === 0 &&
+          wantSprint &&
+          r.spurTimer <= 0.05 &&
+          r.pantTimer <= 0 &&
+          r.zenSilenceTimer <= 0 &&
+          r.frostLockTimer <= 0 &&
+          r.stamina > r.spec.maxStamina * 0.45 &&
+          Math.random() < dt * 1.4
+        ) {
           this.triggerAnimalSlap(r);
         }
         if (
@@ -2594,10 +2596,6 @@ export class RaceEngine {
             if (r.playerSlot > 0) {
               audio.playBoostChime();
               this.setThought(r, '⚡', '#fef3c7', 0.9);
-              if (r.laneFeedbackCd <= 0) {
-                r.laneFeedbackCd = 2.0;
-                this.cb.onWhisper(`⚡ ${r.spec.name}完美压弯出弯！涡轮氮气爆发！`);
-              }
             }
           }
           r.carveCharge = 0;
@@ -2723,9 +2721,10 @@ export class RaceEngine {
         if (r.rocketTimer > 0) topSpd += 13.8;
         else if (r.chiliTimer > 0) topSpd += 9.5;
         else if (r.feverTimer > 0) topSpd += 8.2;
-        else if (bullChargeActive) topSpd += 9.8;
+        else if (bullChargeActive) topSpd += 10.6;
         else if (frogSlingActive) topSpd += 9.6;
         else if (penguinTorpedoActive) topSpd += 9.2;
+        else if (r.spec.id === 'hedgehog' && r.skillActiveTimer > 0) topSpd += 9.2;
         else if (pigRollActive || pandaRollActive) topSpd += 8.8;
         else if (corgiDashActive || foxDashActive || bunnyRocketActive) topSpd += 8.6;
         else if (duckSurfActive || owlCycloneActive) topSpd += 8.5;
@@ -2733,7 +2732,15 @@ export class RaceEngine {
         else if (hamsterBallActive) topSpd += 8.4;
         else if (gooseChargeActive) topSpd += 8.2;
         else if (catBlinkActive) topSpd += 7.8;
+        else if (r.spec.id === 'polarbear' && r.skillActiveTimer > 0) topSpd += 7.8;
         else if (sheepShieldActive) topSpd += 7.4;
+        else if ((r.spec.id === 'hippo' || r.spec.id === 'koala') && r.skillActiveTimer > 0) topSpd += 7.2;
+        else if (r.spec.id === 'flamingo' && r.skillActiveTimer > 0) topSpd += 6.8;
+        else if (r.spec.id === 'squirrel' && r.skillActiveTimer > 0) topSpd += 6.5;
+        else if (r.spec.id === 'raccoon' && r.skillActiveTimer > 0) topSpd += 6.2;
+        else if (r.spec.id === 'kangaroo' && r.skillActiveTimer > 0) topSpd += 5.8;
+        else if (r.spec.id === 'alpaca' && r.skillActiveTimer > 0) topSpd += 5.2;
+        else if (r.spec.id === 'capybara' && r.skillActiveTimer > 0) topSpd += 5.0;
         else if (r.boostTimer > 0) topSpd += 5.8;
 
         // Escalating Tap-to-Slap Combo Bonus (x1: +4.95 -> x6: +16.7 m/s!)
@@ -2876,8 +2883,7 @@ export class RaceEngine {
             if (r.playerSlot > 0 && r.laneFeedbackCd <= 0 && scProj.t > 0.09 && scProj.t < 0.36 && entryMsg) {
               r.laneFeedbackCd = 3.2;
               if (aff === 'master' || aff === 'adapt') audio.playBoostChime();
-              this.setThought(r, cor.icon, aff === 'struggle' ? '#fef3c7' : '#dcfce7', 1.3);
-              this.cb.onWhisper(entryMsg);
+              this.setThought(r, cor.icon, aff === 'struggle' ? '#fef3c7' : '#dcfce7', 1.1);
             }
           }
         }
@@ -2910,16 +2916,8 @@ export class RaceEngine {
               if (r.spec.lovesWater) {
                 topSpd += 5.4;
                 r.stamina = Math.min(r.spec.maxStamina, r.stamina + dt * 16);
-                if (r.playerSlot > 0 && r.laneFeedbackCd <= 0) {
-                  r.laneFeedbackCd = 3.2;
-                  this.cb.onWhisper(`🌊 ${r.spec.name}顺水疾游！比陆路绕行快出一大截!!`);
-                }
               } else if (!immuneToSlow) {
                 topSpd *= 0.78;
-                if (r.playerSlot > 0 && r.laneFeedbackCd <= 0) {
-                  r.laneFeedbackCd = 3.4;
-                  this.cb.onWhisper(`💦 浅滩涉水变慢！陆地动物走旁边木桥或冲跳台滑翔更快！`);
-                }
               }
             }
           } else if (zone.kind === 'washboard' && r.yOffset < 0.25) {
@@ -2937,6 +2935,21 @@ export class RaceEngine {
             const wDir = zone.windDir ?? 1;
             const push = r.spec.uphillImmune ? 2.6 : r.gliding ? 7.4 : 5.2;
             r.lateralVel += wDir * push * dt;
+          } else if (zone.kind === 'gutter_boost' && r.yOffset < 0.25 && Math.abs(proj.lateral) >= 4.75) {
+            // 🏔️ Authentic Akina Pass Drainage Gutter-Hook Technique (秋名山排水渠过弯!!):
+            // Hugging the concrete inner drainage trench hooks your wheels into the corner -> +5.5 speed, tight grip & stamina regen!
+            topSpd += 5.5;
+            r.speed = Math.min(topSpd + 3.0, r.speed + 9.5 * dt);
+            r.lateralVel *= Math.max(0.55, 1 - dt * 5.2);
+            if (r.frostLockTimer <= 0) {
+              r.stamina = Math.min(r.spec.maxStamina, r.stamina + 14 * dt);
+            }
+            if (Math.random() < dt * (r.playerSlot > 0 ? 18 : 6)) {
+              this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.16, 0)), 'sparkles', 1);
+            }
+            if (r.playerSlot > 0 && r.thoughtTimer <= 0.25 && r.speed > 13) {
+              this.setThought(r, '🔥 排水渠过弯', '#fef3c7', 1.1);
+            }
           }
         }
 
@@ -3394,8 +3407,6 @@ export class RaceEngine {
               r.heldItem = this.rollComedyItem(r);
               if (r.playerSlot > 0) {
                 audio.playPickup();
-                const m = RACE_ITEMS[r.heldItem];
-                this.cb.onWhisper(`🧲 吸尘器隔空吸到野餐篮：【${m.emoji} ${m.name}】！`);
               }
               break;
             }
@@ -3492,7 +3503,6 @@ export class RaceEngine {
             this.particles.emitBurst(b.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 'slip_stars', 8);
             if (a.playerSlot > 0) {
               if (a.playerSlot === 1) this.advanceBounty('hit_rivals');
-              this.cb.onWhisper(`🐧 漂亮滑铲！${a.spec.name}肚皮贴地把${b.spec.name}铲了个跟头！`);
             }
             continue;
           }
@@ -3505,9 +3515,6 @@ export class RaceEngine {
             audio.playAnimalVoice(a.spec.id);
             this.setThought(a, '🐧', '#e0f2fe', 1.1);
             this.particles.emitBurst(a.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 'slip_stars', 8);
-            if (b.playerSlot > 0) {
-              this.cb.onWhisper(`🐧 漂亮滑铲！${b.spec.name}肚皮贴地把${a.spec.name}铲了个跟头！`);
-            }
             continue;
           }
         }
@@ -3540,16 +3547,17 @@ export class RaceEngine {
               b.spec.id === 'hippo') &&
               b.skillActiveTimer > 0);
           if (aRam && !bRam && b.spinTimer <= 0) {
-            this.applyStun(b, 1.15, a.spec.id === 'bull' ? 11.2 : 8.8, a.spec.id === 'bull' ? '🐂' : '💥');
+            this.applyStun(b, 1.15, a.spec.id === 'bull' ? 11.2 : 8.8, a.spec.id === 'bull' ? '🐂 撞飞' : '💥 撞飞');
             audio.playBonk();
             audio.playAnimalVoice(b.spec.id);
-            if (a.playerSlot > 0) this.cb.onWhisper(`💥 ${a.spec.name}重装猛撞，把${b.spec.name}顶飞上天！`);
+            if (b.playerSlot > 0) this.cb.onWhisper(`⚠️ 被【${a.spec.name}】重装猛撞顶飞上天！`);
             continue;
           }
           if (bRam && !aRam && a.spinTimer <= 0) {
-            this.applyStun(a, 1.15, b.spec.id === 'bull' ? 11.2 : 8.8, b.spec.id === 'bull' ? '🐂' : '💥');
+            this.applyStun(a, 1.15, b.spec.id === 'bull' ? 11.2 : 8.8, b.spec.id === 'bull' ? '🐂 撞飞' : '💥 撞飞');
             audio.playBonk();
             audio.playAnimalVoice(a.spec.id);
+            if (a.playerSlot > 0) this.cb.onWhisper(`⚠️ 被【${b.spec.name}】重装猛撞顶飞上天！`);
             continue;
           }
 
@@ -3559,8 +3567,7 @@ export class RaceEngine {
             b.lateralVel += (Math.random() < 0.5 ? -1 : 1) * 9.5;
             b.vy = 5.5;
             audio.playBonk();
-            this.setThought(b, '🥖', '#fef3c7', 1.2);
-            if (a.playerSlot > 0) this.cb.onWhisper(`🥖 啪！${a.spec.name}抡起偷来的大法棍把${b.spec.name}拍飞！`);
+            this.setThought(b, '🥖 拍飞', '#fef3c7', 1.2);
             continue;
           }
           if (b.stolenLoot === 'baguette' && b.bumpCd <= 0) {
@@ -3568,8 +3575,7 @@ export class RaceEngine {
             a.lateralVel += (Math.random() < 0.5 ? -1 : 1) * 9.5;
             a.vy = 5.5;
             audio.playBonk();
-            this.setThought(a, '🥖', '#fef3c7', 1.2);
-            if (b.playerSlot > 0) this.cb.onWhisper(`🥖 啪！${b.spec.name}抡起大法棍把${a.spec.name}拍飞！`);
+            this.setThought(a, '🥖 拍飞', '#fef3c7', 1.2);
             continue;
           }
 
@@ -3631,9 +3637,8 @@ export class RaceEngine {
                 this.screenShake = Math.max(this.screenShake, 0.22);
                 if (attacker.playerSlot === 1) {
                   this.advanceBounty('hit_rivals');
-                  this.cb.onWhisper(`💥 力量碾压！${attacker.spec.name}一记铁山靠把${victim.spec.name}直接撞飞上天!!`);
                 } else if (victim.playerSlot === 1) {
-                  this.cb.onWhisper(`💫 哎哟！被大力选手【${attacker.spec.name}】一头顶飞转大风车啦!!`);
+                  this.cb.onWhisper(`⚠️ 被大力选手【${attacker.spec.name}】一记铁山靠撞飞上天！`);
                 }
               }
               continue;
@@ -3702,7 +3707,9 @@ export class RaceEngine {
         this.advanceBounty('piggyback');
         this.captureCandidMoment(rider, `《叠罗汉！${rider.spec.name}骑在${host.spec.name}背上白嫖顺风车》`);
       }
-      this.cb.onWhisper(`🤠 叠罗汉啦！${rider.spec.name}骑在${host.spec.name}背上白嫖顺风车（按跳键可蹬背弹射！）`);
+      if (host.playerSlot > 0) {
+        this.cb.onWhisper(`⚠️ 【${rider.spec.name}】跳到你背上蹭顺风车啦！开大招可甩飞！`);
+      }
     }
     return true;
   }
@@ -3715,9 +3722,8 @@ export class RaceEngine {
     if (r.playerSlot > 0) {
       const m = LOOT_METAS[kind];
       audio.playPickup();
-      this.setThought(r, m.emoji, '#fef3c7', 1.6);
+      this.setThought(r, m.emoji, '#fef3c7', 1.4);
       if (r.playerSlot === 1) this.advanceBounty('steal_loot');
-      this.cb.onWhisper(`🤏 顺手牵羊！${r.spec.name}偷走【${m.emoji} ${m.name}】——${m.perk}`);
     }
   }
 
@@ -3731,10 +3737,6 @@ export class RaceEngine {
     if (r.spec.id === 'hamster' && r.skillActiveTimer > 0) {
       r.skillActiveTimer = Math.min(5.2, r.skillActiveTimer + 0.55);
       r.speed = Math.min(r.spec.topSpeed + 14.5, r.speed + 3.2);
-      if (r.playerSlot > 0 && r.laneFeedbackCd <= 0) {
-        r.laneFeedbackCd = 1.4;
-        this.cb.onWhisper('🔮⚡ 仓鼠球吸果连击！续航 +0.55 秒，速度再暴涨!!');
-      }
     }
 
     // Eating crisp red apples restores 38% stamina (min +34) & instantly cures panting!
@@ -3749,9 +3751,6 @@ export class RaceEngine {
       audio.playApplePickup(r.apples);
       if (r.apples < 5 && r.stamina - prevStam >= 4) {
         this.setThought(r, '🍎+', '#dcfce7', 0.85);
-        if (r.playerSlot === 1 && prevStam < r.spec.maxStamina * 0.78) {
-          this.cb.onWhisper(`🍎 啃了一口脆苹果！体力回复 +${Math.round((staminaGain / r.spec.maxStamina) * 100)}%（${r.apples}/5 颗）`);
-        }
       }
     }
 
@@ -3874,7 +3873,7 @@ export class RaceEngine {
       this.triggerBellyDive(r);
     }
 
-    if (r.heldItem && this.phase === 'racing') {
+    if (r.heldItem && this.phase === 'racing' && r.zenSilenceTimer <= 0) {
       r.aiItemDelay -= dt;
       if (r.aiItemDelay <= 0) {
         r.aiItemDelay = 2.4 + Math.random() * 2.0;
@@ -3882,7 +3881,7 @@ export class RaceEngine {
       }
     }
 
-    if (this.phase === 'racing' && !r.finished && r.skillCd <= 0) {
+    if (this.phase === 'racing' && !r.finished && r.skillCd <= 0 && r.zenSilenceTimer <= 0) {
       r.aiSkillDelay -= dt;
       if (r.aiSkillDelay <= 0) {
         r.aiSkillDelay = 8.0 + Math.random() * 5.0;
@@ -3931,12 +3930,9 @@ export class RaceEngine {
             audio.playCrateSmash();
             audio.playBoostChime();
             this.screenShake = Math.max(this.screenShake, 0.22);
-            this.setThought(r, '🪵💥', '#fef3c7', 1.3);
-            this.cb.onWhisper(`🪵💥 ${r.spec.name}蛮力破墙！木箱粉碎触发捷径狂飙!!`);
+            this.setThought(r, '🪵💥', '#fef3c7', 1.0);
           }
         } else {
-          // Non-smashers STILL shatter crates so they NEVER get stuck in a dead-end,
-          // taking a funny wooden-bonk stumble instead of heavyweights' huge turbo smash!
           this.track.triggerSmashGate(sg, new THREE.Vector3(Math.sin(r.yaw), 0.25, Math.cos(r.yaw)));
           if (r.bumpCd <= 0) {
             r.bumpCd = 0.65;
@@ -3947,11 +3943,7 @@ export class RaceEngine {
             if (r.playerSlot > 0) {
               audio.playCrateSmash();
               this.screenShake = Math.max(this.screenShake, 0.12);
-              this.setThought(r, '🪵💢', '#fee2e2', 1.2);
-              if (r.laneFeedbackCd <= 0) {
-                r.laneFeedbackCd = 2.4;
-                this.cb.onWhisper('🪵 咚！撞散木箱掉了点速（大力重装动物或开大招可直接破墙爆冲！）');
-              }
+              this.setThought(r, '🪵💢', '#fee2e2', 1.0);
             }
           }
         }
@@ -3982,8 +3974,7 @@ export class RaceEngine {
             }
             audio.playSkyRingChime();
             audio.playAnimalVoice(r.spec.id);
-            this.setThought(r, '💍⚡', '#fef3c7', 1.4);
-            this.cb.onWhisper(`💍✨ ${r.spec.name}凌空穿过黄金加速环！超级喷射+体力大回复!!`);
+            this.setThought(r, '💍⚡', '#fef3c7', 1.1);
           }
         }
       }
@@ -4005,8 +3996,7 @@ export class RaceEngine {
           if (r.playerSlot > 0 && r.laneFeedbackCd <= 0) {
             r.laneFeedbackCd = 2.4;
             audio.playBoostChime();
-            this.setThought(r, '🌊', '#e0f2fe', 1.2);
-            this.cb.onWhisper(`🌊 水渠捷径！${r.spec.name}天生涉水达人，乘浪狂飙+猛回体力!!`);
+            this.setThought(r, '🌊', '#e0f2fe', 1.0);
           }
         } else if (r.feverTimer <= 0 && r.chiliTimer <= 0) {
           r.speed *= Math.max(0.5, 1 - 1.45 * dt);
@@ -4029,15 +4019,9 @@ export class RaceEngine {
           if (r.playerSlot > 0 && r.laneFeedbackCd <= 0) {
             r.laneFeedbackCd = 2.4;
             audio.playBoostChime();
-            this.setThought(r, '🌿⚡', '#dcfce7', 1.1);
-            this.cb.onWhisper(
-              r.diveTimer > 0
-                ? `🌿 漂亮滑铲钻洞！${r.spec.name}贴地穿出树篱捷径瞬间加速!!`
-                : `🌿 ${r.spec.name}灵巧钻过树篱矮洞捷径，瞬间爆冲!!`,
-            );
+            this.setThought(r, '🌿⚡', '#dcfce7', 1.0);
           }
         } else if (!jumpingOver && r.feverTimer <= 0) {
-          // Tall animal gets a funny leaf-bonk slowdown — NEVER bounced backward into an infinite stuck loop!
           if (r.bumpCd <= 0) {
             r.bumpCd = 0.9;
             r.speed = Math.max(5.5, r.speed * 0.58);
@@ -4045,11 +4029,8 @@ export class RaceEngine {
             audio.playBonk();
             audio.playAnimalVoice(r.spec.id);
             this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), 'crumbs', 10);
-            this.setThought(r, '🌿💢', '#fee2e2', 1.2);
-            if (r.playerSlot > 0) {
-              this.screenShake = Math.max(this.screenShake, 0.1);
-              this.cb.onWhisper(`🌿 咚！${r.spec.name}蹭到树篱顶掉了速！按 [F/I] 滑铲钻过直接加速！`);
-            }
+            this.setThought(r, '🌿💢', '#fee2e2', 1.0);
+            if (r.playerSlot > 0) this.screenShake = Math.max(this.screenShake, 0.1);
           }
         }
       } else if (lane.kind === 'updraft_ramp' && dist2D < lane.radius && Math.abs(rWorldY - lane.pos.y) < 3.4) {
@@ -4065,12 +4046,7 @@ export class RaceEngine {
           if (r.playerSlot > 0 && r.laneFeedbackCd <= 0) {
             r.laneFeedbackCd = 2.0;
             audio.playSkillWhoosh();
-            this.setThought(r, '💨', '#cffafe', 1.2);
-            this.cb.onWhisper(
-              r.spec.canGlide
-                ? `💨 风洞冲天！${r.spec.name}按住空格滑翔直穿前方黄金高空环!!`
-                : '💨 上升气流起飞！空中再按跳键冲向黄金加速环!!',
-            );
+            this.setThought(r, '💨', '#cffafe', 1.0);
           }
         }
       } else if (lane.kind === 'mud_shortcut' && r.yOffset < 0.5 && dist2D < lane.radius) {
@@ -4083,8 +4059,7 @@ export class RaceEngine {
           if (r.playerSlot > 0 && r.laneFeedbackCd <= 0) {
             r.laneFeedbackCd = 2.4;
             audio.playBoostChime();
-            this.setThought(r, '🟤⚡', '#fef3c7', 1.2);
-            this.cb.onWhisper(`🟤 泥巴大捷径！${r.spec.name}如鱼得水全速狂飙 + 体力回满!!`);
+            this.setThought(r, '🟤⚡', '#fef3c7', 1.0);
           }
         } else if (r.feverTimer <= 0 && r.chiliTimer <= 0) {
           r.mudTimer = 0.35;
@@ -4129,13 +4104,6 @@ export class RaceEngine {
         jp.mesh.scale.set(1.24, 0.7, 1.24);
         if (r.playerSlot > 0) {
           audio.playSpringBoing();
-          this.cb.onWhisper(
-            this.themeId === 'snow_onsen'
-              ? '♨️ 温泉喷泉弹射起飞！空中再按跳键耍特技！'
-              : this.themeId === 'sakura_sky'
-                ? '🌸 云端低重力大弹射！空中再按跳键飞越云海!!'
-                : '🍄 弹射蘑菇起飞！空中快再按一次跳键耍特技!!',
-          );
         } else {
           r.flipTimer = 0.7;
         }
@@ -4195,8 +4163,6 @@ export class RaceEngine {
           r.heldItem = item;
           if (r.playerSlot > 0) {
             audio.playPickup();
-            const meta = RACE_ITEMS[item];
-            this.cb.onWhisper(`🧺 ${r.spec.name}捡到：${meta.emoji} ${meta.name}！`);
           }
         }
       }
@@ -4352,7 +4318,6 @@ export class RaceEngine {
           if (r.playerSlot > 0) {
             audio.playWhoopeeFart();
             this.setThought(r, '💨🤣', '#fce7f3', 1.3);
-            this.cb.onWhisper(`💨 噗——!! ${r.spec.name}踩中整蛊放屁垫，喷射起飞还加速!!`);
           }
         }
       }
@@ -4370,23 +4335,20 @@ export class RaceEngine {
             r.feverTimer = Math.max(r.feverTimer, 4.2);
             r.stamina = r.spec.maxStamina;
             r.speed = Math.max(r.speed, r.spec.topSpeed + 6.8);
-            this.setThought(r, '🌟🎯', '#fef3c7', 1.8);
-            if (r.playerSlot > 0) this.cb.onWhisper('🎯 盲盒特等奖！瞬间变身超级巨兽狂奔 4 秒!!');
+            this.setThought(r, '🌟 巨兽狂热', '#fef3c7', 1.8);
+            if (r.playerSlot > 0) this.cb.onWhisper('🎯 盲盒大奖：变身超级巨兽狂奔 4 秒！');
           } else if (pick === 1) {
             r.tinyTimer = 4.2;
             r.speed = Math.max(r.speed, r.spec.topSpeed + 4.8);
-            this.setThought(r, '🎈🤏', '#e0f2fe', 1.8);
-            if (r.playerSlot > 0) this.cb.onWhisper('🎯 哈哈盲盒变迷你！缩小成超快小不点，直接钻过树篱洞!!');
+            this.setThought(r, '🎈 迷你加速', '#e0f2fe', 1.8);
           } else if (pick === 2) {
             r.boostTimer = Math.max(r.boostTimer, 1.9);
             r.speed = Math.max(r.speed, r.spec.topSpeed + 7.5);
-            this.setThought(r, '🚀🎯', '#fef3c7', 1.6);
-            if (r.playerSlot > 0) this.cb.onWhisper('🎯 盲盒火箭推进！全速起飞!!');
+            this.setThought(r, '🚀 火箭推进', '#fef3c7', 1.6);
           } else if (pick === 3) {
             r.heldItem = this.rollComedyItem(r);
             const meta = RACE_ITEMS[r.heldItem];
             this.setThought(r, meta.emoji, '#fef3c7', 1.5);
-            if (r.playerSlot > 0) this.cb.onWhisper(`🎯 盲盒白嫖道具：获得【${meta.emoji} ${meta.name}】！`);
           } else {
             // Drops 2 cheeky banana peels behind you to prank pursuers!
             [-0.95, 0.95].forEach((sideOff) => {
@@ -4400,7 +4362,6 @@ export class RaceEngine {
             });
             r.boostTimer = Math.max(r.boostTimer, 0.9);
             this.setThought(r, '🍌😈', '#fef3c7', 1.5);
-            if (r.playerSlot > 0) this.cb.onWhisper('🎯 恶作剧盲盒！在你身后猛丢 2 根香蕉皮坑哭追兵!!');
           }
         }
       }
@@ -4686,7 +4647,6 @@ export class RaceEngine {
         if (r.playerSlot === 1) this.playerBoostCount++;
         audio.playBoostChime();
         audio.playAnimalVoice(r.spec.id);
-        this.cb.onWhisper('🌶️ 喷火变态辣！体力瞬间拉满，3.4 秒极速猛冲撞飞一切挡路对手!!');
       }
     } else if (kind === 'banana') {
       // Wide 3-peel staggered banana barricade + cheeky getaway hop boost!
@@ -4711,7 +4671,6 @@ export class RaceEngine {
       if (r.playerSlot > 0) {
         audio.playPickup();
         audio.playSpringBoing();
-        this.cb.onWhisper('🍌 三连香蕉阵横铺赛道！追兵一踩集体原地起飞，你顺势小跳提速!!');
       }
     } else if (kind === 'honk') {
       this.doAnimalTaunt(r, true);
@@ -4736,7 +4695,6 @@ export class RaceEngine {
       });
       if (r.playerSlot > 0) {
         audio.playSpringBoing();
-        this.cb.onWhisper('🎃 发射巨型追踪保龄南瓜！自动变道瞄准前车，最多连撞 2 人!!');
       }
     } else if (kind === 'bubble') {
       const proj = this.track.projectToTrack(r.pos.x, r.pos.z, r.trackS);
@@ -4757,7 +4715,6 @@ export class RaceEngine {
       });
       if (r.playerSlot > 0) {
         audio.playBubblePop();
-        this.cb.onWhisper('🫧 强力追踪肥皂泡升空！锁定前车把他困在半空狂蹬短腿 2.3 秒!!');
       }
     } else if (kind === 'bees') {
       const standings = this.computeStandings();
@@ -4777,7 +4734,6 @@ export class RaceEngine {
       });
       if (r.playerSlot > 0) {
         audio.playBeeBuzz();
-        this.cb.onWhisper(`🐝 暴躁蜜蜂群极速直扑头名【${targetEntry.name}】！`);
       }
     } else if (kind === 'magnet') {
       r.magnetTimer = 5.0;
@@ -4797,17 +4753,11 @@ export class RaceEngine {
       }
       if (r.playerSlot > 0) {
         audio.playBoostChime();
-        this.cb.onWhisper(
-          pulled > 0
-            ? `🧲 超级吸尘器开启 5 秒！18 米狂吸苹果与道具盒，吸慢 ${pulled} 名对手并极速冲刺!!`
-            : '🧲 超级吸尘器开启 5 秒！18 米隔空猛吸苹果与野餐篮 + 回体冲刺!!',
-        );
       }
     } else if (kind === 'feather_tornado') {
       this.spawnTornadoFrom(r);
       if (r.playerSlot > 0) {
         audio.playSkillWhoosh();
-        this.cb.onWhisper('🌪️ 发射追踪羽毛龙卷风！自动卷飞前方整片赛道对手!!');
       }
     } else if (kind === 'apple_shower') {
       r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.7);
@@ -4830,7 +4780,6 @@ export class RaceEngine {
       if (r.playerSlot > 0) {
         audio.playFeverFanfare();
         this.setThought(r, '🍎🌧️', '#dcfce7', 1.8);
-        this.cb.onWhisper('🍎 超级苹果雨！瞬间回 70% 体力+加速，前面一条直线洒满 4 颗金苹果冲巨兽狂热!!');
       }
     } else if (kind === 'firework_rocket') {
       r.rocketTimer = 3.2;
@@ -4847,7 +4796,6 @@ export class RaceEngine {
         this.screenShake = Math.max(this.screenShake, 0.16);
         audio.playFeverFanfare();
         audio.playSkillWhoosh();
-        this.cb.onWhisper('🚀 烟花窜天猴点火升空！3.2 秒无敌低空火箭巡航，自动过弯撞飞一切!!');
       }
     } else if (kind === 'thunder_cloud') {
       let zapped = 0;
@@ -4862,10 +4810,11 @@ export class RaceEngine {
         this.spawnLightningBolt(t.pos);
         this.particles.emitBurst(t.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), 'slip_stars', 16);
         if (!this.isShielded(t)) {
-          this.applyStun(t, 1.25, 7.6, '⚡😵');
+          this.applyStun(t, 1.25, 7.6, '⚡ 雷劈变迷你');
           t.tinyTimer = Math.max(t.tinyTimer, 3.6);
           t.speed *= 0.52;
           audio.playAnimalVoice(t.spec.id);
+          if (t.playerSlot > 0) this.cb.onWhisper(`⚠️ 被【${r.spec.name}】天雷劈中：震晕并缩小成迷你豆丁！`);
           zapped++;
         }
       }
@@ -4876,7 +4825,6 @@ export class RaceEngine {
         if (r.playerSlot === 1 && zapped > 0) this.advanceBounty('hit_rivals');
         audio.playCrateSmash();
         audio.playSkillWhoosh();
-        this.cb.onWhisper(`⚡ 乌云劈头天雷轰顶！精准劈中 ${zapped} 名对手原地变迷你豆丁并震晕!!`);
       }
     } else if (kind === 'mega_spring') {
       r.vy = 16.5;
@@ -4907,7 +4855,6 @@ export class RaceEngine {
       if (r.playerSlot > 0) {
         audio.playSpringBoing();
         audio.playBoostChime();
-        this.cb.onWhisper('🎁 飞天大弹簧弹射起飞！空中可再按跳耍特技，身后还埋下了坑人弹飞弹簧!!');
       }
     } else if (kind === 'ice_bomb') {
       const proj = this.track.projectToTrack(r.pos.x, r.pos.z, r.trackS);
@@ -4929,13 +4876,12 @@ export class RaceEngine {
       });
       if (r.playerSlot > 0) {
         audio.playSkillWhoosh();
-        this.cb.onWhisper('🧊 发射急冻追踪寒冰弹！命中后引爆 7.5 米寒霜新星冰封一片对手!!');
       }
     } else if (kind === 'ghost_cloak') {
       r.ghostTimer = 4.2;
       r.pantTimer = 0;
       r.speed = Math.max(r.speed, r.spec.topSpeed + 6.2);
-      this.setThought(r, '👻✨', '#e0f2fe', 4.2);
+      this.setThought(r, '👻 幽灵隐身', '#e0f2fe', 4.2);
       this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 'bubbles', 20);
       // Steal a held item from a rival if any rival is holding one!
       const victim = this.racers.find((o) => o !== r && o.heldItem !== null);
@@ -4943,11 +4889,12 @@ export class RaceEngine {
         const stolenKind = victim.heldItem;
         victim.heldItem = null;
         r.heldItem = stolenKind;
-        this.setThought(victim, '👻❓', '#e0f2fe', 1.6);
+        this.setThought(victim, '👻 道具被偷', '#e0f2fe', 2.0);
+        if (victim.playerSlot > 0) {
+          this.cb.onWhisper(`⚠️ 被【${r.spec.name}】幽灵披风顺手偷走了道具！`);
+        }
         if (r.playerSlot > 0) {
           audio.playRouletteDing();
-          const m = RACE_ITEMS[stolenKind];
-          this.cb.onWhisper(`👻 幽灵披风隐身穿障 4.2 秒！顺手从【${victim.spec.name}】兜里偷走了【${m.emoji} ${m.name}】!!`);
         }
       } else {
         r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.6);
@@ -4956,7 +4903,6 @@ export class RaceEngine {
         if (r.playerSlot > 0) {
           audio.playSkillWhoosh();
           audio.playBoostChime();
-          this.cb.onWhisper('👻 幽灵披风开启 4.2 秒！无视一切障碍陷阱与对手碰撞 + 幽灵极速冲刺!!');
         }
       }
     } else if (kind === 'swap_ray') {
@@ -5007,13 +4953,15 @@ export class RaceEngine {
         target.lap = myLap;
         target.yaw = myYaw;
         target.spinTimer = Math.max(target.spinTimer, 0.7);
-        this.setThought(target, '🛸😵', '#f3e8ff', 1.8);
+        this.setThought(target, '🛸 位置被互换', '#f3e8ff', 2.4);
         this.setThought(r, '🛸✨', '#f3e8ff', 2.0);
         this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 'confetti', 20);
-        if (r.playerSlot > 0) {
+        if (target.playerSlot > 0) {
+          this.cb.onWhisper(`⚠️ 被【${r.spec.name}】整蛊互换枪强行换到了后方！`);
+        } else if (r.playerSlot > 0) {
           if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
           audio.playRouletteDing();
-          this.cb.onWhisper(`🛸 整蛊互换枪命中！瞬间与前方的【${target.spec.name}】乾坤互换位置反超 ${Math.round(bestDelta)} 米!!`);
+          this.cb.onWhisper(`🛸 与【${target.spec.name}】乾坤互换，反超 ${Math.round(bestDelta)} 米！`);
         }
       } else {
         // Already #1 (or nobody within 75m ahead): rearward gravity blast shoves #2 back 14m + victory boost!
@@ -5027,18 +4975,14 @@ export class RaceEngine {
           chaser.trackS = bf.s;
           chaser.lastTrackS = bf.s;
           chaser.totalProgress = Math.max(0, chaser.totalProgress - 14.0);
-          this.applyStun(chaser, 0.9, 6.5, '🛸💢');
+          this.applyStun(chaser, 0.9, 6.5, '🛸 被轰退14米');
+          if (chaser.playerSlot > 0) this.cb.onWhisper(`⚠️ 被头名【${r.spec.name}】引力冲击炮轰退 14 米！`);
         }
         r.boostTimer = Math.max(r.boostTimer, 2.0);
         r.speed = Math.max(r.speed, r.spec.topSpeed + 7.5);
         this.setThought(r, '🛸👑', '#f3e8ff', 2.0);
         if (r.playerSlot > 0) {
           audio.playBoostChime();
-          this.cb.onWhisper(
-            chaser
-              ? `🛸 头名引力冲击炮！把追兵【${chaser.spec.name}】向后轰退 14 米并开启极速领跑!!`
-              : '🛸 整蛊互换枪过载喷射！瞬间极速领跑!!',
-          );
         }
       }
     }
@@ -5089,8 +5033,7 @@ export class RaceEngine {
       r.skillPulseTimer = 0.01;
       r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.45);
       r.speed = Math.max(r.speed, r.spec.topSpeed + 8.4);
-      this.setThought(r, '🪽💢', '#fef3c7', 2.5);
-      if (r.playerSlot > 0) this.cb.onWhisper('🪽 霸道大鹅三连暴走嘎！超大声波震晕全场，撞木箱还能抢走对手道具！');
+      this.setThought(r, '🪽 霸道连嘎', '#fef3c7', 2.5);
     } else if (r.spec.id === 'corgi') {
       r.skillActiveTimer = 2.5;
       r.skillPulseTimer = 0.12;
@@ -5102,16 +5045,16 @@ export class RaceEngine {
         if (o !== r && o.pos.distanceTo(r.pos) < 8.5) {
           if (!this.isShielded(o)) {
             o.charmTimer = 2.2;
-            this.setThought(o, '😍💫', '#fce7f3', 2.2);
+            this.setThought(o, '😍 方向反转', '#fce7f3', 2.4);
             audio.playAnimalVoice(o.spec.id);
+            if (o.playerSlot > 0) this.cb.onWhisper(`⚠️ 中了【${r.spec.name}】电臀魅惑：左右方向盘反转！`);
           }
           if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
         }
       }
-      this.setThought(r, '🍑💖', '#fce7f3', 2.5);
+      this.setThought(r, '🍑 电臀魅惑', '#fce7f3', 2.5);
       if (r.playerSlot > 0) {
         audio.playBoostChime();
-        this.cb.onWhisper('🍑 电臀魅惑乱方向！8.5 米内对手全犯花痴方向盘左右乱扭，沿途连撒 5 颗爱心陷阱!!');
       }
     } else if (r.spec.id === 'bunny') {
       r.skillActiveTimer = 2.6;
@@ -5144,26 +5087,23 @@ export class RaceEngine {
           ownerSpecies: r.spec.id,
         });
       });
-      if (r.playerSlot > 0) this.cb.onWhisper('🥕 月宫三连跳萝卜雨！连续 3 次超级弹跳齐射萝卜导弹+震地波!!');
     } else if (r.spec.id === 'pig') {
       r.skillActiveTimer = 2.8;
       r.skillPulseTimer = 1;
       r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.5);
       r.speed = Math.max(r.speed, r.spec.topSpeed + 8.8);
-      this.setThought(r, '🎳🔥', '#fce7f3', 2.8);
-      if (r.playerSlot > 0) this.cb.onWhisper('🎳 磁吸肉弹保龄球！自动吸撞对手每撞 1 人续时 0.8s，结束引爆大地震!!');
+      this.setThought(r, '🎳 保龄冲撞', '#fce7f3', 2.8);
     } else if (r.spec.id === 'sheep') {
       r.skillActiveTimer = 3.8;
       r.stamina = r.spec.maxStamina;
       r.staminaHealFlash = 0.95;
       r.speed = Math.max(r.speed, r.spec.topSpeed + 7.6);
       r.honkAnim = 0.5;
-      this.setThought(r, '☁️🛡️', '#e0f2fe', 3.8);
+      this.setThought(r, '☁️ 反伤护盾', '#e0f2fe', 3.8);
       this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 'confetti', 22);
       if (r.playerSlot > 0) {
         audio.playSpringBoing();
         audio.playBoostChime();
-        this.cb.onWhisper('☁️ 弹弹棉花糖金钟罩！3.8 秒无敌反伤大毛球，任何对手一撞就被反弹并送你超级加速!!');
       }
     } else if (r.spec.id === 'cat') {
       r.skillActiveTimer = 2.0;
@@ -5184,15 +5124,16 @@ export class RaceEngine {
       r.squashY = 1.3;
       if (r.playerSlot === 1) this.snapCameraNear(r);
       this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 'sparkles', 22);
-      let slashed = 0;
+      let _slashedUnused = 0;
+      void _slashedUnused;
       for (const o of this.racers) {
         if (o === r) continue;
         let ds = o.trackS - oldS;
         if (ds < -this.track.totalLength * 0.5) ds += this.track.totalLength;
         if (ds > -2.5 && ds < 20.5) {
-          this.applyStun(o, 1.15, 7.6, '⚡🐱');
+          this.applyStun(o, 1.15, 7.6, '⚡ 瞬身斩晕');
           this.particles.emitBurst(o.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 'slip_stars', 12);
-          slashed++;
+          if (o.playerSlot > 0) this.cb.onWhisper(`⚠️ 被【${r.spec.name}】瞬身替身斩晕！`);
           if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
         }
       }
@@ -5222,14 +5163,9 @@ export class RaceEngine {
         life: 9.0,
         grace: 0.5,
       });
-      this.setThought(r, '⚡🪵', '#fef3c7', 1.6);
+      this.setThought(r, '⚡ 瞬身木桩', '#fef3c7', 1.6);
       if (r.playerSlot > 0) {
         audio.playBoostChime();
-        this.cb.onWhisper(
-          slashed > 0
-            ? `⚡ 忍术·瞬身替身木桩！瞬移 18 米斩晕 ${slashed} 名对手，原地留下木桩替身绊倒追兵!!`
-            : '⚡ 忍术·瞬身替身木桩！穿透障碍瞬间闪现 18 米并留下忍者替身木桩!!',
-        );
       }
     } else if (r.spec.id === 'duck') {
       // 🌧️ RULE-BENDING: GLOBAL CLOUDBURST FLOOD (4.5s track-wide rainstorm!)
@@ -5240,11 +5176,9 @@ export class RaceEngine {
       r.staminaHealFlash = 0.9;
       this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0x38bdf8, 1.4, 24, 0.72);
       this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 'splash', 24);
-      this.setThought(r, '🌧️🦆', '#e0f2fe', 4.2);
+      this.setThought(r, '🌧️ 全图暴雨', '#e0f2fe', 4.0);
       audio.playPoolSplash();
-      if (r.playerSlot > 0) {
-        this.cb.onWhisper('🌧️ 规则改写·全图暴雨洪水！4.5 秒全场赛道积水，涉水动物狂飙冲浪、旱鸭子集体打滑减速!!');
-      }
+      this.cb.onWhisper(`🌧️ 【${r.spec.name}】召唤全图暴雨！4.5 秒非水路动物打滑减速！`);
     } else if (r.spec.id === 'fox') {
       // 🦊 BRAND NEW UNIQUE MECHANIC: POSITION SWAP ("狐仙乾坤大挪移")!!
       r.skillActiveTimer = 2.0;
@@ -5288,13 +5222,16 @@ export class RaceEngine {
         swapTarget.lap = myLap;
         swapTarget.yaw = myYaw;
         swapTarget.spinTimer = Math.max(swapTarget.spinTimer, 0.75);
-        this.setThought(swapTarget, '🦊❓', '#ffedd5', 2.0);
-        this.setThought(r, '🦊✨', '#fef3c7', 2.2);
+        this.setThought(swapTarget, '🦊 位置被互换', '#ffedd5', 2.4);
+        this.setThought(r, '🦊✨', '#fef3c7', 2.0);
         if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
-        if (r.playerSlot > 0) {
+        if (swapTarget.playerSlot > 0) {
+          audio.playRouletteDing();
+          this.cb.onWhisper(`⚠️ 中了【${r.spec.name}】乾坤大挪移：你被强行互换到了后方！`);
+        } else if (r.playerSlot > 0) {
           audio.playRouletteDing();
           audio.playBoostChime();
-          this.cb.onWhisper(`🦊✨ 狐仙乾坤大挪移！与领先的【${swapTarget.spec.name}】瞬间互换位置，直接篡位领跑!!`);
+          this.cb.onWhisper(`🦊 乾坤大挪移！与【${swapTarget.spec.name}】互换位置！`);
         }
       } else {
         if (!r.heldItem) r.heldItem = this.rollComedyItem(r);
@@ -5316,11 +5253,8 @@ export class RaceEngine {
       r.staminaHealFlash = 0.85;
       r.speed = Math.max(r.speed, r.spec.topSpeed + 5.2);
       this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 0xe2e8f0, 1.4, 22, 0.72);
-      this.setThought(r, '☯️🐼', '#dcfce7', 3.2);
-      if (r.playerSlot > 0) {
-        audio.playBoostChime();
-        this.cb.onWhisper('☯️ 规则·太极吸速归零场！10 米内跑得比你快的对手多余速度直接吸到熊猫身上!!');
-      }
+      this.setThought(r, '☯️ 太极吸速', '#dcfce7', 3.0);
+      if (r.playerSlot > 0) audio.playBoostChime();
     } else if (r.spec.id === 'penguin') {
       r.skillActiveTimer = 2.8;
       r.skillPulseTimer = 0.15;
@@ -5380,18 +5314,17 @@ export class RaceEngine {
         target.trackS = yf.s;
         target.lastTrackS = yf.s;
         target.totalProgress = Math.max(0, target.totalProgress - 10.0);
-        this.applyStun(target, 1.2, 8.2, '👅💢');
+        this.applyStun(target, 1.2, 8.2, '👅 被长舌扯退');
         if (target.heldItem && !r.heldItem) {
           r.heldItem = target.heldItem;
           target.heldItem = null;
         }
         this.particles.emitBurst(endPt, 'hearts', 16);
-        if (r.playerSlot > 0) {
+        if (target.playerSlot > 0) {
+          this.cb.onWhisper(`⚠️ 被【${r.spec.name}】长舌钩索硬扯后退 10 米！`);
+        } else if (r.playerSlot > 0) {
           if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
-          this.cb.onWhisper(`👅 28米长舌互换弹弓！把【${target.spec.name}】硬扯后退 10 米，自己凌空反超!!`);
         }
-      } else if (r.playerSlot > 0) {
-        this.cb.onWhisper('👅 超级长舌弹弓起飞！2.2 秒极速狂飙+落地冲击波!!');
       }
       this.setThought(r, '👅🚀', '#dcfce7', 2.0);
     } else if (r.spec.id === 'hamster') {
@@ -5438,84 +5371,76 @@ export class RaceEngine {
       r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.45);
       r.staminaHealFlash = 0.85;
       r.speed = Math.max(r.speed, r.spec.topSpeed + 10.6);
-      this.setThought(r, '🐂🔥', '#fee2e2', 3.4);
+      this.setThought(r, '🐂 直线霸体', '#fee2e2', 3.4);
       this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 'fire', 20);
       if (r.playerSlot > 0) {
         this.screenShake = Math.max(this.screenShake, 0.18);
         audio.playBoostChime();
-        this.cb.onWhisper('🐂 规则·绝对直线霸体！3.4 秒无视一切泥潭斜坡与控制，但转向锁死——瞄准直道碾过去!!');
       }
     } else if (r.spec.id === 'capybara') {
-      // 🍊 RULE-BENDING: 12m ZEN PEACE SILENCE FIELD (blocks rival slap-sprint, items & pauses their skill CD!)
       r.skillActiveTimer = 4.2;
       r.skillPulseTimer = 0.05;
       r.stamina = r.spec.maxStamina;
       r.staminaHealFlash = 0.95;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 4.8);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 5.0);
       this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), 0xf59e0b, 1.4, 24, 0.78);
       this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 'sparkles', 18);
-      this.setThought(r, '🍊🧘', '#ffedd5', 4.2);
-      if (r.playerSlot > 0) {
-        audio.playBoostChime();
-        this.cb.onWhisper('🍊 规则·佛系禁武和平结界！4.2 秒内 12 米对手全员佛系沉默：禁止拍打、禁用道具、大招冷却暂停!!');
+      this.setThought(r, '🍊 佛系结界', '#ffedd5', 4.0);
+      for (const o of this.racers) {
+        if (o !== r && o.pos.distanceTo(r.pos) < 12.0 && !this.isShielded(o)) {
+          o.zenSilenceTimer = Math.max(o.zenSilenceTimer, 1.2);
+          o.spurTimer = 0;
+          this.setThought(o, '🍊 沉默禁武', '#ffedd5', 2.0);
+          if (o.playerSlot > 0) this.cb.onWhisper(`⚠️ 中了【${r.spec.name}】佛系沉默：暂时无法拍打/用道具！`);
+        }
       }
+      if (r.playerSlot > 0) audio.playBoostChime();
     } else if (r.spec.id === 'kangaroo') {
-      // 🥊 RULE-BENDING: CHAMPION COUNTER-KO RING (auto-uppercuts anyone who tries to pass or get close + rewards item & stamina!)
       r.skillActiveTimer = 3.8;
       r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.35);
       r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 5.4);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 5.8);
       this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.65, 0)), 0xfb923c, 1.2, 16, 0.55);
-      this.setThought(r, '🥊👑', '#fef3c7', 3.8);
+      this.setThought(r, '🥊 拳王反杀', '#fef3c7', 3.6);
       audio.playSpringBoing();
       audio.playBoostChime();
-      if (r.playerSlot > 0) this.cb.onWhisper('🥊 规则·拳王反超必杀！3.8 秒内谁敢贴近或超车立刻触发自动上勾拳KO，每KO 1人送道具+回气40%!!');
     } else if (r.spec.id === 'hedgehog') {
-      // ⏱️ RULE-BENDING: PERSONAL TIME-DILATION (frozen slap-combo, 2.4x sprint regen, 3x dive CD, snappy gravity!)
       r.skillActiveTimer = 3.4;
       r.slapCombo = Math.max(r.slapCombo, 3);
       r.slapComboTimer = 3.6;
       r.spurTimer = Math.max(r.spurTimer, 3.4);
       r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.5);
       r.staminaHealFlash = 0.9;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 8.6);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 9.2);
       this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0x38bdf8, 1.1, 18, 0.5);
-      this.setThought(r, '⏱️⚡', '#e0f2fe', 3.4);
+      this.setThought(r, '⏱️ 时间膨胀', '#e0f2fe', 3.2);
       this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 'sparkles', 18);
-      if (r.playerSlot > 0) {
-        audio.playBoostChime();
-        this.cb.onWhisper('⏱️ 规则·超音速时间膨胀！3.4 秒拍打连击不掉层、边冲刺边 2.4 倍回气、滑铲冷却 3 倍速刷新!!');
-      }
+      if (r.playerSlot > 0) audio.playBoostChime();
     } else if (r.spec.id === 'alpaca') {
-      // 💦 RULE-BENDING: GLOBAL 1ST-PLACE LEADER SANCTION (targets current #1 anywhere on the entire track!)
       r.skillActiveTimer = 2.0;
       r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.38);
       r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 4.8);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 5.2);
       const sorted = [...this.racers].sort((a, b) => b.totalProgress - a.totalProgress);
       const leader = sorted.find((o) => o !== r && !o.finished) ?? null;
-      this.setThought(r, '🦙🎯', '#e0f2fe', 2.0);
+      this.setThought(r, '🦙🎯', '#e0f2fe', 1.8);
       if (leader) {
         this.spawnFxRing(leader.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 0x38bdf8, 1.0, 18, 0.65);
         this.particles.emitBurst(leader.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 'splash', 24);
-        if (!this.isShielded(leader)) {
+        if (leader.ghostTimer <= 0) {
           leader.speed *= 0.42;
-          this.applyStun(leader, 1.1, 7.6, '🦙💦');
-          if (leader.heldItem) {
-            leader.heldItem = null;
+          this.applyStun(leader, 1.1, 7.6, '🦙 遭头名制裁');
+          if (leader.heldItem) leader.heldItem = null;
+          if (leader.playerSlot > 0) {
+            this.cb.onWhisper(`⚠️ 中了【${r.spec.name}】全图制裁：遭口水云震晕并打掉道具！`);
           }
         }
         audio.playBubblePop();
         audio.playAnimalVoice(leader.spec.id);
         if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
-        if (r.playerSlot > 0) {
-          this.cb.onWhisper(`💦 规则·全图精准制裁！跨越全赛道向领跑者【${leader.spec.name}】空降彩虹口水云，震晕并打掉其手中道具!!`);
-        }
-      } else if (r.playerSlot > 0) {
-        this.cb.onWhisper('💦 羊驼领跑回气！恢复 38% 体力继续冲刺！');
+        if (r.playerSlot > 0) this.cb.onWhisper(`💦 跨全图制裁领跑者【${leader.spec.name}】！`);
       }
     } else if (r.spec.id === 'koala') {
-      // 🐨 RULE-BENDING: 26m PARASITE PIGGYBACK TELEPORT (leaps onto rival's back, drains their stamina, then kicks off!)
       r.skillActiveTimer = 3.2;
       r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.3);
       let host: RacerState | null = null;
@@ -5538,36 +5463,50 @@ export class RaceEngine {
           this.advanceBounty('piggyback');
           this.snapCameraNear(r);
         }
-        this.setThought(r, '🐨🛋️', '#dcfce7', 3.2);
-        this.setThought(host, '🐨💢', '#fee2e2', 2.4);
+        this.setThought(r, '🐨 寄生吸气', '#dcfce7', 3.0);
+        this.setThought(host, '🐨 被骑背吸气', '#fee2e2', 3.2);
         audio.playSpringBoing();
-        if (r.playerSlot > 0) {
-          this.cb.onWhisper(`🐨 规则·跨距寄生骑背！直接空降抱住【${host.spec.name}】大腿白嫖 3.2 秒车速并抽干对方耐力!!`);
+        if (host.playerSlot > 0) {
+          this.cb.onWhisper(`⚠️ 被【${r.spec.name}】寄生骑背：车速被白嫖且体力持续被抽干！`);
+        } else if (r.playerSlot > 0) {
+          this.cb.onWhisper(`🐨 空降骑上【${host.spec.name}】后背，正在吸干对方体力！`);
         }
       } else {
         r.speed = Math.max(r.speed, r.spec.topSpeed + 7.2);
         r.stamina = r.spec.maxStamina;
-        this.setThought(r, '🌿🐨', '#dcfce7', 2.4);
-        if (r.playerSlot > 0) this.cb.onWhisper('🌿 考拉领跑尤加利冲刺！前方无人可抱，直接回满体力狂飙!!');
+        this.setThought(r, '🌿🐨', '#dcfce7', 2.0);
       }
     } else if (r.spec.id === 'raccoon') {
-      // 🎭 RULE-BENDING: PICNIC BASKET ITEM HACKER (replaces rivals' items with dud bananas & steals the best one!)
       r.skillActiveTimer = 2.0;
       r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.4);
       r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 5.6);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 6.2);
       this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xa78bfa, 1.4, 24, 0.65);
       let stolenBest: RaceItemKind | null = null;
       let hackedCount = 0;
       for (const o of this.racers) {
         if (o === r || o.finished) continue;
         const dp = o.totalProgress - r.totalProgress;
-        if (dp > -6.0 && dp < 38.0 && o.heldItem && o.heldItem !== 'banana') {
-          if (!stolenBest) stolenBest = o.heldItem;
-          o.heldItem = 'banana';
-          hackedCount++;
-          this.setThought(o, '🦝🍌❓', '#ede9fe', 1.8);
-          this.particles.emitBurst(o.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), 'sparkles', 10);
+        if (dp > -6.0 && dp < 38.0) {
+          let hitThis = false;
+          if (o.heldItem && o.heldItem !== 'banana') {
+            if (!stolenBest) stolenBest = o.heldItem;
+            o.heldItem = 'banana';
+            hitThis = true;
+            this.setThought(o, '🦝 道具变香蕉', '#ede9fe', 2.4);
+            if (o.playerSlot > 0) this.cb.onWhisper(`⚠️ 中了【${r.spec.name}】道具黑客：手中道具被掉包成了香蕉皮！`);
+          } else if (o.apples > 0) {
+            o.apples--;
+            r.apples = Math.min(5, r.apples + 1);
+            r.stamina = Math.min(r.spec.maxStamina, r.stamina + 20);
+            hitThis = true;
+            this.setThought(o, '🦝 苹果被偷', '#ede9fe', 2.0);
+            if (o.playerSlot > 0) this.cb.onWhisper(`⚠️ 被【${r.spec.name}】顺手偷走了一颗红苹果！`);
+          }
+          if (hitThis) {
+            hackedCount++;
+            this.particles.emitBurst(o.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), 'sparkles', 10);
+          }
         }
       }
       if (stolenBest) {
@@ -5576,70 +5515,64 @@ export class RaceEngine {
         const elitePool: RaceItemKind[] = ['firework_rocket', 'magnet', 'swap_ray', 'thunder_cloud', 'chili'];
         r.heldItem = elitePool[Math.floor(Math.random() * elitePool.length)];
       }
-      this.setThought(r, '🎭🦝', '#ede9fe', 2.2);
+      this.setThought(r, '🎭 道具掉包', '#ede9fe', 2.0);
       audio.playPickup();
-      if (r.playerSlot > 0) {
-        if (r.playerSlot === 1 && hackedCount > 0) this.advanceBounty('hit_rivals');
+      if (r.playerSlot > 0 && hackedCount > 0) {
+        if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
         const m = RACE_ITEMS[r.heldItem];
-        this.cb.onWhisper(
-          hackedCount > 0
-            ? `🎭 规则·黑客道具掉包！把 ${hackedCount} 名对手的强力道具全换成香蕉皮，偷走【${m.emoji}${m.name}】!!`
-            : `🎭 规则·怪盗黑市空投！凭空摸出顶级道具【${m.emoji}${m.name}】并回气 40%!!`,
-        );
+        this.cb.onWhisper(`🎭 掉包 ${hackedCount} 名对手并顺手抢走【${m.emoji}${m.name}】！`);
       }
     } else if (r.spec.id === 'flamingo') {
-      // 🩰 RULE-BENDING: GLOBAL LOW-GRAVITY WALTZ (cuts gravity in HALF across the ENTIRE track for 4.2s!)
       r.skillActiveTimer = 4.2;
       this.flamingoLowGravTimer = Math.max(this.flamingoLowGravTimer, 4.2);
-      r.vy = Math.max(r.vy, 9.4);
+      r.vy = Math.max(r.vy, 9.6);
       r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.45);
       r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 6.2);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 6.8);
       this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xf472b6, 1.5, 26, 0.72);
       this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 'hearts', 20);
-      this.setThought(r, '🩰🪶', '#fce7f3', 4.2);
-      if (r.playerSlot > 0) {
-        audio.playBoostChime();
-        this.cb.onWhisper('🩰 规则改写·全赛道失重华尔兹！4.2 秒全场重力减半——滑翔党起飞，重装对手一跳就飘在半空下不来!!');
+      // Immediately float all grounded rivals upward into low-gravity slow-mo!
+      for (const o of this.racers) {
+        if (o !== r && !o.finished && o.yOffset < 0.6 && !this.isShielded(o)) {
+          o.vy = Math.max(o.vy, 7.6);
+          this.setThought(o, '🩰 全场失重', '#fce7f3', 2.2);
+        }
       }
+      this.setThought(r, '🩰 全场失重', '#fce7f3', 4.0);
+      audio.playBoostChime();
+      this.cb.onWhisper(`🩰 【${r.spec.name}】发动全场失重！4.2 秒全赛道重力减半！`);
     } else if (r.spec.id === 'polarbear') {
-      // ❄️ RULE-BENDING: 14m PERMAFROST STAMINA FREEZE (locks rival stamina to 0 & blocks regen/slap for 2.8s!)
       r.skillActiveTimer = 2.8;
       r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.45);
       r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 7.2);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 7.8);
       this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), 0x7dd3fc, 1.5, 28, 0.78);
       this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 'splash', 24);
-      let locked = 0;
       for (const o of this.racers) {
         if (o !== r && o.pos.distanceTo(r.pos) < 14.0) {
           if (!this.isShielded(o)) {
             o.frostLockTimer = Math.max(o.frostLockTimer, 2.8);
             o.stamina = 0;
             o.spurTimer = 0;
-            this.setThought(o, '❄️🥶', '#e0f2fe', 2.8);
+            this.setThought(o, '❄️ 体力冻结', '#e0f2fe', 2.8);
             audio.playAnimalVoice(o.spec.id);
-            locked++;
+            if (o.playerSlot > 0) {
+              this.cb.onWhisper(`⚠️ 中了【${r.spec.name}】耐力冻结：体力清零 2.8 秒无法回气！`);
+            }
           }
           if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
         }
       }
-      this.setThought(r, '❄️🐻‍❄️', '#e0f2fe', 2.8);
+      this.setThought(r, '❄️ 极寒永冬', '#e0f2fe', 2.6);
       if (r.playerSlot > 0) {
         this.screenShake = Math.max(this.screenShake, 0.16);
         audio.playBoostChime();
-        this.cb.onWhisper(
-          locked > 0
-            ? `❄️ 规则·极寒耐力冻结！14 米内 ${locked} 名对手体力条瞬间冻成零且 2.8 秒无法回气与拍打!!`
-            : '❄️ 规则·极寒永冬爆发！14 米耐力冻结冲击波展开，北极熊破冰疾驰!!',
-        );
       }
     } else if (r.spec.id === 'squirrel') {
-      // 🍎 RULE-BENDING: REAL VS FAKE APPLE MIND-GAME (spawns 3 real apples ahead + drops 4 disguised bomb apples behind!)
       r.skillActiveTimer = 2.5;
-      r.skillPulseTimer = 0.12;
+      r.skillPulseTimer = 0.08;
       r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.35);
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 5.8);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 6.5);
       const proj = this.track.projectToTrack(r.pos.x, r.pos.z, r.trackS);
       for (let k = 1; k <= 3; k++) {
         const af = this.track.sampleAt((proj.s + 5.5 + k * 4.4) % this.track.totalLength);
@@ -5650,25 +5583,22 @@ export class RaceEngine {
         this.scene.add(am);
         this.droppedApples.push({ id: this.hazardSeq++, pos: aPos, mesh: am, life: 10.0 });
       }
-      this.setThought(r, '🍎😈', '#ffedd5', 2.5);
+      this.setThought(r, '🍎 真假苹果', '#ffedd5', 2.4);
       if (r.playerSlot > 0) {
         audio.playPickup();
         audio.playBoostChime();
-        this.cb.onWhisper('🍎 规则·真假苹果心理局！眼前刷出 3 颗真苹果自吃，身后连洒 4 颗伪装「爆裂假苹果」坑翻贪吃追兵!!');
       }
     } else if (r.spec.id === 'hippo') {
-      // 🦛 RULE-BENDING: 1.85x COLOSSAL ROAD-BLOCKING TITAN + RHYTHMIC STOMP THAT INTERRUPTS ALL SPRINTS/SLIDES!
       r.skillActiveTimer = 3.2;
-      r.skillPulseTimer = 0.15;
+      r.skillPulseTimer = 0.01; // Trigger first stomp IMMEDIATELY!
       r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.45);
       r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 6.8);
-      this.setThought(r, '🦛🌋', '#ede9fe', 3.2);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 7.2);
+      this.setThought(r, '🦛 巨兽堵路', '#ede9fe', 3.0);
       audio.playBonk();
       if (r.playerSlot > 0) {
         this.screenShake = Math.max(this.screenShake, 0.18);
         audio.playBoostChime();
-        this.cb.onWhisper('🦛 规则·1.85倍巨兽堵路！霸占半条赛道，节奏重踏震跳 10 米内对手强行打断一切冲刺与滑铲!!');
       }
     }
   }
@@ -5714,11 +5644,12 @@ export class RaceEngine {
                 o.stolenLoot = null;
                 o.rig.lootMount.clear();
                 this.equipVillageLoot(r, stolen);
-                if (r.playerSlot > 0) this.cb.onWhisper(`🦢 霸道大鹅一嗓子把${o.spec.name}的赃物嘎进自己嘴里！`);
+                this.setThought(o, '🦢 赃物被抢', '#fef3c7', 2.0);
               } else if (o.heldItem && !r.heldItem) {
                 r.heldItem = o.heldItem;
                 o.heldItem = null;
-                if (r.playerSlot > 0) this.cb.onWhisper(`🦢 大鹅一声怒嘎抢走了${o.spec.name}的道具！`);
+                this.setThought(o, '🦢 道具被抢', '#fef3c7', 2.2);
+                if (o.playerSlot > 0) this.cb.onWhisper(`⚠️ 被【${r.spec.name}】霸道怒嘎抢走了你的道具！`);
               }
             }
           }
@@ -5791,7 +5722,8 @@ export class RaceEngine {
               this.advanceBounty('hit_rivals');
               this.captureCandidMoment(o, `《全倒！${r.spec.name}肉弹保龄球把${o.spec.name}顶飞上天》`);
             }
-            this.cb.onWhisper(`🎳 保龄球全倒！顶飞${o.spec.name}，翻滚续时 +0.8 秒!!`);
+          } else if (o.playerSlot > 0) {
+            this.cb.onWhisper(`⚠️ 被【${r.spec.name}】肉弹保龄球撞飞上天！`);
           }
         }
       }
@@ -5811,7 +5743,8 @@ export class RaceEngine {
           audio.playAnimalVoice(o.spec.id);
           if (r.playerSlot > 0) {
             if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
-            this.cb.onWhisper(`☁️ 弹球超级反冲！弹飞${o.spec.name}并爆发涡轮冲刺!!`);
+          } else if (o.playerSlot > 0) {
+            this.cb.onWhisper(`⚠️ 撞上【${r.spec.name}】棉花糖反伤护盾被弹飞！`);
           }
         }
       }
@@ -5847,6 +5780,13 @@ export class RaceEngine {
           const transfer = Math.min(6.5, (o.speed - r.speed) * 0.55) * dt * 3.8;
           o.speed = Math.max(7.5, o.speed - transfer);
           r.speed = Math.min(r.spec.topSpeed + 10.5, r.speed + transfer * 1.15);
+          if (o.thoughtTimer <= 0.25) {
+            this.setThought(o, '☯️ 速度被吸走', '#e2e8f0', 1.4);
+            if (o.playerSlot > 0 && o.laneFeedbackCd <= 0) {
+              o.laneFeedbackCd = 2.5;
+              this.cb.onWhisper(`⚠️ 中了【${r.spec.name}】太极吸速：速度正被吸走！`);
+            }
+          }
           if (Math.random() < dt * 8) {
             this.particles.emitBurst(o.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 'sparkles', 1);
           }
@@ -5960,7 +5900,8 @@ export class RaceEngine {
           if (r.playerSlot > 0) {
             this.screenShake = Math.max(this.screenShake, 0.22);
             if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
-            this.cb.onWhisper(`🐂 蛮牛双角挑飞！【${o.spec.name}】原地起飞三米高!!`);
+          } else if (o.playerSlot > 0) {
+            this.cb.onWhisper(`⚠️ 被【${r.spec.name}】蛮牛双角顶飞三米高！`);
           }
         }
       }
@@ -5973,18 +5914,21 @@ export class RaceEngine {
       }
       for (const o of this.racers) {
         if (o !== r && o.pos.distanceTo(r.pos) < 12.0 && !this.isShielded(o)) {
+          const wasSilenced = o.zenSilenceTimer > 0.05;
           o.zenSilenceTimer = Math.max(o.zenSilenceTimer, 0.65);
           o.spurTimer = 0;
-          if (o.thoughtTimer <= 0.1) this.setThought(o, '🍊🧘', '#ffedd5', 0.9);
+          if (o.thoughtTimer <= 0.1) this.setThought(o, '🍊 沉默禁武', '#ffedd5', 1.1);
+          if (!wasSilenced && o.playerSlot > 0) {
+            this.cb.onWhisper(`⚠️ 中了【${r.spec.name}】佛系沉默：暂时无法拍打/用道具！`);
+          }
         }
       }
     } else if (r.spec.id === 'kangaroo') {
-      // 🥊 RULE-BENDING: Auto-Uppercut KO whenever any rival enters 6.2m or tries to pass!
       for (const o of this.racers) {
         if (o === r || o.bumpCd > 0 || o.spinTimer > 0) continue;
-        if (o.pos.distanceTo(r.pos) < 6.2) {
+        if (o.pos.distanceTo(r.pos) < 6.5) {
           o.bumpCd = 1.05;
-          this.applyStun(o, 1.2, 11.8, '🥊KO');
+          this.applyStun(o, 1.2, 11.8, '🥊 上勾拳KO');
           o.lateralVel += (Math.random() < 0.5 ? -1 : 1) * 9.8;
           r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.4);
           r.staminaHealFlash = 0.8;
@@ -5993,9 +5937,11 @@ export class RaceEngine {
           audio.playBonk();
           audio.playAnimalVoice(o.spec.id);
           this.particles.emitBurst(o.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 'slip_stars', 16);
-          if (r.playerSlot > 0) {
+          if (o.playerSlot > 0) {
+            this.cb.onWhisper(`⚠️ 被【${r.spec.name}】拳王反杀：吃了一记上勾拳飞上天！`);
+          } else if (r.playerSlot > 0) {
             if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
-            this.cb.onWhisper(`🥊 拳王反杀 KO！自动上勾拳轰飞【${o.spec.name}】，回气 40% + 奖励免费道具!!`);
+            this.cb.onWhisper(`🥊 拳王反杀 KO【${o.spec.name}】，回气 40% + 送道具！`);
           }
         }
       }
@@ -6061,7 +6007,11 @@ export class RaceEngine {
             o.spurTimer = 0;
             o.diveTimer = 0;
             o.squashY = 1.24;
-            this.setThought(o, '🦛💥', '#ede9fe', 1.1);
+            this.setThought(o, '🦛 震跳打断', '#ede9fe', 1.6);
+            if (o.playerSlot > 0 && o.laneFeedbackCd <= 0) {
+              o.laneFeedbackCd = 2.2;
+              this.cb.onWhisper(`⚠️ 被【${r.spec.name}】巨兽重踏震跳：冲刺与滑铲被打断！`);
+            }
             if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
           }
         }
@@ -6194,13 +6144,12 @@ export class RaceEngine {
             this.setThought(r, '🐱✨', '#dcfce7', 1.1);
             if (r.playerSlot > 0) this.cb.onWhisper('🐱 九命猫爪步！忍者橘猫空翻免疫香蕉皮还反手加速!!');
           } else {
-            this.applyStun(r, 1.1, 5.6, '🍌');
+            this.applyStun(r, 1.1, 5.6, '🍌 踩香蕉滑倒');
             this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 'slip_stars', 12);
             audio.playBananaSlip();
             audio.playAnimalVoice(r.spec.id);
             if (b.ownerSpecies === this.selectedSpecies && r.playerSlot !== 1) {
               this.advanceBounty('hit_rivals');
-              this.cb.onWhisper(`🍌 命中！【${r.spec.name}】一脚踩中你的香蕉皮原地打转起飞!!`);
               this.captureCandidMoment(r, `《滑稽瞬间！${r.spec.name}一脚踩中香蕉皮原地起飞》`);
             }
           }
@@ -6252,26 +6201,25 @@ export class RaceEngine {
             for (const v of this.racers) {
               if (v.spec.id === pk.ownerSpecies || v.ghostTimer > 0) continue;
               if (v.pos.distanceTo(pk.pos) < 7.5) {
-                this.applyStun(v, 1.55, 6.2, '🧊🥶');
+                this.applyStun(v, 1.55, 6.2, '🧊 寒霜冰封');
                 v.freezeTimer = Math.max(v.freezeTimer, 2.8);
                 audio.playAnimalVoice(v.spec.id);
+                if (v.playerSlot > 0) this.cb.onWhisper('⚠️ 被急冻寒冰弹冰封减速 2.8 秒！');
                 frozenCnt++;
               }
             }
-            if (pk.ownerSpecies === this.selectedSpecies) {
-              if (frozenCnt > 0) this.advanceBounty('hit_rivals');
-              this.cb.onWhisper(`🧊 寒冰弹炸裂！寒霜新星瞬间冰封 ${Math.max(1, frozenCnt)} 名对手!!`);
+            if (pk.ownerSpecies === this.selectedSpecies && frozenCnt > 0) {
+              this.advanceBounty('hit_rivals');
             }
             expired = true;
             break;
           }
-          this.applyStun(r, 1.35, 9.2, '🎃');
+          this.applyStun(r, 1.35, 9.2, '🎃 南瓜撞飞');
           audio.playAnimalVoice(r.spec.id);
           this.particles.emitBurst(pk.pos.clone(), 'crumbs', 18);
           audio.playBonk();
           if (pk.ownerSpecies === this.selectedSpecies && r.playerSlot !== 1) {
             this.advanceBounty('hit_rivals');
-            this.cb.onWhisper(`🎃 砰！追踪大南瓜正中【${r.spec.name}】将其撞飞!!`);
           }
           pk.hitsLeft = (pk.hitsLeft ?? 1) - 1;
           if (pk.hitsLeft <= 0) {
@@ -6312,10 +6260,11 @@ export class RaceEngine {
         if (Math.hypot(r.pos.x - bb.pos.x, r.pos.z - bb.pos.z) < 2.2) {
           if (!this.isShielded(r)) {
             r.bubbleTimer = r.spec.woolArmor ? 1.45 : 2.3;
-            this.setThought(r, '🫧', '#e0f2fe', 2.3);
-            if (bb.ownerSpecies === this.selectedSpecies && r.playerSlot !== 1) {
+            this.setThought(r, '🫧 泡泡囚禁', '#e0f2fe', 2.4);
+            if (r.playerSlot > 0) {
+              this.cb.onWhisper('⚠️ 被追踪肥皂泡裹在半空 2.3 秒！');
+            } else if (bb.ownerSpecies === this.selectedSpecies) {
               this.advanceBounty('hit_rivals');
-              this.cb.onWhisper(`🫧 命中！【${r.spec.name}】被肥皂泡裹在半空疯狂蹬腿 2.3 秒!!`);
               this.captureCandidMoment(r, `《社会性死亡！${r.spec.name}被肥皂泡裹在半空蹬小短腿》`);
             }
           }
@@ -6356,13 +6305,14 @@ export class RaceEngine {
         const a = this.elapsed * 18;
         bs.pos.set(above.x + Math.cos(a) * 0.65, above.y + Math.sin(a * 2) * 0.15, above.z + Math.sin(a) * 0.65);
         if (bs.timer <= 0) {
-          this.applyStun(victim, 1.5, 11.5, '🐝');
+          this.applyStun(victim, 1.5, 11.5, '🐝 蜜蜂蛰飞');
           audio.playBonk();
           audio.playAnimalVoice(victim.spec.id);
           this.particles.emitBurst(above, 'slip_stars', 16);
-          if (bs.ownerSpecies === this.selectedSpecies && victim.playerSlot !== 1) {
+          if (victim.playerSlot > 0) {
+            this.cb.onWhisper('⚠️ 遭到暴躁蜜蜂群突袭，被蛰飞上天！');
+          } else if (bs.ownerSpecies === this.selectedSpecies) {
             this.advanceBounty('hit_rivals');
-            this.cb.onWhisper(`🐝 暴躁蜜蜂群命中！头名【${victim.spec.name}】被蛰飞三米高!!`);
           }
           this.scene.remove(bs.mesh);
           this.bees.splice(i, 1);
@@ -6388,13 +6338,11 @@ export class RaceEngine {
         const trigR = ct.kind === 'ice' ? 1.85 : 1.35;
         if (Math.hypot(r.pos.x - ct.pos.x, r.pos.z - ct.pos.z) < trigR) {
           if (ct.kind === 'heart') {
-            this.applyStun(r, 0.9, 4.5, '😍');
+            this.applyStun(r, 0.9, 4.5, '😍 方向反转');
             r.charmTimer = Math.max(r.charmTimer, 1.6);
             this.particles.emitBurst(ct.pos.clone(), 'hearts', 10);
-            if (ct.ownerSpecies === this.selectedSpecies) {
-              this.advanceBounty('hit_rivals');
-              this.cb.onWhisper(`😍 哈哈！${r.spec.name}被柯基电臀爱心迷得方向盘都乱了！`);
-            }
+            if (r.playerSlot > 0) this.cb.onWhisper('⚠️ 踩中柯基电臀爱心：方向盘暂时反转！');
+            if (ct.ownerSpecies === this.selectedSpecies) this.advanceBounty('hit_rivals');
           } else if (ct.kind === 'ice') {
             // Penguin Ice Runway: Ice specialists ZOOM faster, non-ice rivals spin-slide!
             if (r.spec.canIceSlide || r.spec.slideMaster) {
@@ -6402,52 +6350,38 @@ export class RaceEngine {
               r.speed = Math.max(r.speed, r.spec.topSpeed + 5.5);
               continue; // Ice sheet stays intact!
             }
-            this.applyStun(r, 0.95, 4.8, '🧊');
+            this.applyStun(r, 0.95, 4.8, '🧊 踩冰打滑');
             this.particles.emitBurst(ct.pos.clone(), 'splash', 12);
-            if (ct.ownerSpecies === this.selectedSpecies) {
-              this.advanceBounty('hit_rivals');
-              this.cb.onWhisper(`🧊 呲溜！${r.spec.name}踩中企鹅铺设的极地滑冰跑道打转滑飞！`);
-            }
+            if (r.playerSlot > 0) this.cb.onWhisper('⚠️ 踩中企鹅冰面陷阱打转滑飞！');
+            if (ct.ownerSpecies === this.selectedSpecies) this.advanceBounty('hit_rivals');
           } else if (ct.kind === 'spring_pad') {
-            this.applyStun(r, 1.15, 13.8, '🎁🚀');
+            this.applyStun(r, 1.15, 13.8, '🎁 弹簧弹飞');
             r.speed = Math.max(-4, r.speed * 0.35);
             this.particles.emitBurst(ct.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 'confetti', 16);
             audio.playSpringBoing();
-            if (ct.ownerSpecies === this.selectedSpecies) {
-              this.advanceBounty('hit_rivals');
-              this.cb.onWhisper(`🎁 哈哈！【${r.spec.name}】一脚踩中你的大弹簧被弹飞上天!!`);
-            }
+            if (r.playerSlot > 0) this.cb.onWhisper('⚠️ 踩中大弹簧陷阱被弹飞上天！');
+            if (ct.ownerSpecies === this.selectedSpecies) this.advanceBounty('hit_rivals');
           } else if (ct.kind === 'log_decoy') {
-            this.applyStun(r, 1.05, 7.6, '🪵💨');
+            this.applyStun(r, 1.05, 7.6, '🪵 撞替身木桩');
             this.particles.emitBurst(ct.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 'cream', 16);
             audio.playBonk();
-            if (ct.ownerSpecies === this.selectedSpecies) {
-              this.advanceBounty('hit_rivals');
-              this.cb.onWhisper(`🪵 砰！${r.spec.name}一头撞上忍者橘猫留下的替身木桩炸出烟雾！`);
-            }
+            if (r.playerSlot > 0) this.cb.onWhisper('⚠️ 一头撞上忍者橘猫的替身木桩！');
+            if (ct.ownerSpecies === this.selectedSpecies) this.advanceBounty('hit_rivals');
           } else if (ct.kind === 'fake_apple') {
-            this.applyStun(r, 1.2, 10.4, '🍎💣');
+            this.applyStun(r, 1.2, 10.4, '🍎 假苹果炸飞');
             this.particles.emitBurst(ct.pos.clone(), 'fire', 16);
             audio.playBonk();
-            if (ct.ownerSpecies === this.selectedSpecies) {
-              this.advanceBounty('hit_rivals');
-              this.cb.onWhisper(`🍎💣 上当啦！【${r.spec.name}】贪吃咬中松鼠的伪装爆裂假苹果原地炸飞!!`);
-            }
+            if (r.playerSlot > 0) this.cb.onWhisper('⚠️ 上当啦！咬中【坚果松鼠】的爆裂假苹果原地炸飞！');
+            if (ct.ownerSpecies === this.selectedSpecies) this.advanceBounty('hit_rivals');
           } else if (ct.kind === 'acorn') {
-            this.applyStun(r, 1.0, 8.8, '🌰💥');
+            this.applyStun(r, 1.0, 8.8, '🌰 橡果弹飞');
             this.particles.emitBurst(ct.pos.clone(), 'crumbs', 12);
             audio.playSpringBoing();
-            if (ct.ownerSpecies === this.selectedSpecies) {
-              this.advanceBounty('hit_rivals');
-              this.cb.onWhisper(`🌰 咚！【${r.spec.name}】一脚踩中松鼠的大橡果弹飞上天!!`);
-            }
+            if (ct.ownerSpecies === this.selectedSpecies) this.advanceBounty('hit_rivals');
           } else {
-            this.applyStun(r, 0.95, 5.8, '🥕');
+            this.applyStun(r, 0.95, 5.8, '🥕 绊脚萝卜');
             this.particles.emitBurst(ct.pos.clone(), 'crumbs', 10);
-            if (ct.ownerSpecies === this.selectedSpecies) {
-              this.advanceBounty('hit_rivals');
-              this.cb.onWhisper(`🥕 啪！${r.spec.name}一脚踩中兔子的绊脚胡萝卜摔了个跟头！`);
-            }
+            if (ct.ownerSpecies === this.selectedSpecies) this.advanceBounty('hit_rivals');
           }
           audio.playBananaSlip();
           audio.playAnimalVoice(r.spec.id);
@@ -6519,13 +6453,13 @@ export class RaceEngine {
       for (const r of this.racers) {
         if (r.spec.id === tn.ownerSpecies || r.spinTimer > 0 || r.bubbleTimer > 0 || r.ghostTimer > 0) continue;
         if (Math.hypot(r.pos.x - tn.pos.x, r.pos.z - tn.pos.z) < 2.7) {
-          this.applyStun(r, 1.1, 9.6, '🌪️');
+          this.applyStun(r, 1.1, 9.6, '🌪️ 卷飞上天');
           audio.playSkillWhoosh();
           audio.playAnimalVoice(r.spec.id);
           this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), 'cream', 12);
+          if (r.playerSlot > 0) this.cb.onWhisper('⚠️ 被追踪龙卷风直接卷上天转圈！');
           if (tn.ownerSpecies === this.selectedSpecies) {
             this.advanceBounty('hit_rivals');
-            this.cb.onWhisper(`🌪️ 哈哈！${r.spec.name}被龙卷风直接卷上天转圈！`);
           }
         }
       }
@@ -7428,49 +7362,61 @@ export class RaceEngine {
   private buildHudUnit(p: RacerState, slot: 1 | 2): PlayerHudUnit {
     const rideHost = p.ridingTarget ? this.racers.find((x) => x.spec.id === p.ridingTarget) : null;
     const riderOnMe = this.racers.find((x) => x.ridingTarget === p.spec.id);
-    return {
-      slot,
-      species: p.spec.id,
-      name: p.spec.name,
-      emoji: p.spec.emoji,
-      lap: Math.min(this.totalLaps, p.lap),
-      rank: this.getRankOf(p),
-      speedKmh: Math.round(p.speed * 2.4),
-      heldItem: p.heldItem ? RACE_ITEMS[p.heldItem] : null,
-      stolenLoot: p.stolenLoot ? LOOT_METAS[p.stolenLoot] : null,
-      draftCharge: p.draftCharge,
-      draftingName: p.draftingName,
-      diving: p.diveTimer > 0,
-      carving: p.carving !== 0,
-      diveCdSec: p.diveCd,
-      diveCdRatio: THREE.MathUtils.clamp(1 - p.diveCd / Math.max(0.1, p.diveMaxCd), 0, 1),
-      staminaRatio: THREE.MathUtils.clamp(p.stamina / p.spec.maxStamina, 0, 1),
-      staminaHealFlash: p.staminaHealFlash,
-      panting: p.pantTimer > 0,
-      sprinting: p.sprinting,
-      slapCombo: p.slapCombo,
-      gliding: p.gliding,
-      ridingName: rideHost ? rideHost.spec.name : null,
-      riddenBy: riderOnMe ? riderOnMe.spec.name : null,
-      skillName: p.spec.skillName,
-      skillEmoji: p.spec.skillEmoji,
-      skillCdSec: p.skillCd,
-      skillCdRatio: THREE.MathUtils.clamp(1 - p.skillCd / Math.max(0.1, p.spec.skillCooldown), 0, 1),
-      skillActive: p.skillActiveTimer > 0,
-      appleCount: p.apples,
-      feverActive: p.feverTimer > 0,
-      canAirTrick: p.trickReady && p.yOffset > 0.35,
-      speedIntensity: THREE.MathUtils.clamp(
-        (p.rocketTimer > 0 || p.chiliTimer > 0 || p.feverTimer > 0
-          ? 1.0
-          : p.boostTimer > 0 || p.ghostTimer > 0 || p.sprinting || p.skillActiveTimer > 0 || p.draftCharge > 0.65
-            ? 0.68
-            : 0) + THREE.MathUtils.clamp((p.speed - 17.5) / 10, 0, 0.45),
-        0,
-        1,
-      ),
-      nearShortcutHint: this.getNearShortcutHint(p),
-    };
+      // Populate live HUD debuff & global rule status chips so player ALWAYS knows what effects are active!
+      const activeStatuses: { text: string; tone: 'debuff' | 'rule' | 'buff' }[] = [];
+      if (p.zenSilenceTimer > 0) activeStatuses.push({ text: `🍊 佛系沉默 ${p.zenSilenceTimer.toFixed(1)}s（禁拍打/道具）`, tone: 'debuff' });
+      if (p.frostLockTimer > 0) activeStatuses.push({ text: `❄️ 体力冻结 ${p.frostLockTimer.toFixed(1)}s（无法回气）`, tone: 'debuff' });
+      if (p.charmTimer > 0) activeStatuses.push({ text: `😍 方向反转 ${p.charmTimer.toFixed(1)}s`, tone: 'debuff' });
+      if (p.bubbleTimer > 0) activeStatuses.push({ text: `🫧 泡泡囚禁 ${p.bubbleTimer.toFixed(1)}s`, tone: 'debuff' });
+      if (p.tinyTimer > 0) activeStatuses.push({ text: `⚡ 迷你缩小 ${p.tinyTimer.toFixed(1)}s`, tone: 'debuff' });
+      if (riderOnMe) activeStatuses.push({ text: `🐨 被【${riderOnMe.spec.name}】骑背吸体力`, tone: 'debuff' });
+      if (rideHost) activeStatuses.push({ text: `🤠 骑在【${rideHost.spec.name}】背上 · 按跳弹射`, tone: 'buff' });
+      if (this.flamingoLowGravTimer > 0) activeStatuses.push({ text: `🩰 全场失重 ${this.flamingoLowGravTimer.toFixed(1)}s（重力减半）`, tone: 'rule' });
+      if (this.duckFloodTimer > 0) activeStatuses.push({ text: `🌧️ 全图暴雨 ${this.duckFloodTimer.toFixed(1)}s（非水路打滑）`, tone: 'rule' });
+      return {
+        slot,
+        species: p.spec.id,
+        name: p.spec.name,
+        emoji: p.spec.emoji,
+        lap: Math.min(this.totalLaps, p.lap),
+        rank: this.getRankOf(p),
+        speedKmh: Math.round(p.speed * 2.4),
+        heldItem: p.heldItem ? RACE_ITEMS[p.heldItem] : null,
+        stolenLoot: p.stolenLoot ? LOOT_METAS[p.stolenLoot] : null,
+        draftCharge: p.draftCharge,
+        draftingName: p.draftingName,
+        diving: p.diveTimer > 0,
+        carving: p.carving !== 0,
+        diveCdSec: p.diveCd,
+        diveCdRatio: THREE.MathUtils.clamp(1 - p.diveCd / Math.max(0.1, p.diveMaxCd), 0, 1),
+        staminaRatio: THREE.MathUtils.clamp(p.stamina / p.spec.maxStamina, 0, 1),
+        staminaHealFlash: p.staminaHealFlash,
+        panting: p.pantTimer > 0,
+        sprinting: p.sprinting,
+        slapCombo: p.slapCombo,
+        gliding: p.gliding,
+        ridingName: rideHost ? rideHost.spec.name : null,
+        riddenBy: riderOnMe ? riderOnMe.spec.name : null,
+        skillName: p.spec.skillName,
+        skillEmoji: p.spec.skillEmoji,
+        skillCdSec: p.skillCd,
+        skillCdRatio: THREE.MathUtils.clamp(1 - p.skillCd / Math.max(0.1, p.spec.skillCooldown), 0, 1),
+        skillActive: p.skillActiveTimer > 0,
+        appleCount: p.apples,
+        feverActive: p.feverTimer > 0,
+        canAirTrick: p.trickReady && p.yOffset > 0.35,
+        speedIntensity: THREE.MathUtils.clamp(
+          (p.rocketTimer > 0 || p.chiliTimer > 0 || p.feverTimer > 0
+            ? 1.0
+            : p.boostTimer > 0 || p.ghostTimer > 0 || p.sprinting || p.skillActiveTimer > 0 || p.draftCharge > 0.65
+              ? 0.68
+              : 0) + THREE.MathUtils.clamp((p.speed - 17.5) / 10, 0, 0.45),
+          0,
+          1,
+        ),
+        nearShortcutHint: this.getNearShortcutHint(p),
+        activeStatuses,
+      };
   }
 
   private emitHud(): void {

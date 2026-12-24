@@ -715,6 +715,54 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
         rImg.data[idx + 1] = rough;
         rImg.data[idx + 2] = rough;
         rImg.data[idx + 3] = 255;
+      } else if (themeId === 'akina_pass') {
+        // Real Mount Haruna Touge Weathered Mountain Asphalt + Crisp Double Yellow Center Line + White Edge Lines!
+        const grit = fbmTileable(u, v, 26, 3);
+        const macro = fbmTileable(u, v, 6, 2);
+        const wheelWear = Math.exp(-Math.pow((Math.abs(u - 0.5) - 0.2) / 0.14, 2));
+        const hv = 0.48 + grit * 0.34 + macro * 0.14 - wheelWear * 0.08;
+        h[y * S + x] = hv;
+
+        const baseShade = (88 + grit * 26 + macro * 14 - wheelWear * 12) * shoulderDark;
+        let rCol = baseShade * 0.96;
+        let gCol = baseShade * 1.0;
+        let bCol = baseShade * 1.07;
+
+        // Twin Japanese mountain-pass yellow center lines (solid double yellow!)
+        const distCenter = Math.abs(u - 0.5);
+        const onYellowLine = distCenter > 0.011 && distCenter < 0.026;
+        // White road-edge lane lines framing the inner drainage gutter
+        const onWhiteEdge = Math.abs(u - 0.085) < 0.012 || Math.abs(u - 0.915) < 0.012;
+        // Concrete drainage gutter strip right at the outer 0..0.065 & 0.935..1.0 edge!
+        const onGutter = u < 0.065 || u > 0.935;
+
+        if (onYellowLine) {
+          const paintWear = 0.88 + grit * 0.12;
+          rCol = 236 * paintWear;
+          gCol = 186 * paintWear;
+          bCol = 62 * paintWear;
+        } else if (onWhiteEdge) {
+          const paintWear = 0.88 + grit * 0.12;
+          rCol = 232 * paintWear;
+          gCol = 234 * paintWear;
+          bCol = 230 * paintWear;
+        } else if (onGutter) {
+          const slab = 128 + grit * 22;
+          rCol = slab * 0.98;
+          gCol = slab * 0.99;
+          bCol = slab * 0.96;
+        }
+
+        cImg.data[idx] = Math.min(255, Math.max(0, Math.round(rCol)));
+        cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gCol)));
+        cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bCol)));
+        cImg.data[idx + 3] = 255;
+
+        const rough = Math.round((onYellowLine || onWhiteEdge ? 0.58 : 0.72 + (1 - grit) * 0.18 - wheelWear * 0.14) * 255);
+        rImg.data[idx] = rough;
+        rImg.data[idx + 1] = rough;
+        rImg.data[idx + 2] = rough;
+        rImg.data[idx + 3] = 255;
       } else {
         // VILLAGE: Serene Sunlit Cotswold Honey-Sandstone Country Lane (clean, calm, ZERO noisy dark brick grid!)
         const rows = 7;
@@ -804,7 +852,7 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
   if (hit) return hit;
 
   // Village & Autumn Farm sit directly on rich dark-brown loamy soil (`泥土`) beneath the wall-to-wall 3D grass!
-  const isRichSoil = themeId === 'village' || themeId === 'autumn_farm';
+  const isRichSoil = themeId === 'village' || themeId === 'autumn_farm' || themeId === 'akina_pass';
   const S = isRichSoil ? 512 : 256;
   const cc = document.createElement('canvas');
   cc.width = S;

@@ -58,6 +58,7 @@ const TRACK_UI_STYLE: Record<TrackThemeId, { bg: string; accent: string; short: 
   snow_onsen: { bg: 'linear-gradient(155deg, #74c2f0 0%, #3d7cb8 100%)', accent: '#3d82bd', short: '雪温泉' },
   desert_canyon: { bg: 'linear-gradient(155deg, #f2a24e 0%, #c96230 100%)', accent: '#cf6b32', short: '沙漠谷' },
   sakura_sky: { bg: 'linear-gradient(155deg, #f79ab8 0%, #d45d8a 100%)', accent: '#d6608b', short: '樱花云' },
+  akina_pass: { bg: 'linear-gradient(155deg, #5d78a6 0%, #2f4368 100%)', accent: '#3d5685', short: '秋名山' },
 };
 
 const ANIMAL_CARD_BG: Record<AnimalSpecies, string> = {
@@ -179,6 +180,8 @@ export class RaceHud {
   private countdownEl!: HTMLElement;
   private trickBanner!: HTMLElement;
   private eventPill!: HTMLElement;
+  private statusTray!: HTMLElement;
+  private lastStatusTrayKey = '';
   private bountyPill!: HTMLElement;
   private lootBadge!: HTMLElement;
   private whisperEl!: HTMLElement;
@@ -199,8 +202,6 @@ export class RaceHud {
   private diveCdEl!: HTMLElement | null;
   private diveFill!: HTMLElement;
   private draftWrap!: HTMLElement;
-  private draftLabel!: HTMLElement;
-  private draftFill!: HTMLElement;
   private minimapShortcutsG!: SVGGElement;
   private minimapShadowPath!: SVGPathElement;
   private minimapPath!: SVGPathElement;
@@ -464,7 +465,7 @@ export class RaceHud {
           <div class="rc-event-pill hidden" id="rc-event-pill"></div>
         </div>
 
-        <!-- Top-Center: Mario-Kart Spinning Sunburst Item Orb -->
+        <!-- Top-Center: Mario-Kart Spinning Sunburst Item Orb + Live Active Skill Debuff/Rule Tray -->
         <button class="rc-item-orb empty" id="rc-item-box" title="按 J / E / 左键使用野餐篮道具">
           <span class="rc-orb-ring">
             <span class="rc-orb-rays"></span>
@@ -472,6 +473,7 @@ export class RaceHud {
           </span>
           <span class="rc-item-caption">空野餐篮</span>
         </button>
+        <div class="rc-status-tray hidden" id="rc-status-tray"></div>
 
         <!-- Top-Right: Crisp White-Ringed Arcade Utility Circles -->
         <div class="rc-top-right">
@@ -667,6 +669,7 @@ export class RaceHud {
     this.countdownEl = this.root.querySelector('#rc-countdown')!;
     this.trickBanner = this.root.querySelector('#rc-trick-banner')!;
     this.eventPill = this.root.querySelector('#rc-event-pill')!;
+    this.statusTray = this.root.querySelector('#rc-status-tray')!;
     this.bountyPill = this.root.querySelector('#rc-bounty-pill')!;
     this.lootBadge = this.root.querySelector('#rc-loot-badge')!;
     this.whisperEl = this.root.querySelector('#rc-whisper')!;
@@ -687,8 +690,6 @@ export class RaceHud {
     this.diveCdEl = this.root.querySelector('#rc-dive-cd');
     this.diveFill = this.root.querySelector('#rc-dive-fill')!;
     this.draftWrap = this.root.querySelector('#rc-draft-wrap')!;
-    this.draftLabel = this.root.querySelector('#rc-draft-label')!;
-    this.draftFill = this.root.querySelector('#rc-draft-fill')!;
     this.minimapShortcutsG = this.root.querySelector('#rc-minimap-shortcuts')!;
     this.minimapShadowPath = this.root.querySelector('#rc-minimap-shadow')!;
     this.minimapPath = this.root.querySelector('#rc-minimap-path')!;
@@ -1210,22 +1211,24 @@ export class RaceHud {
       this.eventPill.classList.add('hidden');
     }
 
-    if (p1.nearShortcutHint && snap.phase === 'racing') {
-      this.shortcutHintEl.textContent = p1.nearShortcutHint.text;
-      this.shortcutHintEl.className = `rc-shortcut-hint ${p1.nearShortcutHint.affinity}`;
-    } else {
-      this.shortcutHintEl.className = 'rc-shortcut-hint hidden';
+    const statuses = p1.activeStatuses ?? [];
+    const statusKey = statuses.map((s) => `${s.tone}:${s.text}`).join('|');
+    if (statusKey !== this.lastStatusTrayKey) {
+      this.lastStatusTrayKey = statusKey;
+      if (statuses.length === 0 || snap.phase !== 'racing') {
+        this.statusTray.classList.add('hidden');
+        this.statusTray.innerHTML = '';
+      } else {
+        this.statusTray.classList.remove('hidden');
+        this.statusTray.innerHTML = statuses
+          .map((s) => `<span class="rc-status-chip ${s.tone}">${s.text}</span>`)
+          .join('');
+      }
     }
 
-    if (p1.ridingName) {
-      this.lootBadge.textContent = `🤠 骑在【${p1.ridingName}】背上蹭车！Space 蹬背弹射`;
-      this.lootBadge.classList.remove('hidden');
-    } else if (p1.stolenLoot) {
-      this.lootBadge.textContent = `🤏 顺走赃物：${p1.stolenLoot.emoji} ${p1.stolenLoot.name}`;
-      this.lootBadge.classList.remove('hidden');
-    } else {
-      this.lootBadge.classList.add('hidden');
-    }
+    // Hide noisy center-bottom shortcut & stolen-loot popups (3D signage + animal mesh already show them clearly).
+    this.shortcutHintEl.className = 'rc-shortcut-hint hidden';
+    this.lootBadge.classList.add('hidden');
 
     const itemKey = p1.heldItem ? p1.heldItem.kind : null;
     if (itemKey !== this.lastItemKind) {
@@ -1334,18 +1337,8 @@ export class RaceHud {
       }
     }
 
-    // Strict bottom callout priority: never stack draft bar on top of active shortcut compass hint!
-    if (p1.draftCharge > 0.14 && !p1.nearShortcutHint) {
-      this.draftWrap.classList.remove('hidden');
-      this.draftFill.style.width = `${Math.round(p1.draftCharge * 100)}%`;
-      const hot = p1.draftCharge >= 0.72;
-      this.draftFill.classList.toggle('hot', hot);
-      this.draftLabel.textContent = hot
-        ? `⚡ 蹭到【${p1.draftingName ?? '前车'}】尾流！冲劲暴涨·跳起骑背`
-        : `💨 紧跟【${p1.draftingName ?? '前车'}】蹭尾流中…`;
-    } else {
-      this.draftWrap.classList.add('hidden');
-    }
+    // Keep bottom-center completely clear of popups during racing
+    this.draftWrap.classList.add('hidden');
 
     this.updateStandings(this.standingsList, snap.standings, false);
     this.updateMinimap(snap);
@@ -1613,12 +1606,14 @@ export class RaceHud {
   }
 
   public showWhisper(text: string): void {
+    const isDanger = text.startsWith('⚠️');
     this.whisperEl.textContent = text;
+    this.whisperEl.classList.toggle('danger', isDanger);
     this.whisperEl.classList.remove('hidden');
     if (this.whisperTimer) window.clearTimeout(this.whisperTimer);
     this.whisperTimer = window.setTimeout(() => {
       this.whisperEl.classList.add('hidden');
-    }, 2400);
+    }, isDanger ? 2600 : 2100);
   }
 
   public showFinish(summary: RaceFinishSummary): void {

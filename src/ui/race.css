@@ -370,14 +370,14 @@ body,
 .rc-track-strip {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 
 .rc-track-card {
   position: relative;
   overflow: hidden;
-  width: 62px;
-  height: 62px;
+  width: 58px;
+  height: 58px;
   padding: 4px 3px 3px;
   border-radius: 16px;
   background: var(--tk-bg);
@@ -2590,14 +2590,15 @@ body,
   }
 
   .rc-track-card {
-    width: 54px !important;
-    padding: 4px 3px !important;
-    border-radius: 12px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 3px 2px !important;
+    border-radius: 11px !important;
   }
 
   .rc-tk-svg-wrap {
-    width: 28px !important;
-    height: 28px !important;
+    width: 24px !important;
+    height: 24px !important;
   }
 
   .rc-tk-name {
@@ -3644,15 +3645,15 @@ body,
 
   .rc-track-strip {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 5px;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
     width: 100%;
   }
 
   .rc-track-card {
     width: 100%;
-    height: 52px;
-    border-radius: 12px;
+    height: 50px;
+    border-radius: 11px;
     border-width: 2.5px;
     padding: 3px 2px;
   }
@@ -5292,5 +5293,109 @@ body,
     bottom: 0;
     padding-top: 6px;
     background: linear-gradient(180deg, rgba(246, 239, 224, 0) 0%, #f6efe0 28%);
+  }
+}
+
+/* ==================== LIVE SKILL DEBUFF & GLOBAL RULE STATUS TRAY + DANGER WHISPER ==================== */
+.rc-status-tray {
+  position: fixed;
+  top: 108px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: min(560px, 76vw);
+  z-index: 22;
+  pointer-events: none;
+}
+
+.rc-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  border: 2px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(18, 26, 34, 0.28);
+  white-space: nowrap;
+}
+
+.rc-status-chip.debuff {
+  background: linear-gradient(180deg, #ff6b52 0%, #d93829 100%);
+  color: #fffdf8;
+  animation: rcStatusPulse 1.1s ease-in-out infinite;
+}
+
+.rc-status-chip.rule {
+  background: linear-gradient(180deg, #5698f5 0%, #2c67cc 100%);
+  color: #fffdf8;
+}
+
+.rc-status-chip.buff {
+  background: linear-gradient(180deg, #34c769 0%, #1d9a4c 100%);
+  color: #fffdf8;
+}
+
+@keyframes rcStatusPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.045); }
+}
+
+.rc-whisper.danger {
+  background: linear-gradient(180deg, rgba(255, 240, 236, 0.97) 0%, rgba(255, 224, 216, 0.96) 100%) !important;
+  border-color: #e64c3c !important;
+  color: #8f1d14 !important;
+  box-shadow: 0 5px 0 rgba(168, 36, 24, 0.34), 0 12px 24px rgba(130, 24, 16, 0.24) !important;
+}
+
+/* Permanently suppress noisy bottom-center popups (shortcut info / stolen loot / draft bar) */
+.rc-shortcut-hint,
+.rc-loot-pill,
+.rc-draft-wrap {
+  display: none !important;
+}
+
+/* Keep desktop race whispers cleanly below the top status tray so they never overlap */
+.rc-root:has(#rc-hud-1p:not(.hidden)) .rc-whisper {
+  top: 146px;
+}
+
+@media (max-width: 640px) {
+  .rc-track-strip {
+    display: grid !important;
+    grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+    gap: 3px !important;
+    width: 100% !important;
+  }
+
+  .rc-track-card {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 48px !important;
+  }
+
+  .rc-track-card .rc-tk-name {
+    font-size: 9px !important;
+  }
+
+  .rc-status-tray {
+    top: calc(114px + env(safe-area-inset-top));
+    max-width: 88vw;
+    gap: 4px;
+  }
+
+  .rc-root:has(#rc-hud-1p:not(.hidden)) .rc-whisper {
+    top: calc(156px + env(safe-area-inset-top));
+  }
+
+  .rc-status-chip {
+    padding: 3px 9px;
+    font-size: 10px;
+    border-width: 1.5px;
   }
 }

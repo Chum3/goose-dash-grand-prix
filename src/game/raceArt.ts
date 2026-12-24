@@ -422,7 +422,7 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '召唤暴雨改写天气 · 水路狂飙冲浪王',
     passiveName: '泳圈水路之王',
     passiveDesc: '踩进水渠捷径直接狂飙 +45% 并瞬间回满体力！跳起长按空格同样可低空滑翔！',
-    skillName: '规则·全图暴雨洪水',
+    skillName: '全图暴雨洪水',
     skillEmoji: '🌧️',
     skillDesc: '召唤 4.5 秒全图暴雨让赛道积水！自己与水路动物全速冲浪回气，非水路对手全部打滑减速！',
     skillCooldown: 5.6,
@@ -506,7 +506,7 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '太极重装坦克 · 破墙泥潭爬坡三全能',
     passiveName: '太极滚滚神功',
     passiveDesc: '2.15 吨超重体型！撞碎木箱、踩泥潭、爬大陡坡全部提速不掉速，对撞把对手弹飞！',
-    skillName: '规则·太极吸速归零场',
+    skillName: '太极吸速归零场',
     skillEmoji: '☯️',
     skillDesc: '展开 3.2 秒 10 米太极八卦场：强行把周围比自己快的对手多余速度吸到自己身上，实现速度反超！',
     skillCooldown: 5.6,
@@ -758,7 +758,7 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '全游最高极速与体重 · 蛮牛破墙挑飞对手',
     passiveName: '重装直线战车',
     passiveDesc: '极速高达 21.4、体重 2.5 吨！直撞木箱捷径瞬间轰碎并爆发加速！注意起步慢弯大提前切线！',
-    skillName: '规则·绝对直线霸体法则',
+    skillName: '绝对直线霸体法则',
     skillEmoji: '🐂',
     skillDesc: '3.4 秒彻底无视泥潭/草地/斜坡与一切控场减速，极速猛冲挑飞木箱与对手！但期间转向大幅锁死！',
     skillCooldown: 5.8,
@@ -801,7 +801,7 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '水泥双栖耐力王 · 12米禁武佛系结界',
     passiveName: '橘子禅定体质',
     passiveDesc: '水路与泥沼皆大幅提速回气，超高耐力且被撞晕时长减半！平路爆发偏温和！',
-    skillName: '规则·佛系禁武和平结界',
+    skillName: '佛系禁武和平结界',
     skillEmoji: '🍊',
     skillDesc: '展开 4.2 秒 12 米禅定领域！领域内对手全部佛系沉默：禁止拍打冲刺、禁用道具且大招冷却暂停！',
     skillCooldown: 5.8,
@@ -843,7 +843,7 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '二段跳反杀拳王 · 谁超车就吃上勾拳',
     passiveName: '弹簧铁拳后腿',
     passiveDesc: '自带空中二段跳轻松飞跃跳台与高空环，同时拥有不俗力量能硬碰硬！耐力偏中等！',
-    skillName: '规则·拳王反超自动KO',
+    skillName: '拳王反超自动KO',
     skillEmoji: '🥊',
     skillDesc: '开启 3.8 秒拳王金钟领域！任何对手靠近或试图超车都会触发自动上勾拳击飞，每次 KO 送道具+回气 40%！',
     skillCooldown: 5.5,
@@ -885,7 +885,7 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '极速钻洞冲锋 · 个人时间快进法则',
     passiveName: '超音速小跑鞋',
     passiveDesc: '极速高达 20.6、钻洞与压弯出弯涡轮拉满！但耐力极短且身轻怕被重装顶飞！',
-    skillName: '规则·超音速时间膨胀',
+    skillName: '超音速时间膨胀',
     skillEmoji: '⏱️',
     skillDesc: '开启 3.4 秒个人时间快进！拍打连击永不掉层、边冲刺边 2.4 倍回气、滑铲冷却 3 倍速刷新！',
     skillCooldown: 5.5,
@@ -927,7 +927,7 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '安第斯登山耐力王 · 跨全图制裁第 1 名',
     passiveName: '高原铁肺爬坡',
     passiveDesc: '陡坡完全不掉速、耐力高达 185 冲刺持久，身体厚实抗撞！平路极速偏中庸！',
-    skillName: '规则·全图领跑精准制裁',
+    skillName: '全图领跑精准制裁',
     skillEmoji: '💦',
     skillDesc: '无视距离直接锁定当前第 1 名头顶空降彩虹口水云！将其震晕并强制打掉手中道具，自身回气 38%！',
     skillCooldown: 5.6,
@@ -969,7 +969,7 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '竹林攀爬高手 · 26米空降骑背白嫖',
     passiveName: '尤加利抱树爪',
     passiveDesc: '轻松爬上竹林天梯捷径，厚绒毛让受击眩晕减半、耐力充沛！起步稍慢！',
-    skillName: '规则·跨距寄生骑背吸血',
+    skillName: '跨距寄生骑背吸血',
     skillEmoji: '🐨',
     skillDesc: '瞬间空降骑到前方 26 米对手背上白嫖 3.2 秒车速并抽干对方耐力，下背一脚踩晕对手借力反超！',
     skillCooldown: 5.6,
@@ -1011,7 +1011,7 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '香蕉免疫怪盗 · 黑客全图掉包道具',
     passiveName: '侠盗轻功猫步',
     passiveDesc: '踩到香蕉皮直接空翻免疫并提速，擅长钻树篱兔洞与压弯加速！力量较低怕重撞！',
-    skillName: '规则·野餐篮道具黑客掉包',
+    skillName: '野餐篮道具黑客掉包',
     skillEmoji: '🎭',
     skillDesc: '黑入前方 38 米所有对手野餐篮：把对方好道具统统偷换成香蕉皮，把最顶级的道具直接抢进自己手里！',
     skillCooldown: 5.6,
@@ -1053,7 +1053,7 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '水空双栖舞者 · 改写全场低重力法则',
     passiveName: '优雅涉水滑翔翼',
     passiveDesc: '水路顺水疾驰 + 空中长按跳键低空滑翔，转向极其丝滑！身轻怕被重装顶飞！',
-    skillName: '规则·全赛道失重华尔兹',
+    skillName: '全赛道失重华尔兹',
     skillEmoji: '🩰',
     skillDesc: '将整个赛道的重力减半持续 4.2 秒！火烈鸟优雅滑翔飞跃捷径，不会滑翔的重装对手起跳全飘在半空！',
     skillCooldown: 5.7,
@@ -1095,7 +1095,7 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '冰水双霸巨坦 · 冻结对手体力条',
     passiveName: '极地破冰霸主',
     passiveDesc: '冰川高速不打滑、深水顺流疾游，2.18 吨巨力轻松撞碎木箱与顶飞对手！弯道偏沉！',
-    skillName: '规则·极寒永冬耐力冻结',
+    skillName: '极寒永冬耐力冻结',
     skillEmoji: '❄️',
     skillDesc: '引爆 14 米极寒领域！范围内对手耐力瞬间冻成零且 2.8 秒无法恢复与拍打冲刺，北极熊免疫破冰狂奔！',
     skillCooldown: 5.8,
@@ -1137,7 +1137,7 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '钻洞爬竹双绝 · 真假苹果心理博弈',
     passiveName: '森林飞毛腿',
     passiveDesc: '钻兔洞与爬竹林天梯双 S 专精、超高灵活度与远跳能力！全游最轻最怕硬撞！',
-    skillName: '规则·真假苹果心理局',
+    skillName: '真假苹果心理局',
     skillEmoji: '🍎',
     skillDesc: '眼前刷出 3 颗真红苹果自己狂吃回气变巨兽，同时在身后洒下 4 颗外表一样的「爆裂假苹果」专坑贪吃追兵！',
     skillCooldown: 5.3,
@@ -1179,7 +1179,7 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
     tagline: '水泥巨无霸 · 1.85倍巨兽堵路+震跳打断',
     passiveName: '重装水陆坦途',
     passiveDesc: '水路与泥沼全速横推、2.38 吨巨无霸轻碰就能把对手顶飞上天！转向笨重且跳跃最低！',
-    skillName: '规则·1.85倍巨兽堵路震跳',
+    skillName: '1.85倍巨兽堵路震跳',
     skillEmoji: '🦛',
     skillDesc: '3.2 秒原地膨胀成 1.85 倍巨无霸堵住半条赛道，节奏重踏让 10 米内对手被迫震跳腾空、打断全部冲刺滑铲！',
     skillCooldown: 5.8,
@@ -1422,17 +1422,31 @@ function addRosyCheek(parent: THREE.Object3D, x: number, y: number, z: number, r
 
 function makeThoughtSprite(): { sprite: THREE.Sprite; setThought: (icon: string, bg?: string) => void } {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
+  c.width = 256;
+  c.height = 112;
   const ctx = c.getContext('2d')!;
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(
     new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }),
   );
-  sprite.position.set(0, 1.9, 0);
-  sprite.scale.set(0.74, 0.74, 1);
+  sprite.position.set(0, 1.98, 0);
+  sprite.scale.set(0.76, 0.76, 1);
   sprite.visible = false;
+
+  const drawRoundRect = (x: number, y: number, w: number, h: number, r: number) => {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  };
 
   let last = '';
   const setThought = (icon: string, bg = '#fbf9f3') => {
@@ -1445,19 +1459,52 @@ function makeThoughtSprite(): { sprite: THREE.Sprite; setThought: (icon: string,
     sprite.visible = true;
     if (key === last) return;
     last = key;
-    ctx.clearRect(0, 0, 128, 128);
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.arc(64, 54, 42, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(56, 102, 10, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#293038';
-    ctx.font = '900 46px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(icon, 64, 56);
+    ctx.clearRect(0, 0, 256, 112);
+
+    const hasChinese = /[\u4e00-\u9fa5]/.test(icon);
+    if (hasChinese || icon.length > 4) {
+      // Wide, ultra-legible 3D overhead skill-effect status badge (visible to ALL players in the race!)
+      sprite.scale.set(2.25, 0.96, 1);
+      drawRoundRect(8, 14, 240, 68, 34);
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(28, 36, 44, 0.88)';
+      ctx.stroke();
+
+      // Little speech pointer triangle underneath
+      ctx.beginPath();
+      ctx.moveTo(116, 82);
+      ctx.lineTo(140, 82);
+      ctx.lineTo(128, 102);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(28, 36, 44, 0.88)';
+      ctx.fill();
+
+      ctx.fillStyle = '#1b242c';
+      ctx.font = icon.length > 7 ? '900 24px "Microsoft YaHei", sans-serif' : '900 28px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(icon, 128, 49);
+    } else {
+      // Compact round emoji bubble for brief expressions
+      sprite.scale.set(1.22, 0.56, 1);
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(128, 46, 40, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(30, 38, 46, 0.25)';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(120, 96, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#293038';
+      ctx.font = '900 44px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(icon, 128, 48);
+    }
     tex.needsUpdate = true;
   };
   return { sprite, setThought };
