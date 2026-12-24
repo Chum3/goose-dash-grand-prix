@@ -479,6 +479,8 @@ export class RaceEngine {
   private _tmpFocus = new THREE.Vector3();
   private _tmpCamPos = new THREE.Vector3();
   private _tmpCamLook = new THREE.Vector3();
+  private _tmpV1 = new THREE.Vector3();
+  private _tmpV2 = new THREE.Vector3();
 
   private countdownTimer = 0;
   private lastCountdownShown = 4;
@@ -699,9 +701,21 @@ export class RaceEngine {
     this.scene.add(this.track.root);
     const meta = TRACK_THEMES[themeId];
     this.scene.background = new THREE.Color(meta.skyHex);
-    // Crisp Untitled-Goose-Game sunlit atmospheric depth (clean far horizon, ZERO milky washout!)
-    const fogCol = new THREE.Color(meta.skyHex).lerp(new THREE.Color(0xf4ebd6), 0.44);
-    this.scene.fog = new THREE.FogExp2(fogCol.getHex(), themeId === 'seaside_harbor' ? 0.00105 : 0.00126);
+    // Biome-specific atmospheric depth: crisp open sea/sky horizons, dramatic misty gorge on Akina Pass!
+    const fogTint =
+      themeId === 'akina_pass'
+        ? new THREE.Color(0xd8c8be)
+        : themeId === 'desert_canyon'
+          ? new THREE.Color(0xf5cfa8)
+          : new THREE.Color(0xf4ebd6);
+    const fogCol = new THREE.Color(meta.skyHex).lerp(fogTint, themeId === 'akina_pass' ? 0.36 : 0.44);
+    const fogDensity =
+      themeId === 'seaside_harbor' || themeId === 'sakura_sky'
+        ? 0.00086
+        : themeId === 'akina_pass'
+          ? 0.00105
+          : 0.00122;
+    this.scene.fog = new THREE.FogExp2(fogCol.getHex(), fogDensity);
 
     // Rich Grounded Untitled-Goose-Game Matte Pastel Lighting across ALL 6 Biomes!
     if (themeId === 'autumn_farm' || themeId === 'desert_canyon') {
@@ -3084,7 +3098,7 @@ export class RaceEngine {
         const scOver = afterSc && allowedInAfterSc ? Math.abs(afterSc.lateral) - corMaxLat : Infinity;
         if (afterSc && allowedInAfterSc && scOver < roadOver) {
           const cSign = Math.sign(afterSc.lateral) || 1;
-          const push = Math.min(3.5, Math.max(0, scOver));
+          const push = Math.max(0, scOver);
           r.pos.x -= afterSc.frame.right.x * cSign * push;
           r.pos.z -= afterSc.frame.right.z * cSign * push;
           const corYaw = Math.atan2(afterSc.frame.tangent.x, afterSc.frame.tangent.z);
@@ -3095,7 +3109,7 @@ export class RaceEngine {
           if (r.lateralVel * cSign > 0) r.lateralVel = -r.lateralVel * 0.2;
         } else {
           const sign = Math.sign(afterProj.lateral) || 1;
-          const push = Math.min(4.0, Math.max(0, roadOver));
+          const push = Math.max(0, roadOver);
           r.pos.x -= afterProj.frame.right.x * sign * push;
           r.pos.z -= afterProj.frame.right.z * sign * push;
           const roadYaw = Math.atan2(afterProj.frame.tangent.x, afterProj.frame.tangent.z);
@@ -3157,8 +3171,19 @@ export class RaceEngine {
 
       const finalSc = this.track.projectToShortcut(r.pos.x, r.pos.z);
       const finalProj = this.track.projectToTrack(r.pos.x, r.pos.z, r.trackS);
+      // Hard lateral velocity & post-collider boundary guard so NO animal can EVER get flung off-road or off-cliff!
+      r.lateralVel = THREE.MathUtils.clamp(r.lateralVel, -14.0, 14.0);
       const allowedInFinalSc =
         finalSc !== null && (canAnimalPassShortcut(r.spec, finalSc.corridor.kind) || r.feverTimer > 0);
+      const inSafeScFinal =
+        finalSc !== null && allowedInFinalSc && Math.abs(finalSc.lateral) <= finalSc.corridor.halfWidth + 1.5;
+      if (!inSafeScFinal && Math.abs(finalProj.lateral) > maxRoadLat + 0.15) {
+        const sgn = Math.sign(finalProj.lateral) || 1;
+        const clampedLat = sgn * maxRoadLat;
+        r.pos.x = finalProj.frame.point.x + finalProj.frame.right.x * clampedLat;
+        r.pos.z = finalProj.frame.point.z + finalProj.frame.right.z * clampedLat;
+        if (r.lateralVel * sgn > 0) r.lateralVel = 0;
+      }
       if (
         finalSc &&
         allowedInFinalSc &&
@@ -3283,11 +3308,11 @@ export class RaceEngine {
         }
 
         const preImpactVy = Math.abs(r.vy);
-        r.vy = THREE.MathUtils.clamp(r.vy, -28, 15.8);
+        r.vy = THREE.MathUtils.clamp(r.vy, -26, 13.8);
         r.yOffset += r.vy * dt;
         // Hard altitude ceiling so stacked springs/wind/low-gravity NEVER launch an animal out of view!
-        if (r.yOffset > 8.8) {
-          r.yOffset = 8.8;
+        if (r.yOffset > 6.2) {
+          r.yOffset = 6.2;
           if (r.vy > 0) r.vy = 0;
         }
         if (r.yOffset <= 0) {
@@ -7130,7 +7155,7 @@ export class RaceEngine {
       r.lateralVel = 0;
       if (r.playerSlot === 1) this.snapCameraNear(r);
     }
-    if (!Number.isFinite(r.yOffset) || r.yOffset < 0 || r.yOffset > 10) r.yOffset = THREE.MathUtils.clamp(r.yOffset || 0, 0, 8.8);
+    if (!Number.isFinite(r.yOffset) || r.yOffset < 0 || r.yOffset > 7.5) r.yOffset = THREE.MathUtils.clamp(r.yOffset || 0, 0, 6.2);
     if (!Number.isFinite(r.vy)) r.vy = 0;
     if (!Number.isFinite(r.yaw)) r.yaw = 0;
     if (!Number.isFinite(r.speed)) r.speed = 0;
@@ -7208,17 +7233,18 @@ export class RaceEngine {
       return;
     }
 
-    const aheadF = this.track.sampleAt(p.trackS + 11.0);
+    const aheadF = this.track.sampleAt(p.trackS + 10.5);
     const roadAheadYaw = Math.atan2(aheadF.tangent.x, aheadF.tangent.z);
-    const targetCamYaw = this.lerpAngle(p.yaw, roadAheadYaw, 0.28);
-    rig.yawSmooth = this.lerpAngle(rig.yawSmooth, targetCamYaw, Math.min(1, dt * 10.5));
+    const targetCamYaw = this.lerpAngle(p.yaw, roadAheadYaw, 0.24);
+    rig.yawSmooth = this.lerpAngle(rig.yawSmooth, targetCamYaw, Math.min(1, dt * 13.5));
 
     const isPortrait = rig.cam.aspect < 0.85;
     const isBoost = p.chiliTimer > 0 || p.rocketTimer > 0 || p.feverTimer > 0 || p.boostTimer > 0 || p.sprinting;
-    // Vertically locked air-tracking camera: keeps the animal dead-center even during 9m spring catapults & flights!
-    const airPull = Math.min(3.8, p.yOffset * 0.44);
-    const dist = (this.camMode === 'close' ? 7.2 : 10.6) + (isPortrait ? 1.85 : 0) + (isBoost ? 0.95 : 0) + airPull;
-    const height = (this.camMode === 'close' ? 3.05 : 4.65) + (isPortrait ? 0.7 : 0) + p.yOffset * 0.88 - (p.diveTimer > 0 ? 0.35 : 0);
+    // Vertically locked air-tracking camera: keeps the animal strictly centered even during ramps, hairpins & knock-flies!
+    const airPull = Math.min(4.2, p.yOffset * 0.56);
+    const dist = (this.camMode === 'close' ? 7.2 : 10.6) + (isPortrait ? 1.95 : 0) + (isBoost ? 0.95 : 0) + airPull;
+    const height = (this.camMode === 'close' ? 3.05 : 4.65) + (isPortrait ? 0.72 : 0) + p.yOffset * 0.96 - (p.diveTimer > 0 ? 0.35 : 0);
+    const lookAhead = isPortrait ? 3.9 : 5.6;
 
     this._tmpCamPos.set(
       p.pos.x - Math.sin(rig.yawSmooth) * dist,
@@ -7226,13 +7252,19 @@ export class RaceEngine {
       p.pos.z - Math.cos(rig.yawSmooth) * dist,
     );
     this._tmpCamLook.set(
-      p.pos.x + Math.sin(rig.yawSmooth) * 6.6,
-      p.pos.y + 1.0 + p.yOffset * 0.86 + aheadF.tangent.y * 1.15,
-      p.pos.z + Math.cos(rig.yawSmooth) * 6.6,
+      p.pos.x + Math.sin(rig.yawSmooth) * lookAhead,
+      p.pos.y + 0.95 + p.yOffset * 0.98 + aheadF.tangent.y * 0.85,
+      p.pos.z + Math.cos(rig.yawSmooth) * lookAhead,
     );
 
-    rig.posSmooth.lerp(this._tmpCamPos, Math.min(1, dt * 14));
-    rig.lookSmooth.lerp(this._tmpCamLook, Math.min(1, dt * 15));
+    const posAlpha = Math.min(1, dt * 15.5);
+    const yAlpha = Math.min(1, dt * 21.0);
+    rig.posSmooth.x += (this._tmpCamPos.x - rig.posSmooth.x) * posAlpha;
+    rig.posSmooth.y += (this._tmpCamPos.y - rig.posSmooth.y) * yAlpha;
+    rig.posSmooth.z += (this._tmpCamPos.z - rig.posSmooth.z) * posAlpha;
+    rig.lookSmooth.x += (this._tmpCamLook.x - rig.lookSmooth.x) * Math.min(1, dt * 17.0);
+    rig.lookSmooth.y += (this._tmpCamLook.y - rig.lookSmooth.y) * yAlpha;
+    rig.lookSmooth.z += (this._tmpCamLook.z - rig.lookSmooth.z) * Math.min(1, dt * 17.0);
 
     // Subtle dynamic camera banking into turns (deeper expressive bank during species apex carving!)
     const targetRoll = THREE.MathUtils.clamp(-(p.steerSmooth * 0.026 + p.carving * 0.024), -0.052, 0.052);
@@ -7262,6 +7294,26 @@ export class RaceEngine {
       rig.cam.position.y += (Math.random() - 0.5) * this.screenShake * 0.45;
     }
     rig.cam.lookAt(rig.lookSmooth);
+
+    // Mathematical NDC Frustum-Lock Guarantee: prevents the player's animal from EVER leaving the screen on steep hairpins/launches!
+    rig.cam.updateMatrixWorld();
+    const animalCenter = this._tmpV1.set(p.pos.x, p.pos.y + p.yOffset + 0.72, p.pos.z);
+    const ndc = this._tmpV2.copy(animalCenter).project(rig.cam);
+    if (ndc.z >= 0.99 || ndc.z < -1.0) {
+      // Animal slipped behind camera plane -> snap cleanly behind animal!
+      rig.posSmooth.copy(this._tmpCamPos);
+      rig.lookSmooth.copy(animalCenter);
+      rig.cam.position.copy(rig.posSmooth);
+      rig.cam.lookAt(rig.lookSmooth);
+    } else if (Math.abs(ndc.x) > 0.46 || ndc.y > 0.36 || ndc.y < -0.52) {
+      const pull = THREE.MathUtils.clamp(
+        Math.max((Math.abs(ndc.x) - 0.44) * 1.8, (ndc.y - 0.34) * 1.9, (-0.5 - ndc.y) * 1.8),
+        0.25,
+        0.92,
+      );
+      rig.lookSmooth.lerp(animalCenter, pull);
+      rig.cam.lookAt(rig.lookSmooth);
+    }
     rig.cam.rotateZ(rig.rollSmooth);
   }
 
