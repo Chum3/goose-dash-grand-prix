@@ -1420,20 +1420,17 @@ function addRosyCheek(parent: THREE.Object3D, x: number, y: number, z: number, r
   parent.add(cheek);
 }
 
-function makeThoughtSprite(): { sprite: THREE.Sprite; setThought: (icon: string, bg?: string) => void } {
+const thoughtTexCache = new Map<string, { tex: THREE.CanvasTexture; isWide: boolean }>();
+
+function getCachedThoughtTexture(icon: string, bg: string): { tex: THREE.CanvasTexture; isWide: boolean } {
+  const key = `${icon}|${bg}`;
+  const hit = thoughtTexCache.get(key);
+  if (hit) return hit;
+
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 112;
   const ctx = c.getContext('2d')!;
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }),
-  );
-  sprite.position.set(0, 1.98, 0);
-  sprite.scale.set(0.76, 0.76, 1);
-  sprite.visible = false;
-
   const drawRoundRect = (x: number, y: number, w: number, h: number, r: number) => {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -1448,6 +1445,66 @@ function makeThoughtSprite(): { sprite: THREE.Sprite; setThought: (icon: string,
     ctx.closePath();
   };
 
+  const isWide = /[\u4e00-\u9fa5]/.test(icon) || icon.length > 4;
+  if (isWide) {
+    drawRoundRect(8, 14, 240, 68, 34);
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(28, 36, 44, 0.88)';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(116, 82);
+    ctx.lineTo(140, 82);
+    ctx.lineTo(128, 102);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(28, 36, 44, 0.88)';
+    ctx.fill();
+
+    ctx.fillStyle = '#1b242c';
+    ctx.font = icon.length > 7 ? '900 24px "Microsoft YaHei", sans-serif' : '900 28px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(icon, 128, 49);
+  } else {
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.arc(128, 46, 40, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(30, 38, 46, 0.25)';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(120, 96, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#293038';
+    ctx.font = '900 44px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(icon, 128, 48);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const entry = { tex, isWide };
+  if (thoughtTexCache.size > 96) {
+    const firstKey = thoughtTexCache.keys().next().value;
+    if (firstKey) {
+      thoughtTexCache.get(firstKey)?.tex.dispose();
+      thoughtTexCache.delete(firstKey);
+    }
+  }
+  thoughtTexCache.set(key, entry);
+  return entry;
+}
+
+function makeThoughtSprite(): { sprite: THREE.Sprite; setThought: (icon: string, bg?: string) => void } {
+  const mat = new THREE.SpriteMaterial({ transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.position.set(0, 1.98, 0);
+  sprite.scale.set(0.76, 0.76, 1);
+  sprite.visible = false;
+
   let last = '';
   const setThought = (icon: string, bg = '#fbf9f3') => {
     if (!icon) {
@@ -1459,53 +1516,11 @@ function makeThoughtSprite(): { sprite: THREE.Sprite; setThought: (icon: string,
     sprite.visible = true;
     if (key === last) return;
     last = key;
-    ctx.clearRect(0, 0, 256, 112);
-
-    const hasChinese = /[\u4e00-\u9fa5]/.test(icon);
-    if (hasChinese || icon.length > 4) {
-      // Wide, ultra-legible 3D overhead skill-effect status badge (visible to ALL players in the race!)
-      sprite.scale.set(2.25, 0.96, 1);
-      drawRoundRect(8, 14, 240, 68, 34);
-      ctx.fillStyle = bg;
-      ctx.fill();
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = 'rgba(28, 36, 44, 0.88)';
-      ctx.stroke();
-
-      // Little speech pointer triangle underneath
-      ctx.beginPath();
-      ctx.moveTo(116, 82);
-      ctx.lineTo(140, 82);
-      ctx.lineTo(128, 102);
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(28, 36, 44, 0.88)';
-      ctx.fill();
-
-      ctx.fillStyle = '#1b242c';
-      ctx.font = icon.length > 7 ? '900 24px "Microsoft YaHei", sans-serif' : '900 28px "Microsoft YaHei", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(icon, 128, 49);
-    } else {
-      // Compact round emoji bubble for brief expressions
-      sprite.scale.set(1.22, 0.56, 1);
-      ctx.fillStyle = bg;
-      ctx.beginPath();
-      ctx.arc(128, 46, 40, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(30, 38, 46, 0.25)';
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(120, 96, 9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#293038';
-      ctx.font = '900 44px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(icon, 128, 48);
-    }
-    tex.needsUpdate = true;
+    const { tex, isWide } = getCachedThoughtTexture(icon, bg);
+    mat.map = tex;
+    mat.needsUpdate = true;
+    if (isWide) sprite.scale.set(2.25, 0.96, 1);
+    else sprite.scale.set(1.22, 0.56, 1);
   };
   return { sprite, setThought };
 }

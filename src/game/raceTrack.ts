@@ -903,8 +903,8 @@ function createRidgedMountain(
   mesa = false,
 ): THREE.Mesh {
   const geo = mesa
-    ? new THREE.CylinderGeometry(radius * 0.52, radius, height, 28, 8, false)
-    : new THREE.SphereGeometry(radius, 32, 18, 0, Math.PI * 2, 0, Math.PI * 0.54);
+    ? new THREE.CylinderGeometry(radius * 0.52, radius, height, 18, 6, false)
+    : new THREE.SphereGeometry(radius, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.54);
   const pos = geo.attributes.position;
   const cBase = new THREE.Color(baseHex);
   const cMid = new THREE.Color(midHex);
@@ -3118,34 +3118,35 @@ export function buildRaceTrack(
   skyDome.position.set(worldCx, 18, worldCz);
   root.add(skyDome);
 
-  // Radically Differentiated Biome Horizons (ZERO cookie-cutter green mountain ring across all 7 worlds!)
+  // Radically Differentiated Biome Horizons — strictly placed OUTSIDE full track bounding radius + worst-case mountain skirt!
+  const trackOuterR = Math.hypot((maxX - minX) * 0.5, (maxZ - minZ) * 0.5) + 46;
   if (themeId === 'seaside_harbor') {
     // Open sunlit turquoise ocean horizon with ONLY 8 dramatic rocky volcanic coastal sea-stacks!
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + 0.35;
-      const dist = 360 + (i % 3) * 65;
       const mH = 26 + (i % 3) * 16;
       const mR = 26 + (i % 3) * 10;
+      const dist = Math.max(380, trackOuterR + mR * 1.85 + 24) + (i % 3) * 55;
       const stack = createRidgedMountain(mR, mH, 0x5c6f78, 0x7c867e, 0x6ea060, i * 3.1 + 0.5, false);
       stack.position.set(worldCx + Math.cos(a) * dist, -4.0, worldCz + Math.sin(a) * dist);
       root.add(stack);
     }
   } else if (themeId === 'sakura_sky') {
     // Pure infinite floating cloud-sea sky kingdom — ZERO ground mountains on the horizon!
-    for (let i = 0; i < 34; i++) {
-      const a = (i / 34) * Math.PI * 2;
-      const dist = 210 + (i % 4) * 70;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const dist = Math.max(240, trackOuterR + 36) + (i % 4) * 65;
       const cl = createFluffyCloud(7.5 + (i % 4) * 3.4);
       cl.position.set(worldCx + Math.cos(a) * dist, -14 - (i % 3) * 5, worldCz + Math.sin(a) * dist);
       root.add(cl);
     }
   } else if (themeId === 'akina_pass') {
-    // Towering Real Mount Haruna Volcanic Mountain Range (95m-170m tall dramatic forested ridges ringing the deep gorge!)
-    for (let i = 0; i < 32; i++) {
-      const a = (i / 32) * Math.PI * 2 + (i % 2) * 0.04;
-      const mH = 105 + (i % 4) * 26;
-      const mR = 68 + (i % 4) * 18;
-      const dist = 340 + (i % 3) * 58;
+    // Towering Real Mount Haruna Volcanic Mountain Range placed strictly outside the 5-hairpin circuit!
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + (i % 2) * 0.04;
+      const mH = 115 + (i % 4) * 26;
+      const mR = 64 + (i % 4) * 16;
+      const dist = trackOuterR + mR * 1.82 + 26 + (i % 3) * 44;
       const mMesh = createRidgedMountain(
         mR,
         mH,
@@ -3173,18 +3174,19 @@ export function buildRaceTrack(
             ? 0xd88b42
             : new THREE.Color(theme.hillHexA).offsetHSL(0.015, 0.1, 0.04).getHex();
 
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * Math.PI * 2 + (i % 2) * 0.05;
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2 + (i % 2) * 0.05;
       const mH =
         themeId === 'snow_onsen'
-          ? 96 + (i % 4) * 24
+          ? 105 + (i % 4) * 24
           : themeId === 'desert_canyon'
-            ? 74 + (i % 3) * 22
+            ? 82 + (i % 3) * 22
             : themeId === 'autumn_farm'
-              ? 64 + (i % 4) * 18
-              : 40 + (i % 4) * 14;
-      const mR = themeId === 'snow_onsen' ? 62 + (i % 4) * 16 : 58 + (i % 4) * 15;
-      const dist = themeId === 'snow_onsen' || themeId === 'desert_canyon' ? 355 + (i % 3) * 48 : 445 + (i % 3) * 52;
+              ? 68 + (i % 4) * 18
+              : 44 + (i % 4) * 14;
+      const mR = themeId === 'snow_onsen' ? 60 + (i % 4) * 15 : 56 + (i % 4) * 14;
+      const skirtMult = themeId === 'desert_canyon' ? 1.56 : 1.82;
+      const dist = Math.max(430, trackOuterR + mR * skirtMult + 26) + (i % 3) * 44;
       const mMesh = createRidgedMountain(
         mR,
         mH,
@@ -3666,8 +3668,13 @@ export function buildRaceTrack(
     return best;
   };
   const isClearOfRoad = (x: number, z: number, objRadius: number): boolean => {
-    const minReq = halfWidth + 1.9 + objRadius;
+    const minReq = halfWidth + 2.2 + objRadius;
     return minDistSqToRoad(x, z) >= minReq * minReq;
+  };
+  /** Exact worst-case skirt clearance check for `createRidgedMountain` so NO mountain EVER clips onto any road or shortcut! */
+  const isMountainClear = (x: number, z: number, radius: number, mesa = false): boolean => {
+    const worstSkirt = radius * (mesa ? 1.54 : 1.78) + 10.0;
+    return isClearOfRoad(x, z, worstSkirt);
   };
   const registerCollider = (
     x: number,
@@ -4406,13 +4413,14 @@ export function buildRaceTrack(
       root.add(torii);
       registerArchPillars(tf);
     });
-    // Close-range towering Alpine snow-peak crags & glowing turquoise hot-spring pools flanking the ski pass!
-    for (let i = 0; i < samples.length; i += 28) {
+    // Close-range towering Alpine snow-peak crags flanking the ski pass (100% road & shortcut skirt-validated!)
+    for (let i = 0; i < samples.length; i += 32) {
       const sf = samples[i];
-      const side = i % 56 === 0 ? -1 : 1;
-      const rp = sf.point.clone().addScaledVector(sf.right, side * (halfWidth + 24));
-      if (isClearOfRoad(rp.x, rp.z, 14)) {
-        const peak = createRidgedMountain(16 + (i % 3) * 4, 24 + (i % 4) * 7, 0x9ab4c8, 0xd8eaf6, 0xffffff, i * 1.3, false);
+      const side = i % 64 === 0 ? -1 : 1;
+      const pr = 14 + (i % 3) * 3;
+      const rp = sf.point.clone().addScaledVector(sf.right, side * (halfWidth + pr * 1.85 + 14));
+      if (isMountainClear(rp.x, rp.z, pr, false)) {
+        const peak = createRidgedMountain(pr, 26 + (i % 4) * 7, 0x9ab4c8, 0xd8eaf6, 0xffffff, i * 1.3, false);
         peak.position.set(rp.x, -1.5, rp.z);
         root.add(peak);
       }
@@ -4438,17 +4446,16 @@ export function buildRaceTrack(
       root.add(arch);
       registerArchPillars(af);
     });
-    // Close-range Towering Monument-Valley Red-Rock Canyon Walls & Stratified Mesas flanking BOTH sides of the desert road!
-    for (let i = 0; i < samples.length; i += 24) {
+    // Close-range Towering Monument-Valley Red-Rock Canyon Walls & Stratified Mesas (100% skirt-validated, zero castShadow lag!)
+    for (let i = 0; i < samples.length; i += 32) {
       const df = samples[i];
       for (const side of [-1, 1]) {
-        const bp = df.point.clone().addScaledVector(df.right, side * (halfWidth + 24 + (i % 3) * 6));
-        const br = 12 + (i % 3) * 4;
-        const bh = 24 + (i % 4) * 9;
-        if (isClearOfRoad(bp.x, bp.z, br * 1.45 + 6)) {
+        const br = 12 + (i % 3) * 3;
+        const bh = 26 + (i % 4) * 9;
+        const bp = df.point.clone().addScaledVector(df.right, side * (halfWidth + br * 1.65 + 12 + (i % 3) * 4));
+        if (isMountainClear(bp.x, bp.z, br, true)) {
           const butte = createRidgedMountain(br, bh, 0xa85230, 0xc96f40, 0xe89e64, i * 1.7 + side, true);
           butte.position.set(bp.x, bh * 0.42 - 1.5, bp.z);
-          butte.castShadow = true;
           butte.receiveShadow = true;
           root.add(butte);
         }
@@ -4461,11 +4468,10 @@ export function buildRaceTrack(
       [-118, 256, 22, 20],
       [118, 148, 18, 17],
     ].forEach(([bx, bz, br, bh], idx) => {
-      // Check TRUE worst-case flared skirt radius (1.55 * br) so ZERO desert mesas ever clip onto the track!
-      if (!isClearOfRoad(bx, bz, br * 1.55 + 10)) return;
+      // Check TRUE worst-case flared skirt radius via isMountainClear so ZERO desert mesas ever clip onto road/shortcuts!
+      if (!isMountainClear(bx, bz, br, true)) return;
       const butte = createRidgedMountain(br, bh, 0xb86a42, 0xd48554, 0xebb07a, idx * 2.3 + 1.1, true);
       butte.position.set(bx, bh * 0.45 - 0.5, bz);
-      butte.castShadow = true;
       butte.receiveShadow = true;
       root.add(butte);
       registerCollider(bx, 0, bz, br * 1.1, bh, 'rock');
@@ -4777,27 +4783,31 @@ export function buildRaceTrack(
     const cAutumn = new THREE.Color(0x9e5434);   // Mount Haruna autumn foliage ridge accent
     const cliffTreeSpots: { x: number; y: number; z: number; autumn: boolean; scale: number }[] = [];
 
-    // 3 cross-section vertices per road sample along inner flank (sideSign = -1):
-    // v0: road shoulder base -> v1: +7m concrete cribwork retaining wall -> v2: +28..44m towering volcanic mountain slope!
+    // 3 cross-section vertices per every 2nd road sample along inner flank (sideSign = -1):
+    // Strictly validates ALL 5 cross-section points against BOTH main road & ALL shortcuts so ZERO cliff polygon ever blocks a road!
     let ringCount = 0;
     const validRing: boolean[] = [];
-    for (let i = 0; i <= N; i++) {
+    for (let i = 0; i <= N; i += 2) {
       const f = samples[i % N];
-      const lat0 = -(halfWidth + 1.8);
-      const lat1 = -(halfWidth + 5.2);
-      const lat2 = -(halfWidth + 32.0);
+      const lat0 = -(halfWidth + 1.85);
+      const lat1 = -(halfWidth + 4.8);
+      const lat2 = -(halfWidth + 21.5);
       const p0 = f.point.clone().addScaledVector(f.right, lat0);
       const p1 = f.point.clone().addScaledVector(f.right, lat1);
       const p2 = f.point.clone().addScaledVector(f.right, lat2);
+      const m1 = p1.clone().lerp(p2, 0.35);
+      const m2 = p1.clone().lerp(p2, 0.68);
       const open =
         isFenceOpening(f.s, -1, p0) ||
-        !isClearOfRoad(p1.x, p1.z, 2.2) ||
-        !isClearOfRoad(p2.x, p2.z, 6.0);
+        !isClearOfRoad(p1.x, p1.z, 2.4) ||
+        !isClearOfRoad(m1.x, m1.z, 4.2) ||
+        !isClearOfRoad(m2.x, m2.z, 4.8) ||
+        !isClearOfRoad(p2.x, p2.z, 5.5);
       validRing.push(!open);
 
-      const ridgeWave = Math.sin(i * 0.11) * 7.5 + Math.cos(i * 0.23) * 4.5;
-      const h1 = open ? -2.0 : 7.2 + Math.sin(i * 0.17) * 1.4;
-      const h2 = open ? -4.0 : 32.0 + ridgeWave;
+      const ridgeWave = Math.sin(i * 0.11) * 7.0 + Math.cos(i * 0.23) * 4.2;
+      const h1 = open ? -2.0 : 7.4 + Math.sin(i * 0.17) * 1.2;
+      const h2 = open ? -4.0 : 30.0 + ridgeWave;
 
       cliffPos.push(
         p0.x, f.y - 1.2, p0.z,
@@ -4812,14 +4822,13 @@ export function buildRaceTrack(
         topMix.r, topMix.g, topMix.b,
       );
 
-      if (!open && i % 7 === 0 && i < N) {
-        // Plant dense Japanese Cedars & Haruna Autumn Maples directly UP the steep cliffside slope!
+      if (!open && i % 10 === 0 && i < N) {
         const frac = 0.28 + ((i * 7) % 5) * 0.14;
         const tx = THREE.MathUtils.lerp(p1.x, p2.x, frac);
         const tz = THREE.MathUtils.lerp(p1.z, p2.z, frac);
         const ty = f.y + THREE.MathUtils.lerp(h1, h2, frac) - 0.8;
-        if (isClearOfRoad(tx, tz, 4.0)) {
-          cliffTreeSpots.push({ x: tx, y: ty, z: tz, autumn: i % 3 === 0, scale: 1.7 + (i % 3) * 0.38 });
+        if (isClearOfRoad(tx, tz, 4.5)) {
+          cliffTreeSpots.push({ x: tx, y: ty, z: tz, autumn: i % 3 === 0, scale: 1.65 + (i % 3) * 0.32 });
         }
       }
       ringCount++;
@@ -4839,52 +4848,57 @@ export function buildRaceTrack(
     cliffGeo.computeVertexNormals();
     const cliffMesh = new THREE.Mesh(cliffGeo, mountainWallMat);
     cliffMesh.receiveShadow = true;
-    cliffMesh.castShadow = true;
     root.add(cliffMesh);
 
-    // Populate dense mixed Mount Haruna Japanese Cedars & Autumn Crimson Maples climbing right up the cliff wall!
+    // Populate dense mixed Mount Haruna Japanese Cedars & Autumn Crimson Maples climbing right up the cliff wall (no castShadow lag!)
     for (let tIdx = 0; tIdx < cliffTreeSpots.length; tIdx++) {
       const sp = cliffTreeSpots[tIdx];
       const tree = sp.autumn
         ? createTree(sp.scale, [0xc9442e, 0xe07c2e, 0xd45a2a][tIdx % 3], 'round')
         : createTree(sp.scale, [0x2d583a, 0x3b6944, 0x264e34][tIdx % 3], 'cedar');
+      tree.traverse((ch) => {
+        if ((ch as THREE.Mesh).isMesh) ch.castShadow = false;
+      });
       tree.position.set(sp.x, sp.y, sp.z);
       root.add(tree);
     }
 
     // 7. MISTY VALLEY CLOUDS DRIFTING FAR BELOW THE CLIFF GUARDRAIL + DEEP GORGE CEDAR FOREST FLOOR!
-    for (let c = 0; c < 26; c++) {
-      const cf = sampleAt(((c + 0.4) / 26) * totalLength);
-      const mp = cf.point.clone().addScaledVector(cf.right, halfWidth + 32 + (c % 3) * 18);
-      if (!isClearOfRoad(mp.x, mp.z, 14)) continue;
-      const mist = createFluffyCloud(3.8 + (c % 3) * 1.6);
+    for (let c = 0; c < 18; c++) {
+      const cf = sampleAt(((c + 0.4) / 18) * totalLength);
+      const mp = cf.point.clone().addScaledVector(cf.right, halfWidth + 36 + (c % 3) * 18);
+      if (!isClearOfRoad(mp.x, mp.z, 16)) continue;
+      const mist = createFluffyCloud(3.8 + (c % 3) * 1.5);
       mist.position.set(mp.x, groundY + 7.5 + (c % 4) * 2.4, mp.z);
       root.add(mist);
       floaters.push({ obj: mist, baseY: mist.position.y, phase: c * 0.8, amp: 0.55 });
     }
-    for (let v = 0; v < 44; v++) {
-      const vf = sampleAt(((v + 0.25) / 44) * totalLength);
-      const vp = vf.point.clone().addScaledVector(vf.right, halfWidth + 24 + (v % 4) * 12);
-      if (!isClearOfRoad(vp.x, vp.z, 10)) continue;
+    for (let v = 0; v < 28; v++) {
+      const vf = sampleAt(((v + 0.25) / 28) * totalLength);
+      const vp = vf.point.clone().addScaledVector(vf.right, halfWidth + 28 + (v % 4) * 12);
+      if (!isClearOfRoad(vp.x, vp.z, 12)) continue;
       const vTree = v % 3 === 0
-        ? createTree(2.3 + (v % 2) * 0.5, [0xc94e30, 0xde8232][v % 2], 'round')
-        : createTree(2.5 + (v % 3) * 0.4, [0x2b5238, 0x386142][v % 2], 'cedar');
+        ? createTree(2.3 + (v % 2) * 0.45, [0xc94e30, 0xde8232][v % 2], 'round')
+        : createTree(2.5 + (v % 3) * 0.35, [0x2b5238, 0x386142][v % 2], 'cedar');
+      vTree.traverse((ch) => {
+        if ((ch as THREE.Mesh).isMesh) ch.castShadow = false;
+      });
       vTree.position.set(vp.x, groundY - 0.2, vp.z);
       root.add(vTree);
     }
 
-    // Towering Mid-Range Mount Haruna Volcanic Peaks framing the canyon gorge (strictly road-cleared!)
+    // Towering Mid-Range Mount Haruna Volcanic Peaks framing the canyon gorge (100% worst-case skirt-validated!)
     [
-      [-185, -145, 36, 58],
-      [-345, -60, 42, 74],
-      [-360, 95, 40, 68],
-      [-235, 355, 38, 62],
-      [195, 225, 38, 64],
-      [220, 25, 42, 72],
-      [150, -170, 36, 60],
-      [-35, -245, 40, 66],
+      [-185, -145, 34, 58],
+      [-355, -60, 40, 74],
+      [-370, 95, 38, 68],
+      [-235, 365, 36, 62],
+      [205, 235, 36, 64],
+      [230, 25, 40, 72],
+      [155, -175, 34, 60],
+      [-35, -255, 38, 66],
     ].forEach(([mx, mz, mr, mh], idx) => {
-      if (!isClearOfRoad(mx, mz, mr * 1.45 + 12)) return;
+      if (!isMountainClear(mx, mz, mr, false)) return;
       const peak = createRidgedMountain(
         mr,
         mh,

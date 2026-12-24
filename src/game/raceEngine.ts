@@ -526,10 +526,10 @@ export class RaceEngine {
       powerPreference: 'high-performance',
       preserveDrawingBuffer: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.isMobileEnv ? 1.25 : 1.5));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.isMobileEnv ? 1.15 : 1.35));
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = this.isMobileEnv ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;
@@ -578,14 +578,14 @@ export class RaceEngine {
     this.sunLight = new THREE.DirectionalLight(0xffefc9, 2.34);
     this.sunLight.position.copy(this.sunOffset);
     this.sunLight.castShadow = true;
-    const shadowRes = this.isMobileEnv ? 1024 : 2048;
+    const shadowRes = this.isMobileEnv ? 512 : 1024;
     this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 148;
-    this.sunLight.shadow.camera.left = -44;
-    this.sunLight.shadow.camera.right = 44;
-    this.sunLight.shadow.camera.top = 44;
-    this.sunLight.shadow.camera.bottom = -44;
+    this.sunLight.shadow.camera.far = 126;
+    this.sunLight.shadow.camera.left = -34;
+    this.sunLight.shadow.camera.right = 34;
+    this.sunLight.shadow.camera.top = 34;
+    this.sunLight.shadow.camera.bottom = -34;
     this.sunLight.shadow.bias = -0.00022;
     this.sunLight.shadow.normalBias = 0.032;
     this.sunLight.shadow.radius = 2.8;
@@ -1812,12 +1812,12 @@ export class RaceEngine {
     this.emaFrameMs = this.emaFrameMs * 0.92 + frameMs * 0.08;
     const cpuFrameMs = performance.now() - frameStartMs;
     if (cpuFrameMs > this.maxFrameMs && this.elapsed > 2.5) this.maxFrameMs = cpuFrameMs;
-    if (!this.isMobileEnv && !this.lowPerfFallback && this.elapsed > 4.0) {
-      if (this.emaFrameMs > 28) {
+    if (!this.isMobileEnv && !this.lowPerfFallback && this.elapsed > 2.2) {
+      if (this.emaFrameMs > 23) {
         this.slowFrameSec += rawDt;
-        if (this.slowFrameSec > 1.8) {
+        if (this.slowFrameSec > 0.65) {
           this.lowPerfFallback = true;
-          this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.15));
+          this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.05));
           this.renderer.shadowMap.type = THREE.PCFShadowMap;
         }
       } else {
