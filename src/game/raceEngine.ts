@@ -39,6 +39,7 @@ import {
   RacerRig,
 } from './raceArt';
 import { buildRaceTrack, RaceTrack, TRACK_MUTATORS, TRACK_THEMES, TrackMutatorId, TrackThemeId } from './raceTrack';
+import { applySpeciesLobbyShowcase, getSpeciesRunProfile } from './speciesAnimations';
 
 export type RacePhase = 'select' | 'countdown' | 'racing' | 'finished';
 export type RaceItemKind =
@@ -264,7 +265,6 @@ interface RacerState {
   tinyTimer: number;
   gateCd: number;
   whoopeeCd: number;
-  potholeCd: number;
   gliding: boolean;
   flapSfxTimer: number;
   doubleJumpReady: boolean;
@@ -1423,7 +1423,6 @@ export class RaceEngine {
         tinyTimer: 0,
         gateCd: 0,
         whoopeeCd: 0,
-        potholeCd: 0,
         gliding: false,
         flapSfxTimer: 0,
         doubleJumpReady: spec.canDoubleJump,
@@ -2016,75 +2015,36 @@ export class RaceEngine {
       r.honkAnim = Math.max(0, r.honkAnim - dt);
       r.rig.root.position.set(r.pos.x, r.pos.y + r.yOffset, r.pos.z);
 
-      // Rich multi-beat personality routine in the Lobby Showcase!
-      // Cycles smoothly between: curious head-tilt -> playful wing/ear stretch -> joyful little warm-up shuffle!
+      // 25 Unmistakably Distinct Species Lobby Showcase Routines!
       const t = this.elapsed + r.walkPhase * 1.4;
-      const cycle = t % 7.2;
-      const isCuriousTilt = cycle > 1.2 && cycle < 3.0;
-      const isPlayfulFlap = cycle > 3.8 && cycle < 5.1;
-      const isWarmupTap = cycle > 5.5 && cycle < 6.8;
-      const isWinged = r.spec.gait === 'waddle' || r.spec.gait === 'owl' || r.spec.gait === 'penguin';
+      const res = applySpeciesLobbyShowcase({
+        species: r.spec.id,
+        rig: r.rig,
+        elapsed: this.elapsed,
+        phaseOffset: r.walkPhase * 1.4,
+        dt,
+        honkAnim: r.honkAnim,
+        yOffset: r.yOffset,
+        isHero: r.playerSlot > 0,
+        onTriggerHop: (vy, sq) => {
+          r.vy = vy;
+          r.squashY = sq;
+        },
+      });
 
-      // Periodic playful mini-hop for the showcased hero animal!
-      if (r.playerSlot > 0 && isPlayfulFlap && Math.abs(cycle - 4.05) < dt * 1.5 && r.yOffset <= 0.01) {
-        r.vy = 4.6;
-        r.squashY = 1.22;
-      }
-
-      // Hero animal faces 3/4 toward camera; spins playfully on celebrate/honk!
+      // Hero animal faces 3/4 toward camera; species yaw offset adds Corgi wiggle, Flamingo pirouette, Shiba swagger, etc.!
       const honkSpin = r.honkAnim > 0.15 ? Math.sin((r.honkAnim / 0.65) * Math.PI) * 0.42 : 0;
       const desiredYaw =
         r.playerSlot > 0
-          ? Math.atan2(this.cam1.posSmooth.x - r.pos.x, this.cam1.posSmooth.z - r.pos.z) - 0.18 + honkSpin
-          : r.yaw + Math.sin(t * 0.7) * 0.18;
+          ? Math.atan2(this.cam1.posSmooth.x - r.pos.x, this.cam1.posSmooth.z - r.pos.z) - 0.18 + honkSpin + res.yawOffset
+          : r.yaw + Math.sin(t * 0.7) * 0.18 + res.yawOffset * 0.5;
       r.rig.root.rotation.y = this.lerpAngle(r.rig.root.rotation.y, desiredYaw, Math.min(1, dt * 8));
 
       const invSq = 1 / Math.sqrt(Math.max(0.55, r.squashY));
-      // Subtle living breath expansion!
       const breath = 1.0 + Math.sin(t * 2.8) * 0.018;
       r.rig.root.scale.set(invSq * breath, r.squashY / breath, invSq * breath);
 
-      // Expressive Head: curious tilt, honk sky-stretch, or playful look-around!
-      const honkP = r.honkAnim > 0 ? Math.sin(Math.min(1, r.honkAnim / 0.45) * Math.PI) : 0;
-      const targetHeadY = isCuriousTilt ? Math.sin((cycle - 1.2) * 1.8) * 0.36 : Math.sin(t * 1.9) * 0.24;
-      const targetHeadZ = isCuriousTilt ? Math.sin((cycle - 1.2) * 1.8) * 0.22 : Math.sin(t * 1.2) * 0.05;
-      const targetHeadX = honkP > 0 ? -0.34 * honkP : isWarmupTap ? Math.sin(t * 12) * 0.08 : Math.sin(t * 2.8) * 0.04;
-      r.rig.headGroup.rotation.y += (targetHeadY - r.rig.headGroup.rotation.y) * Math.min(1, dt * 8);
-      r.rig.headGroup.rotation.z += (targetHeadZ - r.rig.headGroup.rotation.z) * Math.min(1, dt * 8);
-      r.rig.headGroup.rotation.x += (targetHeadX - r.rig.headGroup.rotation.x) * Math.min(1, dt * 10);
-
-      // Expressive Body Sway & Happy Feet Shuffle!
-      const targetBodyZ = isWarmupTap ? Math.sin(t * 10) * 0.11 : Math.sin(t * 1.8) * 0.04;
-      const targetBodyX = honkP > 0 ? -0.14 * honkP : isPlayfulFlap ? -0.1 : 0;
-      r.rig.bodyGroup.rotation.z += (targetBodyZ - r.rig.bodyGroup.rotation.z) * Math.min(1, dt * 8);
-      r.rig.bodyGroup.rotation.x += (targetBodyX - r.rig.bodyGroup.rotation.x) * Math.min(1, dt * 8);
-      r.rig.bodyGroup.position.y =
-        r.rig.baseBodyY + Math.sin(t * 2.8) * 0.025 + (isWarmupTap ? Math.abs(Math.sin(t * 10)) * 0.05 : 0);
-
-      r.rig.legs.forEach((leg, i) => {
-        const tap = isWarmupTap ? Math.sin(t * 10 + i * Math.PI) * 0.42 : r.yOffset > 0.1 ? (i % 2 === 0 ? -0.45 : 0.45) : 0;
-        leg.rotation.x += (tap - leg.rotation.x) * Math.min(1, dt * 12);
-        leg.rotation.z *= 0.85;
-      });
-
-      if (isWinged) {
-        const flap =
-          honkP > 0
-            ? 0.95 * honkP + Math.sin(t * 24) * 0.25
-            : isPlayfulFlap || r.yOffset > 0.08
-              ? 0.65 + Math.sin(t * 18) * 0.48
-              : 0.14 + Math.sin(t * 2.8) * 0.07;
-        if (r.rig.extras[0]) r.rig.extras[0].rotation.z = -flap;
-        if (r.rig.extras[1]) r.rig.extras[1].rotation.z = flap;
-      } else {
-        r.rig.extras.forEach((e, idx) => {
-          const perk = (isCuriousTilt || isPlayfulFlap || honkP > 0 ? 0.34 : 0.14) + Math.sin(t * 6 + idx) * 0.12;
-          e.rotation.z = (idx === 0 ? 1 : -1) * perk;
-          if (r.spec.id === 'bunny') e.rotation.x = isPlayfulFlap ? -0.35 : -0.06;
-        });
-      }
-
-      this.animateLivingDetails(r, isPlayfulFlap || honkP > 0 ? 0.9 : 0.32);
+      this.animateLivingDetails(r, res.excited ? 0.95 : 0.32, res.sleepyEyes);
       this.animateHonkRing(r);
     }
   }
@@ -2218,7 +2178,6 @@ export class RaceEngine {
       r.tinyTimer = Math.max(0, r.tinyTimer - dt);
       r.gateCd = Math.max(0, r.gateCd - dt);
       r.whoopeeCd = Math.max(0, r.whoopeeCd - dt);
-      r.potholeCd = Math.max(0, r.potholeCd - dt);
       if (r.wasDiving && r.diveTimer <= 0) {
         r.wasDiving = false;
         r.squashY = 1.24; // Snappy spring back onto feet after belly slide!
@@ -4134,28 +4093,6 @@ export class RaceEngine {
             this.setThought(r, '💦', '#e7e0d6', 0.8);
           }
           r.mudTimer = 0.25;
-        }
-      }
-    }
-
-    // 6b. Irregular Countryside Cobblestone Potholes (tactile bumpy micro-hop & gravel puff!)
-    if (r.potholeCd <= 0 && r.yOffset < 0.28 && r.speed > 5.5 && r.rocketTimer <= 0 && r.ghostTimer <= 0) {
-      for (const ph of this.track.potholes) {
-        if (Math.abs(rWorldY - ph.pos.y) < 0.65 && Math.hypot(r.pos.x - ph.pos.x, r.pos.z - ph.pos.z) < ph.radius) {
-          r.potholeCd = 0.72;
-          const rugged = r.spec.bars.power >= 4 || r.spec.uphillImmune || r.spec.lovesMud || r.feverTimer > 0;
-          r.vy = Math.max(r.vy, rugged ? 2.1 : 3.35);
-          r.squashY = rugged ? 0.88 : 0.78;
-          if (!rugged) {
-            r.speed = Math.max(6.0, r.speed * 0.92);
-            r.lateralVel += (Math.random() < 0.5 ? -1 : 1) * 1.45;
-          }
-          this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.16, 0)), 'crumbs', rugged ? 4 : 7);
-          if (r.playerSlot > 0) {
-            this.screenShake = Math.max(this.screenShake, rugged ? 0.04 : 0.085);
-            audio.playFootstep(false, false);
-          }
-          break;
         }
       }
     }
@@ -6679,10 +6616,13 @@ export class RaceEngine {
     const isMunching = r.staminaHealFlash > 0.05;
     const honkFrac = r.honkAnim > 0 ? Math.sin(Math.min(1, r.honkAnim / 0.45) * Math.PI) : 0;
     const walkDir = r.speed < -0.25 ? -1 : 1;
+    const runProf = getSpeciesRunProfile(r.spec.id);
     r.walkPhase +=
       walkDir *
       dt *
-      (4.2 + spdRatio * (isCarving ? 26 : isTurboSlap ? 28 + r.slapCombo * 1.6 : isSwimming ? 23 : r.spec.gait === 'penguin' ? 25 : 20));
+      (4.2 +
+        spdRatio *
+          (isCarving ? 26 : isTurboSlap ? 28 + r.slapCombo * 1.6 : isSwimming ? 23 : 20 * runProf.phaseMult));
     const gait = r.spec.gait;
 
     const isLaunchedAir = r.launchedTimer > 0 && r.yOffset > 0.22;
@@ -6737,14 +6677,10 @@ export class RaceEngine {
       const carvePitch = isCarving ? 0.16 : 0;
       const turboLean = isTurboSlap ? 0.14 + Math.min(0.18, r.slapCombo * 0.032) : 0;
       const honkChest = honkFrac > 0 ? -0.16 * honkFrac : 0;
-      // Expressive spine gallop/hop pitch flex while sprinting!
+      // Species-Unique Running Spine Pitch & Cadence Flex!
       const gallopFlex =
-        r.yOffset <= 0.12 && spdRatio > 0.2
-          ? gait === 'hop'
-            ? Math.sin(r.walkPhase) * 0.24 * spdRatio
-            : gait === 'quadruped'
-              ? Math.sin(r.walkPhase) * 0.1 * spdRatio
-              : Math.sin(r.walkPhase * 2) * 0.045 * spdRatio
+        r.yOffset <= 0.12 && spdRatio > 0.16
+          ? runProf.pitchBias * Math.min(1, spdRatio) + Math.sin(r.walkPhase) * runProf.pitchSwing * spdRatio
           : 0;
       const targetPitch =
         r.yOffset > 0.15 ? airPitch : r.slopePitch + carvePitch + turboLean + honkChest + gallopFlex + airPitch * 0.4;
@@ -6776,7 +6712,9 @@ export class RaceEngine {
                     ? -0.14
                     : r.yOffset > 0.25
                       ? -0.18
-                      : Math.sin(r.walkPhase) * 0.07 * spdRatio + munchBob;
+                      : runProf.headPitchBias * Math.min(1, spdRatio) +
+                        Math.sin(r.walkPhase) * runProf.headBobAmp * spdRatio +
+                        munchBob;
     rig.headGroup.rotation.x += (targetHeadPitch - rig.headGroup.rotation.x) * Math.min(1, dt * 16);
 
     const targetHeadYaw =
@@ -6809,8 +6747,8 @@ export class RaceEngine {
     if (!(r.flipTimer > 0 && isWinged) && !isLaunchedAir && !isLaunchedSplat) {
       const corgiWiggle = r.spec.id === 'corgi' && r.skillActiveTimer > 0 ? Math.sin(this.elapsed * 28) * 0.35 : 0;
       const waddleRoll =
-        !isDiving && !isCarving && r.yOffset <= 0.12 && (gait === 'waddle' || gait === 'penguin')
-          ? Math.sin(r.walkPhase) * (gait === 'penguin' ? 0.2 : 0.14) * spdRatio
+        !isDiving && !isCarving && r.yOffset <= 0.12
+          ? Math.sin(r.walkPhase) * runProf.rollAmp * spdRatio
           : 0;
       const swimRoll = isSwimming ? Math.sin(this.elapsed * 9 + r.walkPhase * 0.3) * 0.16 : 0;
       const glideSway = r.gliding ? Math.sin(this.elapsed * 5.2) * 0.14 - steer * 0.34 : 0;
@@ -6881,19 +6819,59 @@ export class RaceEngine {
         leg.rotation.z = 0;
         return;
       }
-      if (gait === 'hop' && rig.legs.length === 4) {
+      if (runProf.legMode === 'boxing' && rig.legs.length >= 4) {
+        // Kangaroo: front boxing paws tucked in guard throwing rhythmic punches, hind legs spring-bounding!
+        if (i < 2) {
+          leg.rotation.x = -0.82 + Math.sin(r.walkPhase * 1.6 + i * Math.PI) * 0.42 * spdRatio;
+          leg.rotation.z = (i === 0 ? 0.2 : -0.2);
+        } else {
+          leg.rotation.x = -Math.sin(r.walkPhase) * (0.35 + spdRatio * 1.15);
+          leg.rotation.z = 0;
+        }
+      } else if (runProf.legMode === 'frog_leap' && rig.legs.length >= 4) {
+        // Frog: explosive synchronized coiled-spring frog-kick!
+        const kick = Math.sin(r.walkPhase);
+        leg.rotation.x = i < 2 ? -0.35 + kick * 0.85 * spdRatio : 0.4 - kick * 1.25 * spdRatio;
+        leg.rotation.z = (i % 2 === 0 ? -1 : 1) * 0.22;
+      } else if (runProf.legMode === 'kungfu' && rig.legs.length >= 4) {
+        // Panda: playful martial-arts alternating karate arm swings + steady rolling steps!
+        const sign = i % 2 === 0 ? 1 : -1;
+        leg.rotation.x = i < 2 ? -0.38 + Math.sin(r.walkPhase) * sign * 0.95 * spdRatio : Math.sin(r.walkPhase) * sign * 0.65 * spdRatio;
+        leg.rotation.z = i < 2 ? (i === 0 ? -0.18 : 0.18) : 0;
+      } else if (runProf.legMode === 'koala_hug' && rig.legs.length >= 4) {
+        // Koala: tree-hugger wide synchronized reach-and-pull bound!
+        leg.rotation.x = i < 2 ? Math.sin(r.walkPhase) * 1.05 * spdRatio : -Math.sin(r.walkPhase) * 0.92 * spdRatio;
+        leg.rotation.z = i < 2 ? (i === 0 ? -0.24 : 0.24) * Math.max(0.2, Math.cos(r.walkPhase)) : 0;
+      } else if (runProf.legMode === 'high_knee') {
+        // Alpaca & Flamingo: high-stepping prancing ballet/camelid stride!
+        const sign = i % 2 === 0 ? 1 : -1;
+        leg.rotation.x = -0.22 + Math.sin(r.walkPhase) * sign * (0.38 + spdRatio * 1.05);
+        leg.rotation.z = isCarving ? carveDir * 0.28 : 0;
+      } else if (runProf.legMode === 'blur') {
+        // Hamster & Hedgehog: ultra-fast cartoon speed-wheel foot blur!
+        const sign = i % 2 === 0 ? 1 : -1;
+        leg.rotation.x = Math.sin(r.walkPhase * 1.35 + (i < 2 ? 0 : 0.8)) * sign * (0.4 + spdRatio * 1.12);
+        leg.rotation.z = isCarving ? carveDir * 0.28 : 0;
+      } else if (runProf.legMode === 'heavy_stomp' && rig.legs.length >= 4) {
+        // Bull / Polar Bear / Hippo: heavy ground-shaking lumbering stomp!
+        const phaseOff = i === 0 ? 0 : i === 1 ? Math.PI : i === 2 ? Math.PI * 0.5 : Math.PI * 1.5;
+        leg.rotation.x = Math.sin(r.walkPhase + phaseOff) * (0.28 + spdRatio * 0.72);
+        leg.rotation.z = (i % 2 === 0 ? -1 : 1) * 0.14;
+      } else if (gait === 'hop' && rig.legs.length === 4) {
         // Synchronized front-pair & hind-pair spring bounding!
         const isFront = i < 2;
         leg.rotation.x = isFront ? sw * 0.98 : -sw * 1.18;
+        leg.rotation.z = isCarving ? carveDir * 0.28 : 0;
       } else if (gait === 'quadruped' && rig.legs.length === 4) {
         // Realistic bounding gallop phase at sprint speeds!
         const phaseOff = i === 0 ? 0 : i === 1 ? 0.55 : i === 2 ? Math.PI : Math.PI + 0.55;
         leg.rotation.x = Math.sin(r.walkPhase + phaseOff) * (0.24 + spdRatio * (isTurboSlap ? 0.98 : 0.8));
+        leg.rotation.z = isCarving ? carveDir * 0.28 : 0;
       } else {
         const sign = i % 2 === 0 ? 1 : -1;
         leg.rotation.x = sw * sign;
+        leg.rotation.z = isCarving ? carveDir * 0.28 : 0;
       }
-      leg.rotation.z = isCarving ? carveDir * 0.28 : 0;
     });
 
     // 5. Expressive Wings / Ears / Flippers: Honk Wing-Flare, Turbo Flap, Idle Stretch, Victory Wave!
@@ -6971,9 +6949,11 @@ export class RaceEngine {
           : standingY;
     const finishDance = r.finished ? Math.abs(Math.sin(this.elapsed * 9.5 + r.walkPhase)) * 0.28 : 0;
     const idleBreath = isIdleStanding ? Math.sin(this.elapsed * 3.0 + r.walkPhase) * 0.022 : 0;
+    const rawStep = Math.abs(Math.sin(r.walkPhase));
+    const shapedStep = runProf.bouncePower > 1.01 ? Math.pow(rawStep, runProf.bouncePower) : rawStep;
     const bounceY = isDiving || isSwimming
       ? 0
-      : finishDance + idleBreath + Math.abs(Math.sin(r.walkPhase)) * (gait === 'hop' ? 0.16 : isTurboSlap ? 0.115 : 0.088) * spdRatio;
+      : finishDance + idleBreath + shapedStep * (runProf.bounceAmp + (isTurboSlap ? 0.032 : 0)) * spdRatio;
     rig.bodyGroup.position.y += (baseBodyY + bounceY - rig.bodyGroup.position.y) * Math.min(1, dt * 18);
     rig.boostTrail.visible =
       r.chiliTimer > 0 ||
@@ -6994,13 +6974,13 @@ export class RaceEngine {
     this.animateHonkRing(r);
   }
 
-  private animateLivingDetails(r: RacerState, spdRatio: number): void {
+  private animateLivingDetails(r: RacerState, spdRatio: number, sleepyEyes = false): void {
     const rig = r.rig;
-    // Periodic adorable natural eye blinking every ~3.6 seconds (wide-eyed shock when knocked flying, joyful squint when munching!)
+    // Periodic adorable natural eye blinking every ~3.6 seconds (wide-eyed shock when knocked flying, sleepy zen eyes for Capybara/Koala!)
     const blinkCycle = (this.elapsed + r.walkPhase * 0.7) % 3.8;
     const shockedWide = r.launchedTimer > 0;
     const happySquint = !shockedWide && (r.staminaHealFlash > 0.1 || r.honkAnim > 0.12);
-    const blinkScaleY = shockedWide ? 1.38 : happySquint ? 0.42 : blinkCycle > 3.66 ? 0.14 : 1.0;
+    const blinkScaleY = shockedWide ? 1.38 : sleepyEyes ? 0.36 : happySquint ? 0.42 : blinkCycle > 3.66 ? 0.14 : 1.0;
     const eyeScaleXZ = shockedWide ? 1.32 : 1.0;
     for (const eye of rig.eyes) {
       eye.scale.set(eyeScaleXZ, blinkScaleY, eyeScaleXZ);
@@ -7232,11 +7212,13 @@ export class RaceEngine {
       const isPortrait = rig.cam.aspect < 0.85;
       const sway = Math.sin(this.elapsed * 0.45) * (isPortrait ? 0.45 : 0.65);
       if (isPortrait) {
-        this._tmpCamPos.set(p.pos.x + 1.5 + sway, p.pos.y + 2.35, p.pos.z + 6.9);
-        this._tmpCamLook.set(p.pos.x, p.pos.y + 0.3, p.pos.z - 0.6);
+        // Frame even the shortest animals (Bunny/Hamster/Hedgehog) high in the wide-open upper showcase window with ZERO bottom occlusion!
+        this._tmpCamPos.set(p.pos.x + 1.45 + sway, p.pos.y + 2.68, p.pos.z + 6.95);
+        this._tmpCamLook.set(p.pos.x, p.pos.y - 0.92, p.pos.z - 0.65);
       } else {
-        this._tmpCamPos.set(p.pos.x + 1.95 + sway, p.pos.y + 1.92, p.pos.z + 4.45);
-        this._tmpCamLook.set(p.pos.x + 0.05, p.pos.y + 0.62, p.pos.z - 1.3);
+        // Slight right-of-center framing balanced cleanly between Left Dossier Card and Right Track Selector!
+        this._tmpCamPos.set(p.pos.x + 1.65 + sway, p.pos.y + 1.88, p.pos.z + 4.65);
+        this._tmpCamLook.set(p.pos.x - 0.25, p.pos.y + 0.56, p.pos.z - 1.25);
       }
       rig.posSmooth.lerp(this._tmpCamPos, Math.min(1, dt * 6));
       rig.lookSmooth.lerp(this._tmpCamLook, Math.min(1, dt * 7));

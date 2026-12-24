@@ -3737,12 +3737,9 @@ body,
   }
 
   .rc-bio-line {
-    font-size: 10px;
-    gap: 2px;
-  }
-
-  .rc-bio-line span:first-child {
-    display: none;
+    font-size: 9.5px;
+    line-height: 1.28;
+    gap: 2.5px;
   }
 
   .rc-cat-row {
@@ -4925,6 +4922,91 @@ body,
   color: #6c7a72;
 }
 
+/* Desktop Left-Sidebar Animal Dossier Card: Shows Passive + Skill + 6-Dim Terrain BY DEFAULT with ZERO 3D Hero Occlusion! */
+@media (min-width: 641px) and (min-height: 501px) {
+  .rc-online-card {
+    z-index: 16 !important;
+  }
+
+  .rc-bio-ribbon {
+    position: fixed !important;
+    left: 16px !important;
+    top: 186px !important;
+    width: 332px !important;
+    max-width: min(332px, 30vw) !important;
+    padding: 10px 13px !important;
+    border-radius: 16px !important;
+    gap: 6px !important;
+    z-index: 6;
+  }
+
+  .rc-bio-ribbon .rc-bio-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+  }
+
+  .rc-bio-ribbon .rc-bio-id {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .rc-bio-ribbon .rc-bio-right {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .rc-bio-ribbon .rc-bio-stats {
+    gap: 6px;
+  }
+
+  .rc-bio-ribbon .rc-stat-bar {
+    width: 26px;
+    height: 6px;
+  }
+
+  .rc-bio-ribbon .rc-terrain-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .rc-bio-ribbon .rc-terrain-head {
+    align-self: flex-start;
+    font-size: 9px;
+  }
+
+  .rc-bio-ribbon .rc-terrain-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 4px !important;
+  }
+
+  .rc-bio-ribbon .rc-ter-chip {
+    padding: 2px 4px;
+    gap: 3px;
+  }
+
+  .rc-bio-ribbon .rc-ter-lbl {
+    font-size: 8.8px;
+  }
+
+  .rc-bio-ribbon .rc-ter-bar {
+    min-width: 14px;
+    height: 5px;
+  }
+
+  .rc-bio-ribbon .rc-bio-line {
+    font-size: 10.5px;
+    line-height: 1.38;
+    gap: 4px;
+    padding-top: 3px;
+    border-top: 1px dashed rgba(45, 62, 54, 0.14);
+  }
+}
+
 /* Flat Multi-Row Tiled 25-Animal Grid (2 Ultra-Clean Rows on Desktop — 3D Hero 100% Unobstructed!) */
 .rc-racer-dock {
   max-width: min(990px, calc(100vw - 238px)) !important;
@@ -4933,6 +5015,12 @@ body,
 .rc-carousel-shell {
   max-width: 100% !important;
   width: 100% !important;
+  position: relative;
+  flex-direction: column;
+}
+
+.rc-grid-scroll-hint {
+  display: none;
 }
 
 .rc-animal-row.rc-animal-grid {
@@ -5024,10 +5112,57 @@ body,
   .rc-animal-row.rc-animal-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
     gap: 4px !important;
-    padding: 4px 2px 5px !important;
-    max-height: 152px !important;
+    padding: 4px 4px 16px 2px !important;
+    max-height: 120px !important;
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(217, 119, 44, 0.72) rgba(45, 62, 54, 0.08);
+    mask-image: linear-gradient(180deg, #000 0%, #000 78%, rgba(0, 0, 0, 0.25) 100%);
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 78%, rgba(0, 0, 0, 0.25) 100%);
+  }
+
+  .rc-animal-row.rc-animal-grid::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  .rc-animal-row.rc-animal-grid::-webkit-scrollbar-thumb {
+    background: rgba(217, 119, 44, 0.75);
+    border-radius: 999px;
+  }
+
+  .rc-grid-scroll-hint {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    margin-top: -12px;
+    z-index: 5;
+    padding: 2px 11px;
+    border-radius: 999px;
+    border: 1.5px solid #ffffff;
+    background: linear-gradient(180deg, rgba(255, 246, 224, 0.96) 0%, rgba(248, 226, 184, 0.95) 100%);
+    color: #9a4518;
+    font-size: 9.5px;
+    font-weight: 900;
+    box-shadow: 0 3px 8px rgba(24, 34, 42, 0.22);
+    cursor: pointer;
+    animation: rcHintBounce 1.8s ease-in-out infinite;
+  }
+
+  .rc-grid-scroll-hint.at-bottom {
+    animation: none;
+    background: rgba(248, 244, 236, 0.92);
+    color: #4f635a;
+  }
+
+  .rc-grid-scroll-hint.hidden {
+    display: none !important;
+  }
+
+  @keyframes rcHintBounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(2.5px); }
   }
 
   .rc-animal-row.rc-animal-grid .rc-animal-btn {

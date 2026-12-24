@@ -266,7 +266,7 @@ export class RaceHud {
   private whisperTimer: number | null = null;
   private lastMinimapKey: string | null = null;
   private lastSelectedBio: AnimalSpecies | null = null;
-  private bioExpanded = false;
+  private bioExpanded = true;
   private lastItemKind: string | null = null;
   private lastCountdownVal = 0;
 
@@ -410,9 +410,10 @@ export class RaceHud {
             </div>
           </div>
 
-          <div class="rc-bio-ribbon" id="rc-bio-panel">${renderBioRibbon(ANIMAL_SPECS[0])}</div>
+          <div class="rc-bio-ribbon" id="rc-bio-panel">${renderBioRibbon(ANIMAL_SPECS[0], true)}</div>
           <div class="rc-carousel-shell">
             <div class="rc-animal-row rc-animal-grid" id="rc-animal-row">${animalCards}</div>
+            <button class="rc-grid-scroll-hint" id="rc-grid-scroll-hint" type="button">⌄ 向下滑看全部 25 只动物</button>
           </div>
         </div>
 
@@ -785,7 +786,8 @@ export class RaceHud {
           const show = cat === 'all' || card.dataset.cat === cat;
           card.classList.toggle('hidden', !show);
         });
-        this.animalRowEl.scrollTo({ left: 0, behavior: 'smooth' });
+        this.animalRowEl.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
+        requestAnimationFrame(() => this.animalRowEl.dispatchEvent(new Event('scroll')));
       });
     });
 
@@ -795,6 +797,33 @@ export class RaceHud {
     this.root.querySelector('#rc-car-next')?.addEventListener('click', () => {
       this.animalRowEl.scrollBy({ left: 310, behavior: 'smooth' });
     });
+
+    const scrollHintBtn = this.root.querySelector<HTMLButtonElement>('#rc-grid-scroll-hint');
+    const syncGridScrollHint = () => {
+      if (!scrollHintBtn) return;
+      const el = this.animalRowEl;
+      const maxScroll = el.scrollHeight - el.clientHeight;
+      if (maxScroll <= 10) {
+        scrollHintBtn.classList.add('hidden');
+        return;
+      }
+      scrollHintBtn.classList.remove('hidden');
+      const atBottom = el.scrollTop >= maxScroll - 10;
+      scrollHintBtn.classList.toggle('at-bottom', atBottom);
+      scrollHintBtn.textContent = atBottom ? '⌃ 已看完全部动物 · 点此回顶部' : '⌄ 向下滑看更多动物（共 25 只）';
+    };
+    this.animalRowEl.addEventListener('scroll', syncGridScrollHint, { passive: true });
+    scrollHintBtn?.addEventListener('click', () => {
+      const el = this.animalRowEl;
+      const maxScroll = el.scrollHeight - el.clientHeight;
+      if (el.scrollTop >= maxScroll - 10) {
+        el.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        el.scrollBy({ top: 102, behavior: 'smooth' });
+      }
+    });
+    window.addEventListener('resize', syncGridScrollHint);
+    requestAnimationFrame(syncGridScrollHint);
 
     this.bioPanel.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest('[data-action="toggle-bio"]');

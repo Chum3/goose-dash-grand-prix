@@ -229,13 +229,6 @@ export interface MudPuddle {
   radius: number;
 }
 
-export interface RoadPothole {
-  s: number;
-  lateral: number;
-  pos: THREE.Vector3;
-  radius: number;
-}
-
 export interface SpecialLane {
   kind: 'water_lane' | 'hedge_tunnel' | 'mud_shortcut' | 'updraft_ramp';
   s: number;
@@ -489,7 +482,6 @@ export interface RaceTrack {
   stuntRamps: StuntRamp[];
   roadZones: RoadSurfaceZone[];
   mudPuddles: MudPuddle[];
-  potholes: RoadPothole[];
   specialLanes: SpecialLane[];
   shortcutPaths: ShortcutCorridor[];
   solidColliders: SolidCollider[];
@@ -2633,84 +2625,6 @@ function createJumpPadMesh(themeId: TrackThemeId): THREE.Group {
   return g;
 }
 
-/** Hand-Sculpted Irregular Countryside Road Pothole (Cracked Cobble Rim, Sunken Gravel Crater & Loose Pebbles!) */
-function createRoadPotholeMesh(radius: number, seed: number, isWet: boolean): THREE.Group {
-  const g = new THREE.Group();
-  const dirtSet = getDirtTrailPbr();
-  const craterMat = new THREE.MeshStandardMaterial({
-    color: isWet ? 0x6f5a44 : 0x8f7456,
-    map: dirtSet.map,
-    normalMap: dirtSet.normalMap,
-    normalScale: new THREE.Vector2(1.35, 1.35),
-    roughnessMap: dirtSet.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.02,
-    envMapIntensity: isWet ? 0.85 : 0.45,
-  });
-  const rimMat = stonePbrMat(0xb8aea0);
-  const shardMat = stonePbrMat(0xcac1b3);
-  const shadowInnerMat = matteMat(0x4a3929, 0.94);
-
-  const s1 = Math.sin(seed * 7.3) * 0.22;
-  const s2 = Math.cos(seed * 11.7) * 0.24;
-  const lobes: [number, number, number][] = [
-    [0, 0, radius],
-    [radius * (0.44 + s1 * 0.35), radius * (0.16 + s2 * 0.3), radius * 0.64],
-    [-radius * (0.36 - s2 * 0.3), -radius * (0.18 + s1 * 0.3), radius * 0.56],
-    [-radius * (0.15 + s1 * 0.25), radius * (0.32 - s2 * 0.25), radius * 0.44],
-  ];
-
-  // Outer cracked road-edge rim & recessed dark earth interior (multi-lobe irregular silhouette!)
-  for (const [lx, lz, lr] of lobes) {
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(lr * 1.06, lr * 1.15, 0.044, 14), rimMat);
-    rim.position.set(lx, 0.016, lz);
-    rim.receiveShadow = true;
-
-    const crater = new THREE.Mesh(new THREE.CylinderGeometry(lr * 0.88, lr * 0.94, 0.052, 14), craterMat);
-    crater.position.set(lx, 0.022, lz);
-    crater.receiveShadow = true;
-
-    const pit = new THREE.Mesh(new THREE.CylinderGeometry(lr * 0.62, lr * 0.68, 0.056, 12), shadowInnerMat);
-    pit.position.set(lx, 0.025, lz);
-    pit.receiveShadow = true;
-    g.add(rim, crater, pit);
-  }
-
-  // Subtle rainwater sheen in the deepest hollow on damp English countryside roads
-  if (isWet) {
-    const sheenMat = new THREE.MeshStandardMaterial({
-      color: 0x6c8e99,
-      roughness: 0.14,
-      metalness: 0.08,
-      transparent: true,
-      opacity: 0.58,
-      envMapIntensity: 1.2,
-    });
-    const puddle = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.54, 14), sheenMat);
-    puddle.rotation.x = -Math.PI / 2;
-    puddle.position.set(radius * 0.08, 0.056, -radius * 0.04);
-    g.add(puddle);
-  }
-
-  // Broken cobblestone rim shards & scattered countryside gravel pebbles around the lip
-  const shardCount = 9;
-  for (let i = 0; i < shardCount; i++) {
-    const ang = (i / shardCount) * Math.PI * 2 + seed * 1.7;
-    const dist = radius * (0.86 + ((i * 37) % 10) * 0.028);
-    const sx = Math.cos(ang) * dist;
-    const sz = Math.sin(ang) * dist;
-    const isSlab = i % 3 === 0;
-    const mesh = isSlab
-      ? new THREE.Mesh(new THREE.BoxGeometry(0.28 + (i % 2) * 0.1, 0.06, 0.19), shardMat)
-      : new THREE.Mesh(new THREE.DodecahedronGeometry(0.085 + (i % 3) * 0.026, 0), rimMat);
-    mesh.position.set(sx, isSlab ? 0.042 : 0.048, sz);
-    mesh.rotation.set((i % 2 === 0 ? 1 : -1) * 0.16, ang + 0.4, (i % 3 - 1) * 0.14);
-    mesh.scale.set(1.15, 0.55, 0.92);
-    mesh.receiveShadow = true;
-    g.add(mesh);
-  }
-  return g;
-}
 /** Hand-Sculpted Organic Multi-Lobe Glistening Mud Puddle with Stepping Pebbles, Bubbles & a Rubber Ducky! */
 function createMudPuddleMesh(radius: number): THREE.Group {
   const g = new THREE.Group();
@@ -3696,7 +3610,6 @@ export function buildRaceTrack(
     vScale = 0.22,
     dashed = false,
     openOnSide?: -1 | 1,
-    sculptBumpy = false,
   ) => {
     const posArr: number[] = [];
     const normArr: number[] = [];
@@ -3706,63 +3619,24 @@ export function buildRaceTrack(
     const cA = new THREE.Color(pbr && !striped ? 0xffffff : color);
     const cB = new THREE.Color(0xfaf6ec);
 
-    if (sculptBumpy) {
-      // 5-column sculpted countryside road: subtle center crown, worn wagon-wheel ruts & organic irregular cobble bumps!
-      const colFracs = [0, 0.25, 0.5, 0.75, 1];
-      const cols = colFracs.length;
-      const rutCol = new THREE.Color(0xefe8db);
-      for (let i = 0; i <= N; i++) {
-        const f = samples[i % N];
-        const vCoord = i * vScale;
-        for (let c = 0; c < cols; c++) {
-          const frac = colFracs[c];
-          const lat = innerW + (outerW - innerW) * frac;
-          const p = f.point.clone().addScaledVector(f.right, lat);
-          // Edges (c=0, c=4) stay cleanly pinned at f.y + yOff so curbs & shortcut junctions have ZERO seams!
-          let bump = 0;
-          if (c > 0 && c < cols - 1) {
-            const centerCamber = c === 2 ? 0.048 : -0.015; // authentic rustic center crown + worn wagon-wheel ruts!
-            const waveA = Math.sin(i * 0.48 + c * 2.05) * 0.032;
-            const waveB = Math.sin(i * 1.24 - c * 2.75) * 0.018;
-            const waveC = Math.cos(i * 0.25 + c * 1.15) * 0.014;
-            bump = Math.max(-0.025, centerCamber + waveA + waveB + waveC);
-          }
-          p.y = f.y + yOff + bump;
-          posArr.push(p.x, p.y, p.z);
-          normArr.push(0, 1, 0);
-          uvArr.push(frac, vCoord);
-          const shade = c === 1 || c === 3 ? 0.94 + Math.max(0, bump) * 0.8 : 0.98 + Math.min(0.02, bump * 0.4);
-          const col = c === 1 || c === 3 ? rutCol : cA;
-          colArr.push(col.r * shade, col.g * shade, col.b * shade);
-        }
-        if (i < N) {
-          const r0 = i * cols;
-          const r1 = (i + 1) * cols;
-          for (let c = 0; c < cols - 1; c++) {
-            idxArr.push(r0 + c, r0 + c + 1, r1 + c, r0 + c + 1, r1 + c + 1, r1 + c);
-          }
-        }
-      }
-    } else {
-      for (let i = 0; i <= N; i++) {
-        const f = samples[i % N];
-        const pL = f.point.clone().addScaledVector(f.right, innerW);
-        const pR = f.point.clone().addScaledVector(f.right, outerW);
-        pL.y = f.y + yOff;
-        pR.y = f.y + yOff;
-        posArr.push(pL.x, pL.y, pL.z, pR.x, pR.y, pR.z);
-        normArr.push(0, 1, 0, 0, 1, 0);
-        const vCoord = i * vScale;
-        uvArr.push(0, vCoord, 1, vCoord);
-        const col = striped && Math.floor(i / 2) % 2 === 0 ? cA : striped ? cB : cA;
-        colArr.push(col.r, col.g, col.b, col.r, col.g, col.b);
+    for (let i = 0; i <= N; i++) {
+      const f = samples[i % N];
+      const pL = f.point.clone().addScaledVector(f.right, innerW);
+      const pR = f.point.clone().addScaledVector(f.right, outerW);
+      pL.y = f.y + yOff;
+      pR.y = f.y + yOff;
+      posArr.push(pL.x, pL.y, pL.z, pR.x, pR.y, pR.z);
+      normArr.push(0, 1, 0, 0, 1, 0);
+      const vCoord = i * vScale;
+      uvArr.push(0, vCoord, 1, vCoord);
+      const col = striped && Math.floor(i / 2) % 2 === 0 ? cA : striped ? cB : cA;
+      colArr.push(col.r, col.g, col.b, col.r, col.g, col.b);
 
-        if (i < N && (!dashed || Math.floor(i / 2) % 2 === 0)) {
-          const skipForJunction = openOnSide !== undefined && isShortcutOpening(f.s, openOnSide, 12.5);
-          if (!skipForJunction) {
-            const base = i * 2;
-            idxArr.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
-          }
+      if (i < N && (!dashed || Math.floor(i / 2) % 2 === 0)) {
+        const skipForJunction = openOnSide !== undefined && isShortcutOpening(f.s, openOnSide, 12.5);
+        if (!skipForJunction) {
+          const base = i * 2;
+          idxArr.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
         }
       }
     }
@@ -3778,7 +3652,7 @@ export function buildRaceTrack(
       new THREE.MeshStandardMaterial({
         map: pbr ? pbr.map : null,
         normalMap: pbr ? pbr.normalMap : null,
-        normalScale: pbr ? new THREE.Vector2(themeId === 'village' ? 0.92 : 1.05, themeId === 'village' ? 0.92 : 1.05) : undefined,
+        normalScale: pbr ? new THREE.Vector2(themeId === 'village' ? 0.68 : 0.92, themeId === 'village' ? 0.68 : 0.92) : undefined,
         roughnessMap: pbr ? pbr.roughnessMap : null,
         vertexColors: true,
         roughness: pbr ? 1.0 : themeId === 'snow_onsen' ? 0.48 : 0.82,
@@ -3865,7 +3739,7 @@ export function buildRaceTrack(
   }
   const roadPbr = getBiomeRoadPbr(themeId);
   const stoneCurbPbr = getWeatheredStonePbr();
-  buildRibbon(-halfWidth, halfWidth, 0.05, theme.roadHex, false, roadPbr, 0.22, false, undefined, isLandTrack);
+  buildRibbon(-halfWidth, halfWidth, 0.05, theme.roadHex, false, roadPbr, 0.22);
   // Textured carved stone kerbs that OPEN CLEANLY at every ecological shortcut entry & exit!
   buildRibbon(
     -halfWidth - 0.75,
@@ -5061,37 +4935,6 @@ export function buildRaceTrack(
     m.rotation.y = u * 19.0;
     root.add(m);
     mudPuddles.push({ s, lateral: lat, pos, radius: rad });
-  }
-
-  // Irregular Countryside Cobblestone & Gravel Potholes (adds authentic rustic bumps right down the road!)
-  const potholes: RoadPothole[] = [];
-  if (isLandTrack) {
-    const potholeSpecs: [number, number, number][] = [
-      [0.019, -2.25, 1.52],
-      [0.038, 2.35, 1.46],
-      [0.068, -1.75, 1.44],
-      [0.145, 2.05, 1.54],
-      [0.255, 2.2, 1.42],
-      [0.325, -2.6, 1.58],
-      [0.445, 1.85, 1.38],
-      [0.535, -2.1, 1.62],
-      [0.615, 2.55, 1.48],
-      [0.715, -1.75, 1.52],
-      [0.785, 2.15, 1.44],
-      [0.895, -2.4, 1.54],
-      [0.945, 1.9, 1.38],
-    ];
-    potholeSpecs.forEach(([u, lat, rad], idx) => {
-      const s = u * totalLength;
-      const f = sampleAt(s);
-      const pos = f.point.clone().addScaledVector(f.right, lat);
-      pos.y = f.y + 0.072;
-      const pm = createRoadPotholeMesh(rad, idx + 1.3, themeId === 'village' || themeId === 'autumn_farm');
-      pm.position.copy(pos);
-      pm.rotation.y = u * 27.0 + idx * 1.4;
-      root.add(pm);
-      potholes.push({ s, lateral: lat, pos, radius: rad * 0.92 });
-    });
   }
 
   const hf = sampleAt(0.41 * totalLength);
@@ -6722,7 +6565,6 @@ export function buildRaceTrack(
     stuntRamps,
     roadZones,
     mudPuddles,
-    potholes,
     specialLanes,
     solidColliders,
     smashGates,
