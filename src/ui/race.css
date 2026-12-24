@@ -1995,79 +1995,81 @@ body,
 /* ==================== FRESH CHEERFUL HEALING UNTITLED-GOOSE-GAME UI SYSTEM ==================== */
 /* Modern Switch / Untitled Goose Game Ceramic Cream × Soft Storybook Gouache — ZERO dated plastic candy buttons! */
 
-/* 1. Top-Left Rank Badge & Lap Pill: Upright Crisp Ceramic Paper Badges (NO tacky italic wordart!) */
+/* 1. Top-Left Rank Badge: Vibrant Floating Sculpted Color Rank (Clean Crisp Cream Stroke + Warm Depth!) */
 .rc-rank-sculpt,
 #rc-hud-1p .rc-rank-sculpt {
-  transform: none !important;
+  transform: rotate(-3deg) !important;
   display: inline-flex !important;
   align-items: baseline !important;
   justify-content: center !important;
-  min-width: 54px;
-  height: 40px;
-  padding: 0 13px !important;
-  border-radius: 999px !important;
-  background: linear-gradient(180deg, rgba(255, 253, 248, 0.96) 0%, rgba(246, 240, 228, 0.94) 100%) !important;
-  backdrop-filter: blur(10px);
-  border: 2px solid #ffffff !important;
-  box-shadow: 0 3px 10px rgba(34, 46, 40, 0.14), inset 0 1px 0 #ffffff !important;
-  line-height: 1 !important;
+  min-width: auto !important;
+  height: auto !important;
+  padding: 0 4px 0 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  line-height: 0.92 !important;
   gap: 1px;
 }
 
 .rc-rank-num,
 #rc-hud-1p .rc-rank-num {
-  font-size: 24px !important;
+  font-size: 48px !important;
   font-weight: 900 !important;
-  font-style: normal !important;
-  -webkit-text-stroke: 0 !important;
-  filter: none !important;
+  font-style: italic !important;
+  -webkit-text-stroke: 6px #fffdf8 !important;
+  paint-order: stroke fill !important;
   letter-spacing: -0.02em;
 }
 
 .rc-rank-ord,
 #rc-hud-1p .rc-rank-ord {
-  font-size: 11px !important;
-  font-weight: 800 !important;
-  font-style: normal !important;
-  -webkit-text-stroke: 0 !important;
-  filter: none !important;
+  font-size: 18px !important;
+  font-weight: 900 !important;
+  font-style: italic !important;
+  -webkit-text-stroke: 4px #fffdf8 !important;
+  paint-order: stroke fill !important;
   margin-left: 1px !important;
-  opacity: 0.78;
+  opacity: 1 !important;
 }
 
 .rc-rank-sculpt.first {
-  background: linear-gradient(180deg, #fff6d1 0%, #fae396 100%) !important;
-  border-color: #fffcf0 !important;
-  box-shadow: 0 3px 12px rgba(168, 122, 24, 0.24), inset 0 1px 0 #ffffff !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 .rc-rank-sculpt.first .rc-rank-num,
 .rc-rank-sculpt.first .rc-rank-ord {
-  color: #7c4d0c !important;
+  color: #f6b922 !important;
+  filter: drop-shadow(0 4px 0 #9c5b08) drop-shadow(0 8px 14px rgba(32, 24, 12, 0.24)) !important;
 }
 
 .rc-rank-sculpt.second {
-  background: linear-gradient(180deg, #eef6fc 0%, #d8e9f6 100%) !important;
-  border-color: #ffffff !important;
+  background: transparent !important;
+  border: none !important;
 }
 .rc-rank-sculpt.second .rc-rank-num,
 .rc-rank-sculpt.second .rc-rank-ord {
-  color: #264d6e !important;
+  color: #4eaee8 !important;
+  filter: drop-shadow(0 4px 0 #215b8c) drop-shadow(0 8px 14px rgba(18, 32, 46, 0.24)) !important;
 }
 
 .rc-rank-sculpt.third {
-  background: linear-gradient(180deg, #fceee4 0%, #f5dac6 100%) !important;
-  border-color: #ffffff !important;
+  background: transparent !important;
+  border: none !important;
 }
 .rc-rank-sculpt.third .rc-rank-num,
 .rc-rank-sculpt.third .rc-rank-ord {
-  color: #7c401e !important;
+  color: #f08642 !important;
+  filter: drop-shadow(0 4px 0 #8f4114) drop-shadow(0 8px 14px rgba(36, 22, 12, 0.24)) !important;
 }
 
-.rc-rank-sculpt.pack .rc-rank-num {
-  color: #2b3b34 !important;
-}
+.rc-rank-sculpt.pack .rc-rank-num,
 .rc-rank-sculpt.pack .rc-rank-ord {
-  color: #64756c !important;
+  color: #ef5b44 !important;
+  filter: drop-shadow(0 4px 0 #8c2618) drop-shadow(0 8px 14px rgba(36, 16, 14, 0.24)) !important;
 }
 
 .rc-lap-ribbon,
@@ -2207,14 +2209,14 @@ body,
   font-style: normal !important;
 }
 
-/* 3. Desktop Skill & Dive Pills: Upright Soft Ceramic Pastel Pills */
+/* 3. Desktop Skill & Dive Pills: Vibrant Joyful Color Pills */
 #rc-hud-1p .rc-skill-pill {
   transform: none !important;
   border-radius: 999px !important;
-  background: linear-gradient(180deg, #fef0ec 0%, #f8d4ca 100%) !important;
-  border: 2px solid #ffffff !important;
-  color: #783024 !important;
-  box-shadow: 0 4px 12px rgba(64, 34, 28, 0.14) !important;
+  background: linear-gradient(180deg, #ff7456 0%, #e04632 100%) !important;
+  border: 2.5px solid #fffdf8 !important;
+  color: #fffdf8 !important;
+  box-shadow: 0 4px 0 rgba(128, 34, 22, 0.42), 0 8px 16px rgba(48, 22, 18, 0.22) !important;
 }
 
 #rc-hud-1p .rc-skill-pill > span,
@@ -2223,27 +2225,28 @@ body,
 }
 
 #rc-hud-1p .rc-skill-pill small {
-  background: #df725c !important;
-  color: #fffdf8 !important;
+  background: #ffe35c !important;
+  color: #542206 !important;
 }
 
 #rc-hud-1p .rc-skill-pill.active {
-  background: linear-gradient(180deg, #ef8b68 0%, #dc684a 100%) !important;
-  color: #fffdf8 !important;
+  background: linear-gradient(180deg, #ffe258 0%, #f29a1e 100%) !important;
+  color: #361c04 !important;
 }
 
 #rc-hud-1p .rc-skill-pill.cooling {
-  background: rgba(255, 252, 246, 0.72) !important;
-  color: #7c8c84 !important;
+  background: rgba(46, 58, 66, 0.72) !important;
+  color: rgba(255, 253, 248, 0.78) !important;
+  box-shadow: 0 3px 8px rgba(20, 28, 34, 0.22) !important;
 }
 
 #rc-hud-1p .rc-dive-pill {
   transform: none !important;
   border-radius: 999px !important;
-  background: linear-gradient(180deg, #edf6fc 0%, #d4e8f7 100%) !important;
-  border: 2px solid #ffffff !important;
-  color: #214c6e !important;
-  box-shadow: 0 4px 12px rgba(28, 52, 72, 0.14) !important;
+  background: linear-gradient(180deg, #4ec4f0 0%, #248bc6 100%) !important;
+  border: 2.5px solid #fffdf8 !important;
+  color: #fffdf8 !important;
+  box-shadow: 0 4px 0 rgba(18, 72, 108, 0.42), 0 8px 16px rgba(18, 42, 62, 0.2) !important;
 }
 
 #rc-hud-1p .rc-dive-pill > span,
@@ -2252,107 +2255,116 @@ body,
 }
 
 #rc-hud-1p .rc-dive-pill small {
-  background: #5c9bc4 !important;
-  color: #fffdf8 !important;
+  background: #fffdf8 !important;
+  color: #166894 !important;
 }
 
-/* 4. Tactile Matte Ceramic Mobile Touch Controls (ZERO cheap plastic candy balls!!) */
+/* 4. Vibrant Sunlit Mobile Gamepad Buttons (Lively, Cheerful & Crisp — Never Dull!) */
 .rc-joy-base {
-  background: radial-gradient(circle, rgba(255, 253, 248, 0.34) 0%, rgba(244, 238, 226, 0.56) 100%) !important;
+  background: radial-gradient(circle, rgba(24, 38, 48, 0.26) 0%, rgba(18, 30, 40, 0.52) 100%) !important;
   backdrop-filter: blur(8px);
-  border: 2.5px solid rgba(255, 253, 248, 0.9) !important;
-  box-shadow: inset 0 2px 8px rgba(34, 48, 40, 0.1), 0 6px 18px rgba(28, 40, 34, 0.16) !important;
+  border: 2.5px solid rgba(255, 253, 248, 0.88) !important;
+  box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.16), 0 6px 18px rgba(16, 26, 34, 0.24) !important;
 }
 
 .rc-joy-arrow {
-  color: rgba(48, 66, 56, 0.48) !important;
+  color: rgba(255, 253, 248, 0.68) !important;
 }
 
 .rc-joy-knob {
-  background: linear-gradient(180deg, #ffffff 0%, #f4ead6 100%) !important;
-  border: 2.5px solid #ffffff !important;
-  box-shadow: 0 4px 10px rgba(38, 50, 42, 0.22), inset 0 1px 0 #ffffff !important;
+  background: radial-gradient(circle at 32% 28%, #ffffff 0%, #ffeba6 60%, #f2b742 100%) !important;
+  border: 3px solid #fffdf8 !important;
+  box-shadow: 0 4px 0 rgba(132, 78, 16, 0.45), 0 8px 16px rgba(14, 22, 30, 0.3) !important;
 }
 
 .rc-tbtn {
-  border-width: 2.5px !important;
-  backdrop-filter: blur(10px);
-  box-shadow: 0 4px 14px rgba(34, 46, 40, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.85) !important;
+  border: 3px solid #fffdf8 !important;
+  backdrop-filter: none;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.48), 0 5px 0 rgba(18, 28, 36, 0.34), 0 10px 18px rgba(14, 22, 30, 0.24) !important;
 }
 
 .rc-tbtn::before {
-  display: none !important;
+  display: block !important;
+  opacity: 0.72;
 }
 
 .rc-tbtn-lbl {
-  text-shadow: none !important;
+  text-shadow: 0 1px 2px rgba(16, 24, 30, 0.42) !important;
   letter-spacing: 0.01em;
 }
 
 .rc-tbtn-sprint {
-  background: linear-gradient(180deg, rgba(255, 249, 232, 0.95) 0%, rgba(250, 231, 184, 0.95) 100%) !important;
-  border-color: #e4b45c !important;
-  color: #6b4114 !important;
+  background: linear-gradient(180deg, #ff9d42 0%, #e55c28 100%) !important;
+  border-color: #fffdf8 !important;
+  color: #fffdf8 !important;
 }
 
 .rc-tbtn-sprint.active,
 .rc-tbtn-sprint.hot {
-  background: linear-gradient(180deg, #f7c978 0%, #e59348 100%) !important;
-  border-color: #fffdf8 !important;
-  color: #4d2206 !important;
-  box-shadow: 0 0 16px rgba(236, 166, 78, 0.65), 0 4px 12px rgba(72, 42, 16, 0.22) !important;
+  background: linear-gradient(180deg, #ff6c36 0%, #d42b1c 100%) !important;
+  border-color: #ffe45c !important;
+  color: #fffdf8 !important;
+  box-shadow: 0 0 18px rgba(255, 112, 48, 0.78), 0 4px 0 rgba(118, 24, 14, 0.55) !important;
 }
 
 .rc-tbtn-jump {
-  background: linear-gradient(180deg, rgba(240, 250, 242, 0.95) 0%, rgba(212, 238, 220, 0.95) 100%) !important;
-  border-color: #7eb88c !important;
-  color: #1f4f36 !important;
+  background: linear-gradient(180deg, #5ed672 0%, #32a14c 100%) !important;
+  border-color: #fffdf8 !important;
+  color: #fffdf8 !important;
 }
 
 .rc-tbtn-jump.trick-ready {
-  background: linear-gradient(180deg, #fff5c8 0%, #f6d56e 100%) !important;
-  border-color: #ffffff !important;
-  color: #5e3808 !important;
-  box-shadow: 0 0 18px rgba(244, 206, 92, 0.72), 0 4px 12px rgba(72, 50, 12, 0.2) !important;
+  background: linear-gradient(180deg, #ffe458 0%, #f29b1c 100%) !important;
+  border-color: #fffdf8 !important;
+  color: #361c04 !important;
+  box-shadow: 0 0 20px rgba(255, 218, 66, 0.8), 0 5px 0 rgba(128, 66, 10, 0.5) !important;
+}
+
+.rc-tbtn-jump.trick-ready .rc-tbtn-lbl {
+  text-shadow: none !important;
 }
 
 .rc-tbtn-dive {
-  background: linear-gradient(180deg, rgba(238, 247, 253, 0.95) 0%, rgba(210, 232, 247, 0.95) 100%) !important;
-  border-color: #7bb2d6 !important;
-  color: #1f4b6e !important;
+  background: linear-gradient(180deg, #4cc6f0 0%, #2284be 100%) !important;
+  border-color: #fffdf8 !important;
+  color: #fffdf8 !important;
 }
 
 .rc-tbtn-dive.active {
-  background: linear-gradient(180deg, #c2e3f7 0%, #8bc2e6 100%) !important;
-  border-color: #ffffff !important;
-  color: #143652 !important;
+  background: linear-gradient(180deg, #7be0ff 0%, #2aa4dc 100%) !important;
+  border-color: #d6f7ff !important;
+  color: #fffdf8 !important;
 }
 
 .rc-tbtn-skill {
-  background: linear-gradient(180deg, rgba(254, 241, 237, 0.95) 0%, rgba(248, 214, 204, 0.95) 100%) !important;
-  border-color: #df8876 !important;
-  color: #782b20 !important;
+  background: linear-gradient(180deg, #ff7050 0%, #d43628 100%) !important;
+  border-color: #fffdf8 !important;
+  color: #fffdf8 !important;
 }
 
 .rc-tbtn-skill.active {
-  background: linear-gradient(180deg, #ef8b6e 0%, #db664a 100%) !important;
-  border-color: #ffffff !important;
-  color: #fffdf8 !important;
-  box-shadow: 0 0 18px rgba(232, 122, 98, 0.65), 0 4px 12px rgba(76, 30, 22, 0.24) !important;
+  background: linear-gradient(180deg, #ffe258 0%, #f09518 100%) !important;
+  border-color: #fffdf8 !important;
+  color: #361c04 !important;
+  box-shadow: 0 0 20px rgba(255, 214, 64, 0.8), 0 4px 0 rgba(120, 62, 8, 0.5) !important;
 }
 
 .rc-tbtn-item.empty {
-  background: rgba(255, 253, 248, 0.68) !important;
-  border: 2px dashed rgba(90, 108, 98, 0.45) !important;
-  color: #55685e !important;
-  opacity: 0.86 !important;
+  background: rgba(24, 36, 46, 0.56) !important;
+  border: 2.5px dashed rgba(255, 253, 248, 0.78) !important;
+  color: rgba(255, 253, 248, 0.9) !important;
+  opacity: 0.72 !important;
 }
 
 .rc-tbtn-item.filled {
-  background: linear-gradient(180deg, #fff6d4 0%, #f6d884 100%) !important;
-  border-color: #ffffff !important;
-  color: #633d0c !important;
-  box-shadow: 0 0 16px rgba(242, 204, 96, 0.62), 0 4px 12px rgba(68, 48, 16, 0.18) !important;
+  background: radial-gradient(circle at 35% 30%, #fff4b8 0%, #ffbe3b 65%, #e0761a 100%) !important;
+  border-color: #fffdf8 !important;
+  color: #361c04 !important;
+  box-shadow: 0 0 18px rgba(255, 208, 64, 0.78), 0 4px 0 rgba(128, 60, 10, 0.48) !important;
+}
+
+.rc-tbtn-item.filled .rc-tbtn-lbl {
+  text-shadow: none !important;
 }
 
 /* 5. Soft Storybook Hints, Banners & Lobby Buttons */
@@ -2458,19 +2470,21 @@ body,
 @media (max-width: 640px) {
   .rc-rank-sculpt,
   #rc-hud-1p .rc-rank-sculpt {
-    min-width: 46px;
-    height: 32px;
-    padding: 0 10px !important;
+    min-width: auto !important;
+    height: auto !important;
+    padding: 0 2px 0 0 !important;
   }
 
   .rc-rank-num,
   #rc-hud-1p .rc-rank-num {
-    font-size: 18px !important;
+    font-size: 36px !important;
+    -webkit-text-stroke: 5px #fffdf8 !important;
   }
 
   .rc-rank-ord,
   #rc-hud-1p .rc-rank-ord {
-    font-size: 9.5px !important;
+    font-size: 14px !important;
+    -webkit-text-stroke: 3.5px #fffdf8 !important;
   }
 
   .rc-lap-ribbon,
@@ -4452,10 +4466,10 @@ body,
 }
 
 .rc-tbtn-sprint.hot {
-  background: linear-gradient(180deg, #f7c978 0%, #e59348 100%) !important;
-  border-color: #fffdf8 !important;
-  color: #4d2206 !important;
-  box-shadow: 0 0 16px rgba(236, 166, 78, 0.65), 0 4px 12px rgba(72, 42, 16, 0.22) !important;
+  background: linear-gradient(180deg, #ff6c36 0%, #d42b1c 100%) !important;
+  border-color: #ffe45c !important;
+  color: #fffdf8 !important;
+  box-shadow: 0 0 18px rgba(255, 112, 48, 0.78), 0 4px 0 rgba(118, 24, 14, 0.55) !important;
 }
 
 @media (max-width: 640px) {
