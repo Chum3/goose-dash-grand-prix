@@ -240,6 +240,7 @@ interface RacerState {
   coyoteTimer: number;
   squashY: number;
   squashVel: number;
+  visualScale: number;
   slopePitch: number;
   prevAirborne: boolean;
   trackS: number;
@@ -1406,6 +1407,10 @@ export class RaceEngine {
       }
       rig.root.position.copy(pos);
       rig.root.rotation.y = yaw;
+      // Disable per-submesh frustum culling on racer rigs so giant-scaled (1.48x–1.85x) animals NEVER vanish near viewport edges!
+      rig.root.traverse((obj) => {
+        obj.frustumCulled = false;
+      });
       this.scene.add(rig.root);
 
       this.racers.push({
@@ -1428,6 +1433,7 @@ export class RaceEngine {
         coyoteTimer: 0.13,
         squashY: 1,
         squashVel: 0,
+        visualScale: 1,
         slopePitch: 0,
         prevAirborne: false,
         trackS: startS,
@@ -3174,7 +3180,9 @@ export class RaceEngine {
       // Hard lateral velocity & post-collider boundary guard so NO animal can EVER get flung off-road or off-cliff!
       r.lateralVel = THREE.MathUtils.clamp(r.lateralVel, -14.0, 14.0);
       const allowedInFinalSc =
-        finalSc !== null && (canAnimalPassShortcut(r.spec, finalSc.corridor.kind) || r.feverTimer > 0);
+        finalSc !== null &&
+        (canAnimalPassShortcut(r.spec, finalSc.corridor.kind) ||
+          (r.feverTimer > 0 && (!finalSc.corridor.elevated || r.yOffset > 0.75 || finalSc.frame.y <= r.pos.y + 1.5)));
       const inSafeScFinal =
         finalSc !== null && allowedInFinalSc && Math.abs(finalSc.lateral) <= finalSc.corridor.halfWidth + 1.5;
       if (!inSafeScFinal && Math.abs(finalProj.lateral) > maxRoadLat + 0.15) {
@@ -6573,10 +6581,16 @@ export class RaceEngine {
                 : (r.spec.id === 'bull' || r.spec.id === 'polarbear') && r.skillActiveTimer > 0
                   ? 1.24
                   : 1.0;
-    const sc = rig.root.scale.x + (targetScale - rig.root.scale.x) * Math.min(1, dt * 8);
-    // Volume-preserving tactile squash-and-stretch!
-    const sq = r.squashY;
-    const invSq = 1 / Math.sqrt(Math.max(0.55, sq));
+    r.visualScale = THREE.MathUtils.clamp(
+      (Number.isFinite(r.visualScale) ? r.visualScale : 1.0) +
+        (targetScale - (Number.isFinite(r.visualScale) ? r.visualScale : 1.0)) * Math.min(1, dt * 8),
+      0.58,
+      1.92,
+    );
+    const sc = r.visualScale;
+    // Volume-preserving tactile squash-and-stretch (decoupled from visualScale so scale NEVER drifts or corrupts!)
+    const sq = THREE.MathUtils.clamp(Number.isFinite(r.squashY) ? r.squashY : 1.0, 0.68, 1.35);
+    const invSq = 1 / Math.sqrt(sq);
     rig.root.scale.set(sc * invSq, sc * sq, sc * invSq);
     rig.feverCrown.visible = r.feverTimer > 0;
     if (r.feverTimer > 0) rig.feverCrown.rotation.z += dt * 4;
@@ -7240,10 +7254,23 @@ export class RaceEngine {
 
     const isPortrait = rig.cam.aspect < 0.85;
     const isBoost = p.chiliTimer > 0 || p.rocketTimer > 0 || p.feverTimer > 0 || p.boostTimer > 0 || p.sprinting;
-    // Vertically locked air-tracking camera: keeps the animal strictly centered even during ramps, hairpins & knock-flies!
+    // Scale-aware + vertically locked chase cam: pulls back & raises smoothly when animal grows giant (1.48x Fever / 1.85x Hippo)!
+    const giantScale = Math.max(1.0, Number.isFinite(p.visualScale) ? p.visualScale : 1.0);
+    const giantDist = (giantScale - 1.0) * (isPortrait ? 4.4 : 3.8);
+    const giantHeight = (giantScale - 1.0) * 1.55;
     const airPull = Math.min(4.2, p.yOffset * 0.56);
-    const dist = (this.camMode === 'close' ? 7.2 : 10.6) + (isPortrait ? 1.95 : 0) + (isBoost ? 0.95 : 0) + airPull;
-    const height = (this.camMode === 'close' ? 3.05 : 4.65) + (isPortrait ? 0.72 : 0) + p.yOffset * 0.96 - (p.diveTimer > 0 ? 0.35 : 0);
+    const dist =
+      (this.camMode === 'close' ? 7.2 : 10.6) +
+      (isPortrait ? 1.95 : 0) +
+      (isBoost ? 0.95 : 0) +
+      airPull +
+      giantDist;
+    const height =
+      (this.camMode === 'close' ? 3.05 : 4.65) +
+      (isPortrait ? 0.72 : 0) +
+      p.yOffset * 0.96 +
+      giantHeight -
+      (p.diveTimer > 0 ? 0.35 : 0);
     const lookAhead = isPortrait ? 3.9 : 5.6;
 
     this._tmpCamPos.set(
@@ -7253,18 +7280,30 @@ export class RaceEngine {
     );
     this._tmpCamLook.set(
       p.pos.x + Math.sin(rig.yawSmooth) * lookAhead,
-      p.pos.y + 0.95 + p.yOffset * 0.98 + aheadF.tangent.y * 0.85,
+      p.pos.y + 0.9 * giantScale + p.yOffset * 0.98 + aheadF.tangent.y * 0.85,
       p.pos.z + Math.cos(rig.yawSmooth) * lookAhead,
     );
 
-    const posAlpha = Math.min(1, dt * 15.5);
+    const posAlpha = Math.min(1, dt * 16.5);
     const yAlpha = Math.min(1, dt * 21.0);
     rig.posSmooth.x += (this._tmpCamPos.x - rig.posSmooth.x) * posAlpha;
     rig.posSmooth.y += (this._tmpCamPos.y - rig.posSmooth.y) * yAlpha;
     rig.posSmooth.z += (this._tmpCamPos.z - rig.posSmooth.z) * posAlpha;
-    rig.lookSmooth.x += (this._tmpCamLook.x - rig.lookSmooth.x) * Math.min(1, dt * 17.0);
+    // Hard minimum clearance behind giant animals so camera NEVER clips inside or past a giant mesh on sudden braking/turns!
+    const minCamDist = 4.6 * giantScale;
+    const camDx = rig.posSmooth.x - p.pos.x;
+    const camDz = rig.posSmooth.z - p.pos.z;
+    const curCamHoriz = Math.hypot(camDx, camDz);
+    if (curCamHoriz < minCamDist) {
+      const safeInv = curCamHoriz > 0.05 ? 1 / curCamHoriz : 0;
+      const dirX = safeInv > 0 ? camDx * safeInv : -Math.sin(rig.yawSmooth);
+      const dirZ = safeInv > 0 ? camDz * safeInv : -Math.cos(rig.yawSmooth);
+      rig.posSmooth.x = p.pos.x + dirX * minCamDist;
+      rig.posSmooth.z = p.pos.z + dirZ * minCamDist;
+    }
+    rig.lookSmooth.x += (this._tmpCamLook.x - rig.lookSmooth.x) * Math.min(1, dt * 17.5);
     rig.lookSmooth.y += (this._tmpCamLook.y - rig.lookSmooth.y) * yAlpha;
-    rig.lookSmooth.z += (this._tmpCamLook.z - rig.lookSmooth.z) * Math.min(1, dt * 17.0);
+    rig.lookSmooth.z += (this._tmpCamLook.z - rig.lookSmooth.z) * Math.min(1, dt * 17.5);
 
     // Subtle dynamic camera banking into turns (deeper expressive bank during species apex carving!)
     const targetRoll = THREE.MathUtils.clamp(-(p.steerSmooth * 0.026 + p.carving * 0.024), -0.052, 0.052);
@@ -7275,12 +7314,12 @@ export class RaceEngine {
     const targetFov =
       (this.camMode === 'close' ? 51 : 56) +
       (isPortrait ? 12 : 0) +
-      speedRatio * 3.5 +
+      speedRatio * 3.2 +
       (p.rocketTimer > 0
-        ? 14.0
+        ? 11.0
         : p.chiliTimer > 0 || p.feverTimer > 0
-          ? 10.5
-          : Math.max(slapFov, p.boostTimer > 0 || p.ghostTimer > 0 || p.skillActiveTimer > 0 || p.draftCharge > 0.65 ? 6.5 : 0));
+          ? 6.2
+          : Math.max(slapFov, p.boostTimer > 0 || p.ghostTimer > 0 || p.skillActiveTimer > 0 || p.draftCharge > 0.65 ? 5.2 : 0));
     const nextFov = rig.cam.fov + (targetFov - rig.cam.fov) * Math.min(1, dt * 7.5);
     if (Math.abs(nextFov - rig.cam.fov) > 0.02) {
       rig.cam.fov = nextFov;
@@ -7295,21 +7334,24 @@ export class RaceEngine {
     }
     rig.cam.lookAt(rig.lookSmooth);
 
-    // Mathematical NDC Frustum-Lock Guarantee: prevents the player's animal from EVER leaving the screen on steep hairpins/launches!
+    // Mathematical NDC Frustum-Lock Guarantee (checks BOTH body center AND giant head crown so giant animals NEVER disappear!)
     rig.cam.updateMatrixWorld();
-    const animalCenter = this._tmpV1.set(p.pos.x, p.pos.y + p.yOffset + 0.72, p.pos.z);
+    const animalCenter = this._tmpV1.set(
+      p.pos.x,
+      p.pos.y + p.yOffset + 0.68 * giantScale,
+      p.pos.z,
+    );
     const ndc = this._tmpV2.copy(animalCenter).project(rig.cam);
     if (ndc.z >= 0.99 || ndc.z < -1.0) {
-      // Animal slipped behind camera plane -> snap cleanly behind animal!
       rig.posSmooth.copy(this._tmpCamPos);
       rig.lookSmooth.copy(animalCenter);
       rig.cam.position.copy(rig.posSmooth);
       rig.cam.lookAt(rig.lookSmooth);
-    } else if (Math.abs(ndc.x) > 0.46 || ndc.y > 0.36 || ndc.y < -0.52) {
+    } else if (Math.abs(ndc.x) > 0.44 || ndc.y > 0.36 || ndc.y < -0.46) {
       const pull = THREE.MathUtils.clamp(
-        Math.max((Math.abs(ndc.x) - 0.44) * 1.8, (ndc.y - 0.34) * 1.9, (-0.5 - ndc.y) * 1.8),
-        0.25,
-        0.92,
+        Math.max((Math.abs(ndc.x) - 0.42) * 1.9, (ndc.y - 0.34) * 2.0, (-0.44 - ndc.y) * 2.0),
+        0.3,
+        0.95,
       );
       rig.lookSmooth.lerp(animalCenter, pull);
       rig.cam.lookAt(rig.lookSmooth);
