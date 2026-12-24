@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { createAtmosphericSkyMaterial, createStylizedOceanMaterial } from './cinemaShaders';
+import { createAtmosphericSkyMaterial, createStylizedOceanMaterial, createStylizedRiverWaterMaterial } from './cinemaShaders';
 import {
   fabricMat,
   foliagePbrMat,
@@ -15,7 +15,16 @@ import {
   stonePbrMat,
   woodPbrMat,
 } from './gooseArt';
-import { getBiomeGroundPbr, getBiomeRoadPbr, getWaterNormalMap, getWeatheredStonePbr, PbrTextureSet } from './pbrTextures';
+import {
+  getBiomeGroundPbr,
+  getBiomeRoadPbr,
+  getDirtTrailPbr,
+  getGlacierIcePbr,
+  getMudTrailPbr,
+  getWaterNormalMap,
+  getWeatheredStonePbr,
+  PbrTextureSet,
+} from './pbrTextures';
 import {
   createCheeseWheelMesh,
   createDestructibleCrateStackMesh,
@@ -767,9 +776,12 @@ function createSculptedRock(
     x *= facet * (1.06 + Math.sin(seed * 2.1) * 0.08);
     y *= facet * 0.88;
     z *= facet * (0.98 + Math.cos(seed * 1.7) * 0.08);
-    // Flatten underside slightly so rock sits firmly grounded in soil
-    if (y < -radius * 0.45) {
-      y = -radius * 0.45 + (y + radius * 0.45) * 0.25;
+    // Deep flared root skirt extending solidly down to -0.92*radius so boulders ALWAYS seat firmly in soil/water!
+    if (y < -radius * 0.35) {
+      const under = (-radius * 0.35 - y) / (radius * 0.65);
+      x *= 1.0 + under * 0.18;
+      z *= 1.0 + under * 0.18;
+      y = -radius * 0.35 - under * radius * 0.57;
     }
     pos.setXYZ(i, x, y, z);
   }
@@ -2617,11 +2629,16 @@ function createJumpPadMesh(themeId: TrackThemeId): THREE.Group {
 function createMudPuddleMesh(radius: number): THREE.Group {
   const g = new THREE.Group();
   const mudRimMat = matteMat(0x8c6d52, 0.88);
+  const mudSet = getMudTrailPbr();
   const mudPoolMat = new THREE.MeshStandardMaterial({
-    color: 0x6b4e37,
-    roughness: 0.22,
+    color: 0xdccab8,
+    map: mudSet.map,
+    normalMap: mudSet.normalMap,
+    normalScale: new THREE.Vector2(1.25, 1.25),
+    roughnessMap: mudSet.roughnessMap,
+    roughness: 1.0,
     metalness: 0.04,
-    envMapIntensity: 0.65,
+    envMapIntensity: 0.9,
   });
   const pebbleMat = stonePbrMat(0xaca69c);
 
@@ -3091,6 +3108,9 @@ export function buildRaceTrack(
       ? new THREE.Color(0xc29c5a)
       : new THREE.Color(0x7ca65c);
   const surfFoams: { a: THREE.Mesh; b: THREE.Mesh; phase: number }[] = [];
+  const animatedWaterShaders: THREE.ShaderMaterial[] = [];
+  const animatedWaterMeshes: THREE.Mesh[] = [];
+  const waterSunDir = new THREE.Vector3(0.68, 0.56, -0.44).normalize();
   const circlingBirds: {
     bird: { root: THREE.Group; wingL: THREE.Mesh; wingR: THREE.Mesh };
     cx: number;
@@ -4081,22 +4101,28 @@ export function buildRaceTrack(
     placeBeside(0.09, 17.0, createPastelCottage(0xeee7d8, 0x6f8f7a), true, 0, 3.6, 'building');
     placeBeside(0.45, -17.0, createPastelCottage(0xf7efe2, 0xb85e44), true, 0, 3.6, 'building');
     placeBeside(0.76, 17.5, createPastelCottage(0xefe8da, 0x5c8598), true, 0, 3.6, 'building');
-    const pondMat = softWaterMat(theme.waterHex, 0.94, 8);
-    if (pondMat.normalMap) animatedWaterNormals.push(pondMat.normalMap);
+    const pondMat = createStylizedRiverWaterMaterial(0x6ad6d8, 0x2f8fb2, waterSunDir, {
+      opacity: 0.9,
+      flowSpeed: 0.55,
+      shoreFoam: false,
+      isPuddle: false,
+    });
+    animatedWaterShaders.push(pondMat);
     if (isClearOfRoad(-96, -86, 26)) {
-      const pond = new THREE.Mesh(new THREE.CylinderGeometry(28, 28, 0.14, 32), pondMat);
-      pond.scale.set(1.35, 1, 0.85);
-      pond.position.set(-96, -0.02, -86);
-      pond.receiveShadow = true;
+      const pond = new THREE.Mesh(new THREE.CircleGeometry(28, 40), pondMat);
+      pond.rotation.x = -Math.PI / 2;
+      pond.scale.set(1.35, 0.85, 1);
+      pond.position.set(-96, 0.04, -86);
       root.add(pond);
-      // Natural ring of sculpted mossy shoreline boulders framing the village lake!
+      animatedWaterMeshes.push(pond);
+      // Natural ring of sculpted mossy shoreline boulders firmly grounded into pond soil!
       for (let b = 0; b < 14; b++) {
         const ang = (b / 14) * Math.PI * 2;
         const bx = -96 + Math.cos(ang) * 37.5;
         const bz = -86 + Math.sin(ang) * 24.0;
         if (!isClearOfRoad(bx, bz, 2.2)) continue;
         const rock = createSculptedRock(1.6 + (b % 3) * 0.65, b * 2.1 + 0.5, true, 0x8d8f86, 0x5c9648);
-        rock.position.set(bx, 0.45, bz);
+        rock.position.set(bx, groundY + 0.22, bz);
         rock.rotation.y = ang;
         root.add(rock);
       }
@@ -4734,12 +4760,17 @@ export function buildRaceTrack(
     wGeo.setAttribute('aEdgeBlend', new THREE.Float32BufferAttribute(waterBlend, 1));
     wGeo.setIndex(waterIdx);
     wGeo.computeVertexNormals();
-    const fordWaterMat = createFeatheredTransitionMat(
-      softWaterMat(themeId === 'snow_onsen' ? 0x5cccd6 : theme.waterHex, 0.82, 5),
+    const fordWaterMat = createStylizedRiverWaterMaterial(
+      themeId === 'snow_onsen' ? 0x7ce2e4 : 0x62d2da,
+      themeId === 'snow_onsen' ? 0x3ba8bc : 0x2d8fb4,
+      waterSunDir,
+      { opacity: 0.86, flowSpeed: 1.05, shoreFoam: true, feathered: true },
     );
+    animatedWaterShaders.push(fordWaterMat);
     const wMesh = new THREE.Mesh(wGeo, fordWaterMat);
-    wMesh.receiveShadow = true;
+    wMesh.renderOrder = 2;
     root.add(wMesh);
+    animatedWaterMeshes.push(wMesh);
 
     const bGeo = new THREE.BufferGeometry();
     bGeo.setAttribute('position', new THREE.Float32BufferAttribute(bridgePos, 3));
@@ -4909,10 +4940,19 @@ export function buildRaceTrack(
   const hf = sampleAt(0.41 * totalLength);
   const hoseCenter = hf.point.clone().addScaledVector(hf.right, 1.6);
   const hoseRadius = 2.8;
-  const splashPool = new THREE.Mesh(new THREE.CircleGeometry(hoseRadius, 20), softWaterMat(theme.waterHex, 0.65));
+  const splashPoolMat = createStylizedRiverWaterMaterial(0x7ae2ea, 0x3b9ec2, waterSunDir, {
+    opacity: 0.84,
+    flowSpeed: 0.9,
+    shoreFoam: false,
+    isPuddle: true,
+  });
+  animatedWaterShaders.push(splashPoolMat);
+  const splashPool = new THREE.Mesh(new THREE.CircleGeometry(hoseRadius, 28), splashPoolMat);
   splashPool.rotation.x = -Math.PI / 2;
-  splashPool.position.set(hoseCenter.x, hf.y + 0.075, hoseCenter.z);
+  splashPool.position.set(hoseCenter.x, hf.y + 0.082, hoseCenter.z);
+  splashPool.renderOrder = 2;
   root.add(splashPool);
+  animatedWaterMeshes.push(splashPool);
 
   const hoseOrigin = hf.point.clone().addScaledVector(hf.right, halfWidth + 1.6);
   hoseOrigin.y = hf.y + 1.1;
@@ -5001,6 +5041,8 @@ export function buildRaceTrack(
     gaps?: [number, number][],
     flareEnds = true,
     solidMode: 'none' | 'embankment' | 'thick_deck' = 'none',
+    featheredMatOverride?: THREE.Material,
+    profile: 'flat' | 'dirt_rut' | 'trough' | 'crown' = 'flat',
   ) => {
     const getCurHw = (fr: ShortcutCorridorFrame): number => {
       if (!flareEnds) return hw;
@@ -5027,6 +5069,29 @@ export function buildRaceTrack(
       return yOff;
     };
 
+    // 5-Point Sculpted 3D Cross-Section Profile (ZERO ruler-flat "sticker" strips!)
+    // - 'dirt_rut': raised crumbly earth shoulders (+0.11m), compacted wheel ruts (-0.04m), subtle center crown (+0.03m)
+    // - 'trough': carved concave channel rising +0.16m at mud/ice banks
+    // - 'crown': gently cambered stone/mountain path
+    const xFracs = profile === 'flat' ? [-1, 1] : [-1, -0.54, 0, 0.54, 1];
+    const cols = xFracs.length;
+    const profileDy = (cIdx: number, fr: ShortcutCorridorFrame): number => {
+      if (profile === 'flat') return 0;
+      const mouthMask = THREE.MathUtils.clamp(Math.min(fr.t / 0.16, (1 - fr.t) / 0.16), 0, 1);
+      const ripple = Math.sin(fr.t * 42.0 + cIdx * 1.7) * 0.025;
+      if (profile === 'dirt_rut') {
+        const base = [0.11, -0.04, 0.035, -0.04, 0.11][cIdx] ?? 0;
+        return (base + ripple) * mouthMask;
+      }
+      if (profile === 'trough') {
+        const base = [0.16, -0.02, -0.05, -0.02, 0.16][cIdx] ?? 0;
+        return (base + ripple * 0.7) * mouthMask;
+      }
+      // 'crown'
+      const base = [-0.04, 0.04, 0.09, 0.04, -0.04][cIdx] ?? 0;
+      return (base + ripple * 0.6) * mouthMask;
+    };
+
     const buildSegment = (iStart: number, iEnd: number, feathered: boolean) => {
       const posArr: number[] = [];
       const uvArr: number[] = [];
@@ -5046,16 +5111,21 @@ export function buildRaceTrack(
             edgeBlend = 1.0 - u * u * (3 - 2 * u);
           }
         }
-        const pL = fr.point.clone().addScaledVector(fr.right, -curHw);
-        const pR = fr.point.clone().addScaledVector(fr.right, curHw);
-        posArr.push(pL.x, fr.y + yBlend, pL.z, pR.x, fr.y + yBlend, pR.z);
-        uvArr.push(0, i * 0.45, 1, i * 0.45);
-        blendArr.push(edgeBlend * 0.94, edgeBlend * 0.94);
+        for (let c = 0; c < cols; c++) {
+          const xf = xFracs[c];
+          const pt = fr.point.clone().addScaledVector(fr.right, xf * curHw);
+          posArr.push(pt.x, fr.y + yBlend + profileDy(c, fr), pt.z);
+          uvArr.push(xf * 0.5 + 0.5, i * 0.45);
+          blendArr.push(edgeBlend * 0.94);
+        }
         if (i < iEnd) {
           const midT = (fr.t + frames[i + 1].t) * 0.5;
           if (!isFrameInGap(midT, gaps)) {
-            const b = (i - iStart) * 2;
-            idxArr.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+            const rowA = (i - iStart) * cols;
+            const rowB = rowA + cols;
+            for (let c = 0; c < cols - 1; c++) {
+              idxArr.push(rowA + c, rowA + c + 1, rowB + c, rowA + c + 1, rowB + c + 1, rowB + c);
+            }
           }
         }
       }
@@ -5068,11 +5138,14 @@ export function buildRaceTrack(
       }
       geo.setIndex(idxArr);
       geo.computeVertexNormals();
-      const useMat = feathered ? createFeatheredTransitionMat(mat) : mat;
+      const useMat = feathered ? featheredMatOverride ?? createFeatheredTransitionMat(mat) : mat;
       const m = new THREE.Mesh(geo, useMat);
       m.receiveShadow = true;
       if (feathered) m.renderOrder = 2;
       root.add(m);
+      if (useMat instanceof THREE.ShaderMaterial) {
+        animatedWaterMeshes.push(m);
+      }
     };
 
     if (flareEnds && frames.length > 18) {
@@ -5365,34 +5438,82 @@ export function buildRaceTrack(
     const fGate = cor.frames[5];
     const lastIdx = cor.frames.length - 1;
 
-    // 1. Bespoke 3-Channel PBR Solid 3D Surface Ribbons + Sloped Embankments / Thick Bridge Decks (ZERO paper strips!)
+    // Bespoke 3-Channel High-Relief PBR Materials for Dirt, Wet Mud & Glacial Ice Trails!
+    const makeTrailPbrMat = (set: PbrTextureSet, tintHex: number, normScale: number, envI = 0.55) =>
+      new THREE.MeshStandardMaterial({
+        color: tintHex,
+        map: set.map,
+        normalMap: set.normalMap,
+        normalScale: new THREE.Vector2(normScale, normScale),
+        roughnessMap: set.roughnessMap,
+        roughness: 1.0,
+        metalness: 0.0,
+        envMapIntensity: envI,
+      });
+
+    // 1. Bespoke 3-Channel PBR Solid 3D Surface Ribbons + Sculpted Cross-Sections (ZERO flat stickers!)
     if (cor.kind === 'river_dive') {
       buildCorridorRibbon(cor.frames, cor.halfWidth + 1.15, -0.05, stonePbrMat(0x7c867c), undefined, true, 'embankment');
-      const riverMat = softWaterMat(0x3ea8be, 0.9, 8);
-      if (riverMat.normalMap) animatedWaterNormals.push(riverMat.normalMap);
-      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.15, 0.09, riverMat, undefined, true, 'none');
+      const riverMat = createStylizedRiverWaterMaterial(0x62d6dc, 0x2b8eb2, waterSunDir, {
+        opacity: 0.9,
+        flowSpeed: 1.25,
+        shoreFoam: true,
+        feathered: false,
+      });
+      const riverFeatherMat = createStylizedRiverWaterMaterial(0x62d6dc, 0x2b8eb2, waterSunDir, {
+        opacity: 0.9,
+        flowSpeed: 1.25,
+        shoreFoam: true,
+        feathered: true,
+      });
+      animatedWaterShaders.push(riverMat, riverFeatherMat);
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.18, 0.1, riverMat, undefined, true, 'none', riverFeatherMat);
     } else if (cor.kind === 'bamboo_climb') {
       buildCorridorRibbon(cor.frames, cor.halfWidth + 0.2, -0.08, woodPbrMat(0x527c44), undefined, true, 'thick_deck');
-      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.15, 0.06, woodPbrMat(0x88b86a), undefined, true, 'none');
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.15, 0.06, woodPbrMat(0x88b86a), undefined, true, 'none', undefined, 'crown');
     } else if (cor.kind === 'burrow_warren') {
-      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.7, 0.01, stonePbrMat(0x74624c), undefined, true, 'embankment');
-      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.3, 0.075, plasterPbrMat(0x9a7a56), undefined, true, 'none');
+      const dirtPbr = getDirtTrailPbr();
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.72, 0.0, makeTrailPbrMat(dirtPbr, 0xcab89e, 1.35, 0.45), undefined, true, 'embankment', undefined, 'dirt_rut');
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.12, 0.078, makeTrailPbrMat(dirtPbr, 0xfff4e4, 1.45, 0.48), undefined, true, 'none', undefined, 'dirt_rut');
     } else if (cor.kind === 'boulder_smash') {
-      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.75, 0.02, stonePbrMat(0x88745e), undefined, true, 'embankment');
-      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.15, 0.08, stonePbrMat(0xb6926c), undefined, true, 'none');
+      const dirtPbr = getDirtTrailPbr();
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.78, 0.01, stonePbrMat(0x88745e), undefined, true, 'embankment', undefined, 'dirt_rut');
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.1, 0.082, makeTrailPbrMat(dirtPbr, 0xebd7bc, 1.4, 0.5), undefined, true, 'none', undefined, 'dirt_rut');
     } else if (cor.kind === 'sky_thermal') {
       buildCorridorRibbon(cor.frames, cor.halfWidth + 0.3, -0.1, stonePbrMat(0x789eb6), cor.gaps, true, 'thick_deck');
-      buildCorridorRibbon(cor.frames, cor.halfWidth, 0.06, woodPbrMat(0xf0d8a8), cor.gaps, true, 'none');
+      buildCorridorRibbon(cor.frames, cor.halfWidth, 0.06, woodPbrMat(0xf0d8a8), cor.gaps, true, 'none', undefined, 'crown');
     } else if (cor.kind === 'glacier_slide') {
-      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.7, 0.02, plasterPbrMat(0xcce8f8), undefined, true, 'embankment');
-      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.05, 0.085, glossMat(0x8ad8f4, 0.18), undefined, true, 'none');
+      const icePbr = getGlacierIcePbr();
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.72, 0.01, plasterPbrMat(0xdceefa), undefined, true, 'embankment', undefined, 'trough');
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.05, 0.085, makeTrailPbrMat(icePbr, 0xffffff, 1.25, 1.15), undefined, true, 'none', undefined, 'trough');
     } else if (cor.kind === 'mud_geyser') {
-      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.75, 0.02, stonePbrMat(0x7e664b), undefined, true, 'embankment');
-      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.1, 0.095, glossMat(0x5e3e28, 0.26), undefined, true, 'none');
+      const mudPbr = getMudTrailPbr();
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.78, 0.01, makeTrailPbrMat(getDirtTrailPbr(), 0xb89a78, 1.3, 0.42), undefined, true, 'embankment', undefined, 'trough');
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.05, 0.095, makeTrailPbrMat(mudPbr, 0xffffff, 1.5, 0.95), undefined, true, 'none', undefined, 'trough');
     } else {
       // alpine_ridge
       buildCorridorRibbon(cor.frames, cor.halfWidth + 0.5, -0.08, stonePbrMat(0x827e76), undefined, true, 'thick_deck');
-      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.1, 0.07, stonePbrMat(0xc0b096), undefined, true, 'none');
+      buildCorridorRibbon(cor.frames, cor.halfWidth - 0.08, 0.075, makeTrailPbrMat(getDirtTrailPbr(), 0xe0d6c2, 1.35, 0.55), undefined, true, 'none', undefined, 'crown');
+    }
+
+    // Tactile 3D scattered dirt clods & pebbles along soil/mud/rocky shortcut edges so paths physically blend into earth!
+    if (cor.kind === 'burrow_warren' || cor.kind === 'boulder_smash' || cor.kind === 'mud_geyser' || cor.kind === 'alpine_ridge') {
+      const clodMat = stonePbrMat(cor.kind === 'mud_geyser' ? 0x6b5038 : 0x9b866c);
+      const pebMat = stonePbrMat(0xb6ae9e);
+      for (let k = 2; k < lastIdx - 2; k += 2) {
+        const fr = cor.frames[k];
+        for (const sSign of [-1, 1]) {
+          const edgePos = fr.point.clone().addScaledVector(fr.right, sSign * (cor.halfWidth * 0.9 + ((k * 5) % 4) * 0.22));
+          if (isOnMainRoad(edgePos.x, edgePos.z, 0.6)) continue;
+          const clodR = 0.16 + ((k + (sSign > 0 ? 1 : 0)) % 3) * 0.08;
+          const clod = new THREE.Mesh(new THREE.DodecahedronGeometry(clodR, 0), k % 3 === 0 ? pebMat : clodMat);
+          clod.scale.set(1.3, 0.52, 1.05);
+          clod.position.set(edgePos.x, fr.y + 0.09, edgePos.z);
+          clod.rotation.set(k * 0.4, k * 1.1, sSign * 0.2);
+          clod.receiveShadow = true;
+          root.add(clod);
+        }
+      }
     }
 
     // Carved Stone & Timber Junction Corner Bollards placed ONLY on clear outer road curbs (NEVER blocking the dirt entrance!)
@@ -5513,8 +5634,11 @@ export function buildRaceTrack(
           const rSeed = k * 1.9 + sIdx * 3.7;
           const rScale = 0.92 + ((k + sIdx) % 3) * 0.22;
           const bank = createSculptedRock(1.15 * rScale, rSeed, true, 0x80877e, 0x5c944c);
-          bank.position.set(rp.x, fr.y + 0.65 * rScale, rp.z);
-          bank.scale.set(1.18, 1.12, 1.24);
+          // Anchor boulder deeply down into embankment/groundY so ZERO cliff rock EVER floats!
+          const dropY = Math.max(0, fr.y - groundY);
+          const extraTall = 1.12 + dropY * 0.45;
+          bank.position.set(rp.x, fr.y - dropY * 0.35 + 0.18 * rScale, rp.z);
+          bank.scale.set(1.18, extraTall, 1.24);
           bank.rotation.y = rSeed;
           root.add(bank);
           if (k % 9 === 4 && sIdx === 0) {
@@ -5736,11 +5860,11 @@ export function buildRaceTrack(
       tunnelHill.castShadow = true;
       tunnelHill.receiveShadow = true;
       hobbitPortal.add(tunnelHill);
-      // Organic mossy shoulder boulders softening both outer corners of the Hobbit burrow into the meadow soil!
+      // Organic mossy shoulder boulders rooted deeply into hillside soil!
       [-outerW - 0.15, outerW + 0.15].forEach((bx, bIdx) => {
         const shRock = createSculptedRock(1.45, 7.3 + bIdx * 4.1, true, 0x868276, 0x589446);
-        shRock.scale.set(1.25, 0.78, 1.35);
-        shRock.position.set(bx, 0.32, 0.1);
+        shRock.scale.set(1.25, 0.95 + flankDrop * 0.25, 1.35);
+        shRock.position.set(bx, -flankDrop * 0.28 + 0.12, 0.1);
         hobbitPortal.add(shRock);
       });
 
@@ -5805,8 +5929,9 @@ export function buildRaceTrack(
           if (isOnMainRoad(wp.x, wp.z, 3.2)) return;
           const wScale = 0.82 + ((k * 3 + sIdx) % 3) * 0.22;
           const wall = createSculptedRock(1.15 * wScale, k * 2.3 + sIdx * 4.1, true, 0x776249, 0x529442);
-          wall.position.set(wp.x, fr.y + 0.68 * wScale, wp.z);
-          wall.scale.set(1.05, 1.15, 1.35);
+          const dropY = Math.max(0, fr.y - groundY);
+          wall.position.set(wp.x, fr.y - dropY * 0.32 + 0.22 * wScale, wp.z);
+          wall.scale.set(1.08, 1.15 + dropY * 0.42, 1.35);
           wall.rotation.y = k * 1.1 + sIdx * 2.3;
           root.add(wall);
           // Glowing bioluminescent fairy mushrooms!
@@ -5905,8 +6030,9 @@ export function buildRaceTrack(
           if (isOnMainRoad(rp.x, rp.z, 3.4)) return;
           const bScale = 0.86 + ((k + sIdx) % 3) * 0.22;
           const boulder = createSculptedRock(1.15 * bScale, k * 2.7 + sIdx * 5.3, true, 0x8e7e70, 0x64964c);
-          boulder.position.set(rp.x, fr.y + 0.72 * bScale, rp.z);
-          boulder.scale.set(1.12, 1.18, 1.12);
+          const dropY = Math.max(0, fr.y - groundY);
+          boulder.position.set(rp.x, fr.y - dropY * 0.32 + 0.24 * bScale, rp.z);
+          boulder.scale.set(1.12, 1.18 + dropY * 0.42, 1.12);
           boulder.rotation.y = k * 0.9 + sIdx * 1.7;
           root.add(boulder);
         });
@@ -6591,10 +6717,13 @@ export function buildRaceTrack(
         cb.bird.wingR.rotation.z = flap;
       }
 
-      // Live animated sun-glinting water ripples across ponds & water lanes!
+      // Live animated sun-glinting water ripples & flowing GLSL river/ford/pond shaders!
       for (const wn of animatedWaterNormals) {
         wn.offset.x = (time * 0.036) % 1;
         wn.offset.y = (time * 0.022) % 1;
+      }
+      for (const ws of animatedWaterShaders) {
+        ws.uniforms.uTime.value = time;
       }
 
       if (windmillBlades) windmillBlades.rotation.z -= dt * (trackObj.windmillTurbo ? 2.6 : 0.65);
@@ -6705,6 +6834,7 @@ export function buildRaceTrack(
     skyDome,
     basePlane,
     ...(grassMeshRef ? [grassMeshRef] : []),
+    ...animatedWaterMeshes,
     ...distanceCulledSigns,
     ...startLanterns,
     ...(windmillBlades ? [windmillBlades] : []),

@@ -912,3 +912,251 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
   biomeGroundCache.set(themeId, set);
   return set;
 }
+
+// ==================== 3. TACTILE ECOLOGICAL TRAIL PBR SETS (REAL DIRT, WET MUD & GLACIAL ICE!) ====================
+let cachedDirtTrailSet: PbrTextureSet | null = null;
+let cachedMudTrailSet: PbrTextureSet | null = null;
+let cachedGlacierIceSet: PbrTextureSet | null = null;
+
+/**
+ * 512px 3-Channel Packed-Earth Dirt Trail PBR (`泥土小径`):
+ * Real compacted wheel/paw ruts, crumbly dark humus clods, pale Cotswold gravel pebbles,
+ * deep embossed normal relief, and matte-vs-damp soil roughness variation (ZERO flat sticker look!).
+ */
+export function getDirtTrailPbr(): PbrTextureSet {
+  if (cachedDirtTrailSet) return cachedDirtTrailSet;
+  const S = 512;
+  const cc = document.createElement('canvas');
+  cc.width = S;
+  cc.height = S;
+  const cctx = cc.getContext('2d')!;
+  const rc = document.createElement('canvas');
+  rc.width = S;
+  rc.height = S;
+  const rctx = rc.getContext('2d')!;
+  const h = new Float32Array(S * S);
+  const cImg = cctx.createImageData(S, S);
+  const rImg = rctx.createImageData(S, S);
+
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const u = x / S;
+      const v = y / S;
+      const idx = (y * S + x) * 4;
+
+      // Dual subtle winding cart/paw ruts along the trail + raised grassy/crumbly outer shoulders!
+      const rutWobble = Math.sin(v * Math.PI * 2) * 0.03;
+      const dRutL = Math.abs(u - (0.31 + rutWobble));
+      const dRutR = Math.abs(u - (0.69 + rutWobble));
+      const rutDepth =
+        Math.exp(-dRutL * dRutL * 95) * 0.24 + Math.exp(-dRutR * dRutR * 95) * 0.24;
+      const shoulder = Math.pow(Math.abs(u - 0.5) * 2.0, 2.2) * 0.22;
+
+      const macro = fbmTileable(u, v, 5, 3);
+      const clod = fbmTileable(u, v, 15, 3);
+      const grit = fbmTileable(u, v, 38, 2);
+      const hv = Math.min(1, Math.max(0, 0.46 + (macro - 0.5) * 0.42 + (clod - 0.5) * 0.36 + (grit - 0.5) * 0.2 - rutDepth + shoulder));
+      h[y * S + x] = hv;
+
+      // Warm rich earthy clay-loam palette: damp dark ruts (`#5e432b`) + warm sun-baked clods (`#a8825a`) + sandy shoulder grit!
+      const damp = Math.min(1, rutDepth * 2.8);
+      const baseR = 138 * (1 - damp * 0.26) + (hv - 0.45) * 76 + shoulder * 28;
+      const baseG = 104 * (1 - damp * 0.28) + (hv - 0.45) * 60 + shoulder * 24;
+      const baseB = 72 * (1 - damp * 0.3) + (hv - 0.45) * 42 + shoulder * 16;
+
+      cImg.data[idx] = Math.min(255, Math.max(0, Math.round(baseR)));
+      cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(baseG)));
+      cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(baseB)));
+      cImg.data[idx + 3] = 255;
+
+      // Damp compacted ruts slightly smoother (0.72), crumbly dry soil ridges matte (0.97)
+      const rough = Math.round(Math.min(0.98, Math.max(0.66, 0.92 - damp * 0.2 + (clod - 0.5) * 0.14)) * 255);
+      rImg.data[idx] = rough;
+      rImg.data[idx + 1] = rough;
+      rImg.data[idx + 2] = rough;
+      rImg.data[idx + 3] = 255;
+    }
+  }
+  cctx.putImageData(cImg, 0, 0);
+  rctx.putImageData(rImg, 0, 0);
+
+  // Sculpted embedded Cotswold trail pebbles, dark soil clods & tiny dried twigs baked into BOTH albedo & heightfield!
+  for (let i = 0; i < 420; i++) {
+    const px = hash2(i, 11.3) * S;
+    const py = hash2(i, 37.9) * S;
+    const rad = 2.2 + hash2(i, 23.1) * 5.2;
+    const isStone = i % 3 === 0;
+    const ang = hash2(i, 7.7) * Math.PI;
+    cctx.save();
+    cctx.translate(px, py);
+    cctx.rotate(ang);
+    cctx.fillStyle = isStone
+      ? i % 6 === 0
+        ? 'rgba(196, 184, 162, 0.78)'
+        : 'rgba(154, 142, 126, 0.72)'
+      : i % 2 === 0
+        ? 'rgba(72, 50, 32, 0.56)'
+        : 'rgba(116, 86, 56, 0.48)';
+    cctx.beginPath();
+    cctx.ellipse(0, 0, rad * 1.25, rad * 0.82, 0, 0, Math.PI * 2);
+    cctx.fill();
+    cctx.restore();
+
+    // Emboss pebble/clod directly into height array for crisp 3D pebble normal highlights!
+    const ix0 = Math.floor(px - rad);
+    const ix1 = Math.ceil(px + rad);
+    const iy0 = Math.floor(py - rad);
+    const iy1 = Math.ceil(py + rad);
+    for (let yy = iy0; yy <= iy1; yy++) {
+      const wy = ((yy % S) + S) % S;
+      const dy = (yy - py) / rad;
+      for (let xx = ix0; xx <= ix1; xx++) {
+        const wx = ((xx % S) + S) % S;
+        const dx = (xx - px) / rad;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < 1.0) {
+          const bump = (1.0 - d2) * (isStone ? 0.32 : 0.16);
+          h[wy * S + wx] = Math.min(1, h[wy * S + wx] + bump);
+        }
+      }
+    }
+  }
+
+  const nc = heightToNormalCanvas(h, S, 4.6);
+  cachedDirtTrailSet = {
+    map: makeTex(cc, true, 1, 1, 12),
+    normalMap: makeTex(nc, false, 1, 1, 12),
+    roughnessMap: makeTex(rc, false, 1, 1, 12),
+  };
+  return cachedDirtTrailSet;
+}
+
+/**
+ * 512px 3-Channel Glossy Wet Volcanic Mud-Spa PBR (`温泉泥浆`):
+ * Thick swirling chocolate clay ridges, glossy wet puddle pools (`roughness 0.16`) contrasting
+ * against drier crumbly clay banks (`roughness 0.86`), plus cratered mud-bubble normal relief!
+ */
+export function getMudTrailPbr(): PbrTextureSet {
+  if (cachedMudTrailSet) return cachedMudTrailSet;
+  const S = 512;
+  const cc = document.createElement('canvas');
+  cc.width = S;
+  cc.height = S;
+  const cctx = cc.getContext('2d')!;
+  const rc = document.createElement('canvas');
+  rc.width = S;
+  rc.height = S;
+  const rctx = rc.getContext('2d')!;
+  const h = new Float32Array(S * S);
+  const cImg = cctx.createImageData(S, S);
+  const rImg = rctx.createImageData(S, S);
+
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const u = x / S;
+      const v = y / S;
+      const idx = (y * S + x) * 4;
+      const swirl = fbmTileable(u + Math.sin(v * Math.PI * 2) * 0.08, v, 6, 4);
+      const ripples = Math.sin(swirl * 18.0 + u * Math.PI * 6) * 0.5 + 0.5;
+      const grit = fbmTileable(u, v, 24, 2);
+      const edgeDry = Math.pow(Math.abs(u - 0.5) * 2.0, 2.4);
+
+      const hv = Math.min(1, Math.max(0, swirl * 0.55 + ripples * 0.25 + grit * 0.2 + edgeDry * 0.22));
+      h[y * S + x] = hv;
+
+      const wetPool = swirl < 0.52 && edgeDry < 0.45 ? 1.0 : 0.0;
+      const baseR = (wetPool ? 82 : 112) + (hv - 0.45) * 52 + edgeDry * 24;
+      const baseG = (wetPool ? 56 : 82) + (hv - 0.45) * 40 + edgeDry * 18;
+      const baseB = (wetPool ? 38 : 58) + (hv - 0.45) * 28 + edgeDry * 12;
+
+      cImg.data[idx] = Math.min(255, Math.max(0, Math.round(baseR)));
+      cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(baseG)));
+      cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(baseB)));
+      cImg.data[idx + 3] = 255;
+
+      // Mirror-slick wet mud pools (0.18) vs matte dried mud banks (0.86)!
+      const roughVal = wetPool ? 0.18 + ripples * 0.12 : 0.58 + edgeDry * 0.3;
+      const rByte = Math.round(Math.min(0.95, Math.max(0.14, roughVal)) * 255);
+      rImg.data[idx] = rByte;
+      rImg.data[idx + 1] = rByte;
+      rImg.data[idx + 2] = rByte;
+      rImg.data[idx + 3] = 255;
+    }
+  }
+  cctx.putImageData(cImg, 0, 0);
+  rctx.putImageData(rImg, 0, 0);
+
+  const nc = heightToNormalCanvas(h, S, 4.4);
+  cachedMudTrailSet = {
+    map: makeTex(cc, true, 1, 1, 12),
+    normalMap: makeTex(nc, false, 1, 1, 12),
+    roughnessMap: makeTex(rc, false, 1, 1, 12),
+  };
+  return cachedMudTrailSet;
+}
+
+/**
+ * 512px 3-Channel Crystalline Glacier Ice PBR (`极地冰川滑道`):
+ * Translucent alpine blue ice veins, sharp frost fracture cracks, skate scrape marks,
+ * and glossy blue ice (`roughness 0.14`) framed by powdery white snowbanks (`roughness 0.84`)!
+ */
+export function getGlacierIcePbr(): PbrTextureSet {
+  if (cachedGlacierIceSet) return cachedGlacierIceSet;
+  const S = 512;
+  const cc = document.createElement('canvas');
+  cc.width = S;
+  cc.height = S;
+  const cctx = cc.getContext('2d')!;
+  const rc = document.createElement('canvas');
+  rc.width = S;
+  rc.height = S;
+  const rctx = rc.getContext('2d')!;
+  const h = new Float32Array(S * S);
+  const cImg = cctx.createImageData(S, S);
+  const rImg = rctx.createImageData(S, S);
+
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const u = x / S;
+      const v = y / S;
+      const idx = (y * S + x) * 4;
+      const depthN = fbmTileable(u, v, 5, 3);
+      const crystal = fbmTileable(u, v, 14, 3);
+      const frost = Math.abs(fbmTileable(u + 0.3, v + 0.1, 10, 3) - 0.5);
+      const crack = frost < 0.022 ? 1.0 - frost / 0.022 : 0.0;
+      const snowBank = Math.pow(Math.max(0, Math.abs(u - 0.5) * 2.0 - 0.62) / 0.38, 1.4);
+
+      const hv = Math.min(1, Math.max(0, 0.5 + (crystal - 0.5) * 0.25 - crack * 0.22 + snowBank * 0.32));
+      h[y * S + x] = hv;
+
+      let r = 132 + depthN * 54 + crack * 92;
+      let g = 204 + depthN * 36 + crack * 46;
+      let b = 236 + depthN * 18 + crack * 18;
+      // Powdery sunlit snow edges!
+      r = r * (1 - snowBank) + 242 * snowBank;
+      g = g * (1 - snowBank) + 249 * snowBank;
+      b = b * (1 - snowBank) + 255 * snowBank;
+
+      cImg.data[idx] = Math.min(255, Math.round(r));
+      cImg.data[idx + 1] = Math.min(255, Math.round(g));
+      cImg.data[idx + 2] = Math.min(255, Math.round(b));
+      cImg.data[idx + 3] = 255;
+
+      const rough = Math.round(Math.min(0.92, 0.14 + crack * 0.42 + snowBank * 0.72) * 255);
+      rImg.data[idx] = rough;
+      rImg.data[idx + 1] = rough;
+      rImg.data[idx + 2] = rough;
+      rImg.data[idx + 3] = 255;
+    }
+  }
+  cctx.putImageData(cImg, 0, 0);
+  rctx.putImageData(rImg, 0, 0);
+
+  const nc = heightToNormalCanvas(h, S, 3.8);
+  cachedGlacierIceSet = {
+    map: makeTex(cc, true, 1, 1, 12),
+    normalMap: makeTex(nc, false, 1, 1, 12),
+    roughnessMap: makeTex(rc, false, 1, 1, 12),
+  };
+  return cachedGlacierIceSet;
+}

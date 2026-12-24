@@ -274,6 +274,206 @@ export function createStylizedOceanMaterial(
 }
 
 /**
+ * Custom GLSL Stylized Flowing River / Ford / Pond Water Shader (Ghibli × Untitled Goose Game)!
+ * Features:
+ * - Animated 3D vertex wave swells & directional downstream flow
+ * - Dual-layer scrolling Voronoi caustics & crisp wave-crest ripple lines (ZERO polka-dot tile artifacts!)
+ * - Pulsing white shoreline foam along banks (`uv.x` edges)
+ * - Fresnel sky reflection + sunlit golden specular sparkles
+ * - Optional organic noise-feathered entrance/exit blending via per-vertex `aEdgeBlend`!
+ */
+export function createStylizedRiverWaterMaterial(
+  shallowHex: number,
+  deepHex: number,
+  sunDir: THREE.Vector3,
+  options: {
+    opacity?: number;
+    flowSpeed?: number;
+    shoreFoam?: boolean;
+    feathered?: boolean;
+    isPuddle?: boolean;
+  } = {},
+): THREE.ShaderMaterial {
+  const {
+    opacity = 0.88,
+    flowSpeed = 1.0,
+    shoreFoam = true,
+    feathered = false,
+    isPuddle = false,
+  } = options;
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    uniforms: {
+      uTime: { value: 0 },
+      uShallowColor: { value: new THREE.Color(shallowHex) },
+      uDeepColor: { value: new THREE.Color(deepHex) },
+      uSkyColor: { value: new THREE.Color(0xd8eefc) },
+      uSunDir: { value: sunDir.clone().normalize() },
+      uOpacity: { value: opacity },
+      uFlowSpeed: { value: flowSpeed },
+      uShoreFoam: { value: shoreFoam ? 1.0 : 0.0 },
+      uFeathered: { value: feathered ? 1.0 : 0.0 },
+      uIsPuddle: { value: isPuddle ? 1.0 : 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uFlowSpeed;
+      uniform float uFeathered;
+      uniform float uIsPuddle;
+      ${feathered ? 'attribute float aEdgeBlend;' : ''}
+      varying vec3 vWorldPos;
+      varying vec2 vUv;
+      varying float vEdgeBlend;
+      varying float vWaveH;
+
+      void main() {
+        vUv = uv;
+        vEdgeBlend = ${feathered ? 'aEdgeBlend' : '1.0'};
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        // Gentle real-time 3D wave undulation (dampened at feathered mouths so water meets road seamlessly!)
+        float waveAmp = mix(1.0, smoothstep(0.15, 0.85, vEdgeBlend), uFeathered) * (uIsPuddle > 0.5 ? 0.35 : 1.0);
+        float w1 = sin(uv.y * 2.8 - uTime * 3.1 * uFlowSpeed + uv.x * 3.2) * 0.032;
+        float w2 = cos(wp.x * 0.72 + wp.z * 0.68 - uTime * 2.3 * uFlowSpeed) * 0.024;
+        float h = (w1 + w2) * waveAmp;
+        wp.y += h;
+        vWaveH = h;
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uShallowColor;
+      uniform vec3 uDeepColor;
+      uniform vec3 uSkyColor;
+      uniform vec3 uSunDir;
+      uniform float uOpacity;
+      uniform float uFlowSpeed;
+      uniform float uShoreFoam;
+      uniform float uFeathered;
+      uniform float uIsPuddle;
+
+      varying vec3 vWorldPos;
+      varying vec2 vUv;
+      varying float vEdgeBlend;
+      varying float vWaveH;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.53);
+        return fract(p.x * p.y);
+      }
+
+      float voronoiEdge(vec2 p, float t) {
+        vec2 g = floor(p);
+        vec2 f = fract(p);
+        float d1 = 8.0;
+        float d2 = 8.0;
+        for (int y = -1; y <= 1; y++) {
+          for (int x = -1; x <= 1; x++) {
+            vec2 o = vec2(float(x), float(y));
+            float h = hash21(g + o);
+            vec2 r = o + 0.5 + 0.34 * sin(t + 6.2831 * vec2(h, fract(h * 19.7))) - f;
+            float d = dot(r, r);
+            if (d < d1) {
+              d2 = d1;
+              d1 = d;
+            } else if (d < d2) {
+              d2 = d;
+            }
+          }
+        }
+        return sqrt(d2) - sqrt(d1);
+      }
+
+      void main() {
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        float camDist = length(cameraPosition - vWorldPos);
+        float t = uTime * uFlowSpeed;
+
+        // World-space + UV-flowing multi-octave wave ripples & caustic lattice!
+        vec2 flowA = vWorldPos.xz * 0.42 + vec2(0.0, -t * 0.55);
+        vec2 flowB = vWorldPos.xz * 0.68 + vec2(t * 0.32, -t * 0.42);
+        float cEdgeA = voronoiEdge(flowA, t * 1.15);
+        float cEdgeB = voronoiEdge(flowB, -t * 0.95);
+        float caustics = clamp((1.0 - smoothstep(0.02, 0.16, cEdgeA)) * 0.65 + (1.0 - smoothstep(0.02, 0.15, cEdgeB)) * 0.45, 0.0, 1.0);
+
+        // Crisp stylized directional wave-crest streaks (Ghibli / Wind Waker flowing current lines!)
+        float wStreak1 = sin(vWorldPos.x * 1.85 + sin(vWorldPos.z * 0.95 - t * 2.6) * 1.6 + t * 1.1);
+        float wStreak2 = sin(vWorldPos.z * 2.1 - t * 3.4 + cos(vWorldPos.x * 1.1 + t * 1.4) * 1.3);
+        float rippleLine = smoothstep(0.76, 0.96, (wStreak1 * 0.5 + wStreak2 * 0.5) * 0.5 + 0.5);
+
+        // Optional concentric droplet ripples for circular water puddles!
+        float puddleRing = 0.0;
+        if (uIsPuddle > 0.5) {
+          float rad = length(vUv - 0.5) * 2.0;
+          float ringWave = sin(rad * 18.0 - uTime * 4.2);
+          puddleRing = smoothstep(0.68, 0.96, ringWave * 0.5 + 0.5) * (1.0 - smoothstep(0.55, 0.98, rad));
+        }
+
+        // Analytical perturbed water normal for real specular sun glints & sky reflection!
+        float nx = cos(vWorldPos.x * 1.8 + t * 2.4) * 0.16 + (caustics - 0.3) * 0.14;
+        float nz = -sin(vWorldPos.z * 2.1 - t * 2.8) * 0.16 + (rippleLine - 0.2) * 0.18;
+        vec3 N = normalize(vec3(nx, 1.0, nz));
+
+        // Bank-to-center water depth gradient + Fresnel sky sheen
+        float bankProx = 1.0 - smoothstep(0.0, 0.28, min(vUv.x, 1.0 - vUv.x));
+        float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 2.5);
+        vec3 col = mix(uDeepColor, uShallowColor, clamp(bankProx * 0.72 + (1.0 - fresnel) * 0.28, 0.0, 1.0));
+
+        // Sunlit turquoise caustics & crisp painterly wave-crest highlights!
+        float distFade = 1.0 - smoothstep(45.0, 150.0, camDist);
+        col += vec3(0.18, 0.34, 0.34) * caustics * distFade;
+        col = mix(col, vec3(0.95, 0.99, 1.0), (rippleLine * 0.36 + puddleRing * 0.45 + smoothstep(0.62, 0.95, caustics) * 0.42) * distFade);
+
+        // Lacy animated white shoreline foam hugging left/right riverbanks!
+        if (uShoreFoam > 0.5) {
+          float edgeDist = min(vUv.x, 1.0 - vUv.x);
+          float foamWave = sin(vUv.y * 5.5 - t * 3.8 + sin(vWorldPos.x * 1.7) * 1.4) * 0.032;
+          float foamMask = 1.0 - smoothstep(0.02, 0.14 + foamWave, edgeDist);
+          float foamBreak = smoothstep(0.28, 0.72, caustics + 0.35 + sin(vUv.y * 8.0 - t * 4.5) * 0.25);
+          col = mix(col, vec3(0.97, 0.99, 1.0), clamp(foamMask * foamBreak * 0.85, 0.0, 0.88));
+        }
+
+        // Sparkling warm-sun specular glints dancing on ripples!
+        vec3 H = normalize(uSunDir + V + vec3(0.0, 0.0001, 0.0));
+        float ndh = max(dot(N, H), 0.0001);
+        float spec = pow(ndh, 48.0) * 0.38 + pow(ndh, 160.0) * (0.95 + rippleLine * 0.65);
+        col += vec3(1.08, 1.0, 0.86) * spec;
+        col = mix(col, uSkyColor, fresnel * 0.34);
+
+        // Organic noise-feathered edge alpha when transitioning onto stone roads!
+        float alpha = uOpacity;
+        if (uFeathered > 0.5) {
+          float n1 = sin(vWorldPos.x * 1.45 + cos(vWorldPos.z * 1.65)) * 0.5 + 0.5;
+          float n2 = sin(vWorldPos.x * 4.2 - vWorldPos.z * 3.8) * 0.5 + 0.5;
+          float orgNoise = n1 * 0.62 + n2 * 0.38;
+          float latEdge = smoothstep(0.0, 0.14, vUv.x + (orgNoise - 0.5) * 0.09)
+                        * smoothstep(1.0, 0.86, vUv.x + (orgNoise - 0.5) * 0.09);
+          float latSoft = mix(latEdge, 1.0, smoothstep(0.62, 0.92, vEdgeBlend));
+          float featherA = smoothstep(0.05, 0.92, vEdgeBlend * 1.18 + (orgNoise - 0.5) * 0.44) * latSoft;
+          if (featherA < 0.04) discard;
+          alpha *= featherA;
+        }
+        if (uIsPuddle > 0.5) {
+          float rad = length(vUv - 0.5) * 2.0;
+          float edgeA = 1.0 - smoothstep(0.76, 1.0, rad);
+          if (edgeA < 0.04) discard;
+          alpha *= edgeA;
+        }
+
+        gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(2.2)), alpha);
+      }
+    `,
+  });
+}
+
+/**
  * Custom GLSL Volumetric Atmospheric Sky Dome Shader!
  * Smooth Rayleigh zenith-to-warm-horizon gradient + radiant Mie sun disc + drifting 3D-shaded clouds!
  */

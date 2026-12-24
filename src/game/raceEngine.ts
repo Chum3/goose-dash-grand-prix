@@ -6464,7 +6464,7 @@ export class RaceEngine {
     const baseBodyY = isDiving
       ? Math.max(0.24, standingY * 0.58)
       : isSwimming
-        ? Math.max(0.26, standingY * 0.72) + Math.sin(this.elapsed * 9) * 0.055
+        ? Math.max(0.38, standingY * 0.92) + Math.sin(this.elapsed * 9) * 0.045
         : isCarving
           ? standingY * 0.84
           : standingY;
