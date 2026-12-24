@@ -61,29 +61,26 @@ const CinemaGradeShader = {
       if (!(col.b >= 0.0 && col.b < 64.0)) col.b = 0.5;
       col = clamp(col, vec3(0.0), vec3(4.0));
 
-      // Safe HDR-preserving soft storybook micro-contrast (gentle Untitled-Goose-Game airiness!)
+      // Fresh, Sunlit, Healing Untitled-Goose-Game Gouache Grade (bright, crisp & cozy — never gloomy or garish!)
       vec3 c01 = clamp(col, vec3(0.0), vec3(1.0));
       vec3 hdrExcess = max(col - vec3(1.0), vec3(0.0));
-      vec3 curved = mix(c01, c01 * c01 * (3.0 - 2.0 * c01), 0.10);
-      col = curved + hdrExcess / (vec3(1.0) + hdrExcess * 0.95);
+      vec3 curved = mix(c01, c01 * c01 * (3.0 - 2.0 * c01), 0.13);
+      col = curved + hdrExcess / (vec3(1.0) + hdrExcess * 1.0);
 
-      // Gentle healing pastel vibrance (cohesive matte storybook pigments — ZERO harsh neon!)
+      // Sweet-spot natural storybook saturation (0.93): lively, clean, healing & refined!
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      float maxC = max(col.r, max(col.g, col.b));
-      float minC = min(col.r, min(col.g, col.b));
-      float sat = clamp(maxC - minC, 0.0, 1.0);
-      col = mix(vec3(luma), col, 1.0 + (1.0 - sat) * 0.09);
+      col = mix(vec3(luma), col, 0.93);
 
-      // Soft airy morning pastel toning: lifted breezy sky shadows + creamy sunlit highlights!
-      vec3 shadowTint = vec3(0.96, 0.99, 1.03);
-      vec3 highTint = mix(vec3(1.02, 1.01, 0.985), vec3(1.04, 1.02, 0.965), uWarmTone);
+      // Fresh sunlit morning warmth with clean soft shadows
+      vec3 shadowTint = vec3(0.95, 0.98, 1.01);
+      vec3 highTint = mix(vec3(1.02, 1.01, 0.98), vec3(1.035, 1.015, 0.965), uWarmTone);
       float hiMask = smoothstep(0.18, 0.80, luma);
       col *= mix(shadowTint, highTint, hiMask);
 
-      // Soft warm sunlit sheen & whisper-light framing vignette
+      // Whisper-light framing vignette
       float edgeMask = smoothstep(0.45, 0.96, dist);
-      col += vec3(0.08, 0.06, 0.03) * edgeMask * uSpeedFx * 0.25;
-      float vig = 1.0 - smoothstep(0.54, 1.02, dist) * 0.09;
+      col += vec3(0.06, 0.05, 0.02) * edgeMask * uSpeedFx * 0.22;
+      float vig = 1.0 - smoothstep(0.54, 1.04, dist) * 0.08;
       col *= vig;
 
       gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);

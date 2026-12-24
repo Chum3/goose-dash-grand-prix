@@ -80,26 +80,26 @@ function renderStatBar(label: string, val: number, cls: string): string {
   `;
 }
 
-function renderBioRibbon(a: AnimalSpec): string {
+function renderBioRibbon(a: AnimalSpec, expanded = false): string {
   const badges = a.shortcutBadges.map((b) => `<span class="rc-aff-chip">✓ ${b}</span>`).join('');
   return `
     <div class="rc-bio-top">
       <div class="rc-bio-id">
         <span class="rc-bio-name">${a.emoji} ${a.name}</span>
         <span class="rc-bio-tagline">${a.tagline}</span>
+        <span class="rc-bio-badges">${badges}</span>
       </div>
-      <div class="rc-bio-stats">
-        ${renderStatBar('速', a.bars.speed, 'spd')}
-        ${renderStatBar('耐', a.bars.stamina, 'sta')}
-        ${renderStatBar('力', a.bars.power, 'pwr')}
-        ${renderStatBar('敏', a.bars.agility, 'agi')}
+      <div class="rc-bio-right">
+        <div class="rc-bio-stats">
+          ${renderStatBar('速', a.bars.speed, 'spd')}
+          ${renderStatBar('耐', a.bars.stamina, 'sta')}
+          ${renderStatBar('力', a.bars.power, 'pwr')}
+          ${renderStatBar('敏', a.bars.agility, 'agi')}
+        </div>
+        <button class="rc-bio-more-btn" type="button" data-action="toggle-bio">${expanded ? '收起 ▾' : '技能详情 ▴'}</button>
       </div>
     </div>
-    <div class="rc-aff-row">
-      <span class="rc-aff-head">主场生态</span>
-      ${badges}
-    </div>
-    <div class="rc-bio-line">
+    <div class="rc-bio-line ${expanded ? '' : 'hidden'}">
       <span class="rc-bio-feat"><em class="rc-tag-passive">天赋</em> <b>${a.passiveName}</b> · ${a.passiveDesc}</span>
       <span class="rc-bio-feat"><em class="rc-tag-skill">大招</em> <b>${a.skillEmoji} ${a.skillName}</b> · ${a.skillDesc}</span>
     </div>
@@ -177,9 +177,10 @@ export class RaceHud {
   private standingsWrap!: HTMLElement;
   private standingsList!: HTMLElement;
   private standingsToggleBtn!: HTMLButtonElement;
+  private standingsTitleEl!: HTMLElement;
   private standings2pList!: HTMLElement;
   private keybarEl!: HTMLElement;
-  private standingsCollapsed = false;
+  private standingsCollapsed = typeof window !== 'undefined' && (window.innerWidth <= 960 || window.innerHeight <= 540);
   private lastStandingsKey = '';
   private standingsRowPools = new WeakMap<
     HTMLElement,
@@ -232,6 +233,7 @@ export class RaceHud {
   private whisperTimer: number | null = null;
   private lastMinimapKey: string | null = null;
   private lastSelectedBio: AnimalSpecies | null = null;
+  private bioExpanded = false;
   private lastItemKind: string | null = null;
   private lastCountdownVal = 0;
 
@@ -663,8 +665,10 @@ export class RaceHud {
     this.standingsWrap = this.root.querySelector('#rc-standings')!;
     this.standingsList = this.root.querySelector('#rc-st-list')!;
     this.standingsToggleBtn = this.root.querySelector('#rc-st-toggle')!;
+    this.standingsTitleEl = this.standingsToggleBtn.querySelector('.rc-st-title')!;
     this.standings2pList = this.root.querySelector('#rc-st-list-2p')!;
     this.keybarEl = this.root.querySelector('#rc-keybar')!;
+    this.standingsWrap.classList.toggle('collapsed', this.standingsCollapsed);
     this.finishModal = this.root.querySelector('#rc-finish-modal')!;
     this.onlineCard = this.root.querySelector('#rc-online-card')!;
     this.onlineSetupEl = this.root.querySelector('#rc-online-setup')!;
@@ -770,6 +774,14 @@ export class RaceHud {
       },
       { passive: false },
     );
+
+    this.bioPanel.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest('[data-action="toggle-bio"]');
+      if (!btn) return;
+      this.bioExpanded = !this.bioExpanded;
+      const spec = ANIMAL_SPECS.find((a) => a.id === (this.lastSelectedBio ?? 'goose'));
+      if (spec) this.bioPanel.innerHTML = renderBioRibbon(spec, this.bioExpanded);
+    });
 
     this.root.querySelectorAll<HTMLButtonElement>('.rc-animal-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -955,9 +967,11 @@ export class RaceHud {
 
   public update(snap: RaceHudSnapshot): void {
     const isSelect = snap.phase === 'select';
+    const isFinished = snap.phase === 'finished';
     this.selectWrap.classList.toggle('hidden', !isSelect);
-    this.race1pLayer.classList.toggle('hidden', isSelect || snap.playerCount === 2);
-    this.race2pLayer.classList.toggle('hidden', isSelect || snap.playerCount === 1);
+    // Hide in-race HUD (including floating live standings!) during Finish Modal so nothing overlaps!
+    this.race1pLayer.classList.toggle('hidden', isSelect || isFinished || snap.playerCount === 2);
+    this.race2pLayer.classList.toggle('hidden', isSelect || isFinished || snap.playerCount === 1);
 
     if (isSelect) {
       this.speedLinesEl.style.opacity = '0';
@@ -1055,7 +1069,7 @@ export class RaceHud {
       if (this.lastSelectedBio !== snap.selectedSpecies) {
         this.lastSelectedBio = snap.selectedSpecies;
         const spec = ANIMAL_SPECS.find((a) => a.id === snap.selectedSpecies);
-        if (spec) this.bioPanel.innerHTML = renderBioRibbon(spec);
+        if (spec) this.bioPanel.innerHTML = renderBioRibbon(spec, this.bioExpanded);
       }
       return;
     }
@@ -1101,6 +1115,7 @@ export class RaceHud {
 
     this.rankVal.textContent = String(p1.rank);
     this.rankOrd.textContent = ordinalSuffix(p1.rank);
+    this.standingsTitleEl.textContent = this.standingsCollapsed ? `🏆 第${p1.rank}名` : '🏆 实时排行';
     this.rankMedalEl.className =
       'rc-rank-sculpt ' + (p1.rank === 1 ? 'first' : p1.rank === 2 ? 'second' : p1.rank === 3 ? 'third' : 'pack');
     this.lapVal.textContent = `LAP ${p1.lap}/${snap.totalLaps}`;
@@ -1123,21 +1138,21 @@ export class RaceHud {
     if (this.autoRunBtnSpan) this.autoRunBtnSpan.textContent = snap.autoRun ? '自动跑' : '手动';
     this.autoRunBtn.classList.toggle('active-toggle', snap.autoRun);
 
-    if (snap.bounty) {
+    // Auto-hide static Bounty & Event pills after opening 4s so the sky stays serene & uncluttered!
+    const showBounty = Boolean(snap.bounty) && (snap.raceTime < 4.2 || Boolean(snap.bounty?.done && snap.raceTime < 12));
+    if (showBounty && snap.bounty) {
       this.bountyPill.textContent = snap.bounty.done
         ? `🏅 悬赏达成：${snap.bounty.label}`
-        : `🎯 悬赏：${snap.bounty.label} (${snap.bounty.progress}/${snap.bounty.target})`;
+        : `🎯 ${snap.bounty.label} (${snap.bounty.progress}/${snap.bounty.target})`;
       this.bountyPill.classList.toggle('done', snap.bounty.done);
       this.bountyPill.classList.remove('hidden');
     } else {
       this.bountyPill.classList.add('hidden');
     }
 
-    this.keybarEl.classList.toggle('faded', snap.phase === 'racing' && snap.raceTime > 4.8);
+    this.keybarEl.classList.toggle('faded', snap.phase === 'racing' && snap.raceTime > 3.5);
 
-    const showEventPill =
-      Boolean(snap.activeEventLabel) &&
-      (snap.raceTime < 4.5 || !snap.activeEventLabel!.includes('经典欢乐大乱斗'));
+    const showEventPill = Boolean(snap.activeEventLabel) && snap.raceTime < 4.0;
     if (showEventPill && snap.activeEventLabel) {
       this.eventPill.textContent = snap.activeEventLabel;
       this.eventPill.classList.remove('hidden');
@@ -1566,11 +1581,11 @@ export class RaceHud {
     const rows = summary.standings
       .map(
         (s) => `
-        <div class="rc-st-row ${s.playerSlot > 0 ? 'me' : ''}">
-          <span class="rc-st-rank">#${s.rank}</span>
-          <span class="rc-st-avatar">${renderAnimalAvatarSvg(s.species)}</span>
-          <span class="rc-st-who">${s.name}${s.playerSlot === 1 ? ' (P1)' : s.playerSlot === 2 ? ' (P2)' : ''} ${s.loot ? s.loot.emoji : ''}</span>
-          <span class="rc-st-time">${s.finishTime !== null ? formatTime(s.finishTime) : '冲刺中'}</span>
+        <div class="rc-fin-row ${s.playerSlot > 0 ? 'me' : ''}">
+          <span class="rc-fin-rank">#${s.rank}</span>
+          <span class="rc-fin-avatar">${renderAnimalAvatarSvg(s.species)}</span>
+          <span class="rc-fin-who">${s.name}${s.playerSlot === 1 ? ' (P1)' : s.playerSlot === 2 ? ' (P2)' : ''} ${s.loot ? s.loot.emoji : ''}</span>
+          <span class="rc-fin-time">${s.finishTime !== null ? formatTime(s.finishTime) : '冲刺中'}</span>
         </div>
       `,
       )
@@ -1616,7 +1631,7 @@ export class RaceHud {
                 </div>
               </div>
             </div>
-            <div class="rc-standings">${rows}</div>
+            <div class="rc-finish-standings">${rows}</div>
             <div class="rc-finish-actions">
               <button class="rc-start-btn" id="rc-again-btn">${UI_ICONS.flag}<span>再跑一局</span></button>
               <button class="rc-sec-btn" id="rc-switch-btn">${UI_ICONS.home}<span>换赛道 / 换动物</span></button>

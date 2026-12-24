@@ -1127,20 +1127,21 @@ export function createRacerAnimal(species: AnimalSpecies): RacerRig {
     bodyGroup.add(scarfRing, chestPin);
 
     scarfPivot = new THREE.Group();
-    scarfPivot.position.set(0, 0.22, 0.18);
+    // Seated cleanly ABOVE the goose's plump back (`y = 0.32`) so scarf tails flutter freely with ZERO torso clipping!
+    scarfPivot.position.set(0, 0.315, 0.24);
     const tailCurveA = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.04, 0.0, 0.02),
-      new THREE.Vector3(-0.12, 0.02, -0.2),
-      new THREE.Vector3(-0.17, -0.04, -0.44),
+      new THREE.Vector3(-0.04, 0.01, 0.02),
+      new THREE.Vector3(-0.11, 0.045, -0.18),
+      new THREE.Vector3(-0.15, 0.02, -0.42),
     ]);
     const scarfTailA = new THREE.Mesh(new THREE.TubeGeometry(tailCurveA, 14, 0.044, 8, false), scarfMat);
     scarfTailA.scale.set(1.2, 0.42, 1);
-    const scarfStripeA = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.038, 0.045), scarfStripe);
-    scarfStripeA.position.set(-0.16, -0.03, -0.37);
+    const scarfStripeA = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.036, 0.045), scarfStripe);
+    scarfStripeA.position.set(-0.14, 0.028, -0.35);
     const tailCurveB = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.06, 0.0, 0.02),
-      new THREE.Vector3(0.13, -0.02, -0.16),
-      new THREE.Vector3(0.16, -0.07, -0.34),
+      new THREE.Vector3(0.05, 0.01, 0.02),
+      new THREE.Vector3(0.12, 0.04, -0.15),
+      new THREE.Vector3(0.15, 0.01, -0.34),
     ]);
     const scarfTailB = new THREE.Mesh(new THREE.TubeGeometry(tailCurveB, 12, 0.036, 8, false), scarfMat);
     scarfTailB.scale.set(1.2, 0.4, 1);

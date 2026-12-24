@@ -308,6 +308,7 @@ interface RacerState {
   honkAnim: number;
   honkCd: number;
   bumpCd: number;
+  inWater: boolean;
   thoughtTimer: number;
   walkPhase: number;
   // AI personality
@@ -521,7 +522,7 @@ export class RaceEngine {
     this.renderer.shadowMap.type = this.isMobileEnv ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 0.95;
     container.innerHTML = '';
     container.appendChild(this.renderer.domElement);
 
@@ -558,14 +559,13 @@ export class RaceEngine {
       rollSmooth: 0,
     };
 
-    // Healing Untitled-Goose-Game Sunlit English Morning Lighting Rig + Soft 88m Shadows!
-    // Airy lifted pastel bounce shadows + warm creamy morning sunlight -> serene, cozy, ZERO harsh dark crunch!
-    this.scene.add(new THREE.AmbientLight(0xfff9ef, 0.24));
-    this.hemiLight = new THREE.HemisphereLight(0xbce0f7, 0x8fb07a, 0.78);
+    // Fresh Cheerful Untitled-Goose-Game Morning Daylight (bright, crisp & healing — neither washed-out nor dark!)
+    this.scene.add(new THREE.AmbientLight(0xfff7ea, 0.14));
+    this.hemiLight = new THREE.HemisphereLight(0xaad5f6, 0x7a9c64, 0.66);
     this.scene.add(this.hemiLight);
 
-    // 2. Soft Warm Morning Key Sun with Wide 88m×88m Soft Shadows
-    this.sunLight = new THREE.DirectionalLight(0xfff1d4, 2.25);
+    // 2. Warm Sunlit Morning Key Sun with Wide 88m×88m Soft Shadows
+    this.sunLight = new THREE.DirectionalLight(0xffefc9, 2.34);
     this.sunLight.position.copy(this.sunOffset);
     this.sunLight.castShadow = true;
     const shadowRes = this.isMobileEnv ? 1024 : 2048;
@@ -578,17 +578,17 @@ export class RaceEngine {
     this.sunLight.shadow.camera.bottom = -44;
     this.sunLight.shadow.bias = -0.00022;
     this.sunLight.shadow.normalBias = 0.032;
-    this.sunLight.shadow.radius = 3.2;
+    this.sunLight.shadow.radius = 2.8;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // 3. Soft Creamy-Ivory Rim Light (gentle tactile silhouette separation!)
-    this.rimLight = new THREE.DirectionalLight(0xfff7e2, 0.62);
+    // 3. Soft Creamy-Gold Rim Light (gentle tactile silhouette separation!)
+    this.rimLight = new THREE.DirectionalLight(0xfff3d4, 0.48);
     this.rimLight.position.set(-24, 12, 22);
     this.scene.add(this.rimLight);
 
-    // 4. Gentle Pastel Morning Sky Side-Fill Light (lifted soft shadow turns!)
-    this.fillLight = new THREE.DirectionalLight(0xb8dcf5, 0.36);
+    // 4. Crisp Morning Sky Side-Fill Light
+    this.fillLight = new THREE.DirectionalLight(0x9ac8ee, 0.22);
     this.fillLight.position.set(-18, 15, -20);
     this.scene.add(this.fillLight);
 
@@ -691,72 +691,72 @@ export class RaceEngine {
     this.scene.add(this.track.root);
     const meta = TRACK_THEMES[themeId];
     this.scene.background = new THREE.Color(meta.skyHex);
-    // Soft Untitled-Goose-Game sunlit pastel aerial mist gently blending distant hills into the morning sky!
-    const fogCol = new THREE.Color(meta.skyHex).lerp(new THREE.Color(0xf7f1e2), 0.56);
-    this.scene.fog = new THREE.FogExp2(fogCol.getHex(), themeId === 'seaside_harbor' ? 0.0014 : 0.00172);
+    // Crisp Untitled-Goose-Game sunlit atmospheric depth (clean far horizon, ZERO milky washout!)
+    const fogCol = new THREE.Color(meta.skyHex).lerp(new THREE.Color(0xf4ebd6), 0.44);
+    this.scene.fog = new THREE.FogExp2(fogCol.getHex(), themeId === 'seaside_harbor' ? 0.00105 : 0.00126);
 
-    // Cohesive Healing Untitled-Goose-Game Morning Pastel Lighting across ALL 6 Biomes!
+    // Rich Grounded Untitled-Goose-Game Matte Pastel Lighting across ALL 6 Biomes!
     if (themeId === 'autumn_farm' || themeId === 'desert_canyon') {
-      this.warmTone = 0.82;
-      this.sunLight.color.setHex(0xffe9c2);
-      this.sunLight.intensity = 2.28;
-      this.sunOffset.set(28, 12.8, -15);
-      this.hemiLight.color.setHex(0xcbe2f6);
-      this.hemiLight.groundColor.setHex(0xb4946e);
-      this.hemiLight.intensity = 0.78;
-      this.rimLight.color.setHex(0xfff1d6);
-      this.rimLight.intensity = 0.62;
-      this.fillLight.color.setHex(0xb8d8f2);
-      this.fillLight.intensity = 0.34;
+      this.warmTone = 0.85;
+      this.sunLight.color.setHex(0xffe2b0);
+      this.sunLight.intensity = 2.42;
+      this.sunOffset.set(28, 12.2, -15);
+      this.hemiLight.color.setHex(0xaed0ee);
+      this.hemiLight.groundColor.setHex(0x8e6e4a);
+      this.hemiLight.intensity = 0.56;
+      this.rimLight.color.setHex(0xffebc8);
+      this.rimLight.intensity = 0.48;
+      this.fillLight.color.setHex(0x9bc4e6);
+      this.fillLight.intensity = 0.22;
     } else if (themeId === 'snow_onsen') {
-      this.warmTone = 0.3;
-      this.sunLight.color.setHex(0xfff5e4);
-      this.sunLight.intensity = 2.15;
-      this.sunOffset.set(27, 13.5, -16);
-      this.hemiLight.color.setHex(0xbde2fa);
-      this.hemiLight.groundColor.setHex(0x9ab4c8);
-      this.hemiLight.intensity = 0.84;
-      this.rimLight.color.setHex(0xf2f9ff);
-      this.rimLight.intensity = 0.6;
-      this.fillLight.color.setHex(0xbadcf8);
-      this.fillLight.intensity = 0.38;
+      this.warmTone = 0.32;
+      this.sunLight.color.setHex(0xfff0d8);
+      this.sunLight.intensity = 2.25;
+      this.sunOffset.set(27, 13.0, -16);
+      this.hemiLight.color.setHex(0x9cccf0);
+      this.hemiLight.groundColor.setHex(0x7694ae);
+      this.hemiLight.intensity = 0.6;
+      this.rimLight.color.setHex(0xeef7ff);
+      this.rimLight.intensity = 0.46;
+      this.fillLight.color.setHex(0x9cc8ec);
+      this.fillLight.intensity = 0.24;
     } else if (themeId === 'seaside_harbor') {
       this.warmTone = 0.58;
-      this.sunLight.color.setHex(0xfff2d6);
-      this.sunLight.intensity = 2.25;
-      this.sunOffset.set(28, 13.2, -16);
-      this.hemiLight.color.setHex(0xbce4fb);
-      this.hemiLight.groundColor.setHex(0x78b0ba);
-      this.hemiLight.intensity = 0.8;
-      this.rimLight.color.setHex(0xfff7e2);
-      this.rimLight.intensity = 0.62;
-      this.fillLight.color.setHex(0xb2dcf6);
-      this.fillLight.intensity = 0.36;
+      this.sunLight.color.setHex(0xffedc8);
+      this.sunLight.intensity = 2.38;
+      this.sunOffset.set(28, 12.6, -16);
+      this.hemiLight.color.setHex(0x9ad0f2);
+      this.hemiLight.groundColor.setHex(0x528d98);
+      this.hemiLight.intensity = 0.58;
+      this.rimLight.color.setHex(0xfff3d6);
+      this.rimLight.intensity = 0.48;
+      this.fillLight.color.setHex(0x92c8ea);
+      this.fillLight.intensity = 0.22;
     } else if (themeId === 'sakura_sky') {
       this.warmTone = 0.52;
-      this.sunLight.color.setHex(0xfff2e0);
-      this.sunLight.intensity = 2.18;
-      this.sunOffset.set(26, 13.6, -15);
-      this.hemiLight.color.setHex(0xc8e4fc);
-      this.hemiLight.groundColor.setHex(0xc8aec4);
-      this.hemiLight.intensity = 0.84;
-      this.rimLight.color.setHex(0xffeaf3);
-      this.rimLight.intensity = 0.62;
-      this.fillLight.color.setHex(0xc4e0fb);
-      this.fillLight.intensity = 0.36;
+      this.sunLight.color.setHex(0xffeed4);
+      this.sunLight.intensity = 2.32;
+      this.sunOffset.set(26, 13.0, -15);
+      this.hemiLight.color.setHex(0xadd4f6);
+      this.hemiLight.groundColor.setHex(0xa488a2);
+      this.hemiLight.intensity = 0.6;
+      this.rimLight.color.setHex(0xffe4ef);
+      this.rimLight.intensity = 0.48;
+      this.fillLight.color.setHex(0xa8d0f2);
+      this.fillLight.intensity = 0.22;
     } else {
-      // Village Healing English Morning — soft creamy sun + airy lifted pastel bounce shadows!
+      // Village Cheerful Healing English Morning — fresh sunlit warmth + clean sage bounce!
       this.warmTone = 0.62;
-      this.sunLight.color.setHex(0xfff1d4);
-      this.sunLight.intensity = 2.22;
-      this.sunOffset.set(28, 13.0, -15);
-      this.hemiLight.color.setHex(0xbce0f7);
-      this.hemiLight.groundColor.setHex(0x94b47e);
-      this.hemiLight.intensity = 0.8;
-      this.rimLight.color.setHex(0xfff7e2);
-      this.rimLight.intensity = 0.6;
-      this.fillLight.color.setHex(0xb8dcf5);
-      this.fillLight.intensity = 0.36;
+      this.sunLight.color.setHex(0xffefc9);
+      this.sunLight.intensity = 2.34;
+      this.sunOffset.set(28, 12.6, -15);
+      this.hemiLight.color.setHex(0xaad5f6);
+      this.hemiLight.groundColor.setHex(0x7a9c64);
+      this.hemiLight.intensity = 0.66;
+      this.rimLight.color.setHex(0xfff5da);
+      this.rimLight.intensity = 0.54;
+      this.fillLight.color.setHex(0xa6d2f2);
+      this.fillLight.intensity = 0.26;
     }
 
     if (this.envRT) {
@@ -1448,6 +1448,7 @@ export class RaceEngine {
         honkAnim: 0,
         honkCd: 0,
         bumpCd: 0,
+        inWater: false,
         thoughtTimer: 0,
         walkPhase: idx * 1.1,
         aiLane: lat * 0.65,
@@ -1723,7 +1724,7 @@ export class RaceEngine {
     const dt = this.hitStopTimer > 0 ? rawDt * 0.22 : rawDt;
     if (this.hitStopTimer > 0) this.hitStopTimer = Math.max(0, this.hitStopTimer - rawDt);
 
-    this.track.update(this.elapsed, dt, this.cam1.cam.position);
+    this.track.update(this.elapsed, dt, this.cam1.cam.position, this.cam1.cam);
     this.updateRain(dt);
 
     if (this.phase === 'select') {
@@ -1994,18 +1995,75 @@ export class RaceEngine {
       r.honkAnim = Math.max(0, r.honkAnim - dt);
       r.rig.root.position.set(r.pos.x, r.pos.y + r.yOffset, r.pos.z);
 
-      // Hero animal faces 3/4 toward the camera so players clearly admire their face & 3D silly hat!
+      // Rich multi-beat personality routine in the Lobby Showcase!
+      // Cycles smoothly between: curious head-tilt -> playful wing/ear stretch -> joyful little warm-up shuffle!
+      const t = this.elapsed + r.walkPhase * 1.4;
+      const cycle = t % 7.2;
+      const isCuriousTilt = cycle > 1.2 && cycle < 3.0;
+      const isPlayfulFlap = cycle > 3.8 && cycle < 5.1;
+      const isWarmupTap = cycle > 5.5 && cycle < 6.8;
+      const isWinged = r.spec.gait === 'waddle' || r.spec.gait === 'owl' || r.spec.gait === 'penguin';
+
+      // Periodic playful mini-hop for the showcased hero animal!
+      if (r.playerSlot > 0 && isPlayfulFlap && Math.abs(cycle - 4.05) < dt * 1.5 && r.yOffset <= 0.01) {
+        r.vy = 4.6;
+        r.squashY = 1.22;
+      }
+
+      // Hero animal faces 3/4 toward camera; spins playfully on celebrate/honk!
+      const honkSpin = r.honkAnim > 0.15 ? Math.sin((r.honkAnim / 0.65) * Math.PI) * 0.42 : 0;
       const desiredYaw =
         r.playerSlot > 0
-          ? Math.atan2(this.cam1.posSmooth.x - r.pos.x, this.cam1.posSmooth.z - r.pos.z) - 0.18
-          : r.yaw;
+          ? Math.atan2(this.cam1.posSmooth.x - r.pos.x, this.cam1.posSmooth.z - r.pos.z) - 0.18 + honkSpin
+          : r.yaw + Math.sin(t * 0.7) * 0.18;
       r.rig.root.rotation.y = this.lerpAngle(r.rig.root.rotation.y, desiredYaw, Math.min(1, dt * 8));
 
       const invSq = 1 / Math.sqrt(Math.max(0.55, r.squashY));
-      r.rig.root.scale.set(invSq, r.squashY, invSq);
-      r.rig.headGroup.rotation.y = Math.sin(this.elapsed * 2.1 + r.walkPhase) * 0.24;
-      r.rig.bodyGroup.position.y = r.rig.baseBodyY + Math.sin(this.elapsed * 3.4 + r.walkPhase) * 0.025;
-      this.animateLivingDetails(r, 0.25);
+      // Subtle living breath expansion!
+      const breath = 1.0 + Math.sin(t * 2.8) * 0.018;
+      r.rig.root.scale.set(invSq * breath, r.squashY / breath, invSq * breath);
+
+      // Expressive Head: curious tilt, honk sky-stretch, or playful look-around!
+      const honkP = r.honkAnim > 0 ? Math.sin(Math.min(1, r.honkAnim / 0.45) * Math.PI) : 0;
+      const targetHeadY = isCuriousTilt ? Math.sin((cycle - 1.2) * 1.8) * 0.36 : Math.sin(t * 1.9) * 0.24;
+      const targetHeadZ = isCuriousTilt ? Math.sin((cycle - 1.2) * 1.8) * 0.22 : Math.sin(t * 1.2) * 0.05;
+      const targetHeadX = honkP > 0 ? -0.34 * honkP : isWarmupTap ? Math.sin(t * 12) * 0.08 : Math.sin(t * 2.8) * 0.04;
+      r.rig.headGroup.rotation.y += (targetHeadY - r.rig.headGroup.rotation.y) * Math.min(1, dt * 8);
+      r.rig.headGroup.rotation.z += (targetHeadZ - r.rig.headGroup.rotation.z) * Math.min(1, dt * 8);
+      r.rig.headGroup.rotation.x += (targetHeadX - r.rig.headGroup.rotation.x) * Math.min(1, dt * 10);
+
+      // Expressive Body Sway & Happy Feet Shuffle!
+      const targetBodyZ = isWarmupTap ? Math.sin(t * 10) * 0.11 : Math.sin(t * 1.8) * 0.04;
+      const targetBodyX = honkP > 0 ? -0.14 * honkP : isPlayfulFlap ? -0.1 : 0;
+      r.rig.bodyGroup.rotation.z += (targetBodyZ - r.rig.bodyGroup.rotation.z) * Math.min(1, dt * 8);
+      r.rig.bodyGroup.rotation.x += (targetBodyX - r.rig.bodyGroup.rotation.x) * Math.min(1, dt * 8);
+      r.rig.bodyGroup.position.y =
+        r.rig.baseBodyY + Math.sin(t * 2.8) * 0.025 + (isWarmupTap ? Math.abs(Math.sin(t * 10)) * 0.05 : 0);
+
+      r.rig.legs.forEach((leg, i) => {
+        const tap = isWarmupTap ? Math.sin(t * 10 + i * Math.PI) * 0.42 : r.yOffset > 0.1 ? (i % 2 === 0 ? -0.45 : 0.45) : 0;
+        leg.rotation.x += (tap - leg.rotation.x) * Math.min(1, dt * 12);
+        leg.rotation.z *= 0.85;
+      });
+
+      if (isWinged) {
+        const flap =
+          honkP > 0
+            ? 0.95 * honkP + Math.sin(t * 24) * 0.25
+            : isPlayfulFlap || r.yOffset > 0.08
+              ? 0.65 + Math.sin(t * 18) * 0.48
+              : 0.14 + Math.sin(t * 2.8) * 0.07;
+        if (r.rig.extras[0]) r.rig.extras[0].rotation.z = -flap;
+        if (r.rig.extras[1]) r.rig.extras[1].rotation.z = flap;
+      } else {
+        r.rig.extras.forEach((e, idx) => {
+          const perk = (isCuriousTilt || isPlayfulFlap || honkP > 0 ? 0.34 : 0.14) + Math.sin(t * 6 + idx) * 0.12;
+          e.rotation.z = (idx === 0 ? 1 : -1) * perk;
+          if (r.spec.id === 'bunny') e.rotation.x = isPlayfulFlap ? -0.35 : -0.06;
+        });
+      }
+
+      this.animateLivingDetails(r, isPlayfulFlap || honkP > 0 ? 0.9 : 0.32);
       this.animateHonkRing(r);
     }
   }
@@ -2017,7 +2075,10 @@ export class RaceEngine {
       this.lastCountdownShown = num;
       audio.playCountdownTone(false);
       this.setArchLanterns(num === 3 ? 1 : 2);
-      for (const r of this.racers) r.vy = 2.8;
+      for (const r of this.racers) {
+        r.vy = 3.2;
+        r.squashY = 1.24;
+      }
       this.emitHud();
     }
 
@@ -2027,7 +2088,31 @@ export class RaceEngine {
       if (r.yOffset === 0) r.vy = 0;
       r.honkAnim = Math.max(0, r.honkAnim - dt);
       r.honkCd = Math.max(0, r.honkCd - dt);
+      const sqForce = (1.0 - r.squashY) * 200 - r.squashVel * 16;
+      r.squashVel += sqForce * dt;
+      r.squashY = THREE.MathUtils.clamp(r.squashY + r.squashVel * dt, 0.72, 1.35);
+      const invSq = 1 / Math.sqrt(Math.max(0.55, r.squashY));
+      r.rig.root.scale.set(invSq, r.squashY, invSq);
       r.rig.root.position.set(r.pos.x, r.pos.y + r.yOffset, r.pos.z);
+
+      // Eager Sprinter's Ready-Stance during 3-2-1: crouched lean + revving feet + flaring wings/ears!
+      const t = this.elapsed * 16 + r.walkPhase;
+      const urgency = THREE.MathUtils.clamp(1.2 - this.countdownTimer / 3.2, 0.25, 1.0);
+      r.rig.bodyGroup.rotation.x = 0.16 * urgency + Math.sin(t * 0.5) * 0.05;
+      r.rig.bodyGroup.rotation.z = Math.sin(t) * 0.1 * urgency;
+      r.rig.bodyGroup.position.y = r.rig.baseBodyY * (1 - 0.12 * urgency) + Math.abs(Math.sin(t)) * 0.04;
+      r.rig.headGroup.rotation.x = -0.18 * urgency;
+      r.rig.headGroup.rotation.y = Math.sin(t * 0.35) * 0.14;
+      r.rig.legs.forEach((leg, i) => {
+        leg.rotation.x = Math.sin(t * 1.4 + i * Math.PI) * 0.52 * urgency;
+      });
+      const isWinged = r.spec.gait === 'waddle' || r.spec.gait === 'owl' || r.spec.gait === 'penguin';
+      if (isWinged) {
+        const wFlap = 0.36 + Math.sin(t * 1.5) * 0.36 * urgency;
+        if (r.rig.extras[0]) r.rig.extras[0].rotation.z = -wFlap;
+        if (r.rig.extras[1]) r.rig.extras[1].rotation.z = wFlap;
+      }
+      this.animateLivingDetails(r, 0.85);
       this.animateHonkRing(r);
     }
 
@@ -2744,6 +2829,66 @@ export class RaceEngine {
           if (r.mudTimer > 0) topSpd *= r.spec.uphillImmune ? 0.86 : 0.6;
           else if (onGrass) topSpd *= 0.85;
         }
+
+        // Authentic Diverse Road Conditions: Tri-Modal Swim/Glide/Dry-Bridge Crossings, Washboard Bumps & Crosswinds!
+        r.inWater =
+          onShortcutCorridor && scProj !== null && (scProj.corridor.kind === 'river_dive' || scProj.corridor.kind === 'mud_geyser');
+        for (const zone of this.track.roadZones) {
+          if (proj.s < zone.sStart || proj.s > zone.sEnd) continue;
+          if (zone.kind === 'tri_crossing') {
+            const bSide = zone.bridgeSide ?? 1;
+            const onDryBridge = bSide > 0 ? proj.lateral > 1.85 : proj.lateral < -1.85;
+            if (r.yOffset > 0.45) {
+              // 🪽 Aerial Glide Route: flyers & jumpers soar across the crossing with high aerial efficiency!
+              if (r.spec.canGlide || r.spec.canDoubleJump) {
+                topSpd += 5.2;
+              }
+            } else if (!onDryBridge) {
+              r.inWater = true;
+              // 🌊 Swim-Direct Water Channel: swimmers surge (+25%), land animals wade slower (-20%)!
+              if (Math.random() < dt * 16) {
+                this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.16, 0)), 'splash', 1);
+              }
+              if (r.spec.lovesWater) {
+                topSpd += 5.4;
+                r.stamina = Math.min(r.spec.maxStamina, r.stamina + dt * 16);
+                if (r.playerSlot > 0 && r.laneFeedbackCd <= 0) {
+                  r.laneFeedbackCd = 3.2;
+                  this.cb.onWhisper(`🌊 ${r.spec.name}顺水疾游！比陆路绕行快出一大截!!`);
+                }
+              } else if (!immuneToSlow) {
+                topSpd *= 0.78;
+                if (r.playerSlot > 0 && r.laneFeedbackCd <= 0) {
+                  r.laneFeedbackCd = 3.4;
+                  this.cb.onWhisper(`💦 浅滩涉水变慢！陆地动物走旁边木桥或冲跳台滑翔更快！`);
+                }
+              }
+            }
+          } else if (zone.kind === 'washboard' && r.yOffset < 0.25) {
+            // Corrugated Harvest / Dune Washboard Bumps: bouncy suspension & rumble!
+            const wavePhase = Math.sin(proj.s * 1.9);
+            if (wavePhase > 0.65 && r.yOffset <= 0.05 && r.speed > 7) {
+              r.vy = Math.max(r.vy, 3.2);
+              if (Math.random() < 0.35) {
+                this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.12, 0)), 'crumbs', 1);
+              }
+            }
+            if (!r.spec.uphillImmune && !immuneToSlow) topSpd *= 0.91;
+          } else if (zone.kind === 'crosswind') {
+            // Sideways Sea-Breeze / Mountain / Sakura Crosswind pushing racers laterally!
+            const wDir = zone.windDir ?? 1;
+            const push = r.spec.uphillImmune ? 2.6 : r.gliding ? 7.4 : 5.2;
+            r.lateralVel += wDir * push * dt;
+          }
+        }
+
+        // Authentic Steep-Slope Physics (thrilling downhill surge vs real uphill effort!)
+        if (slopeSin < -0.05) {
+          topSpd += Math.min(5.6, -slopeSin * 16.5);
+        } else if (slopeSin > 0.06 && !r.spec.uphillImmune && !immuneToSlow) {
+          topSpd *= Math.max(0.82, 1 - slopeSin * 0.68);
+        }
+
         if (r.pantTimer > 0) topSpd *= 0.66;
 
         if (isDiving) {
@@ -3003,6 +3148,40 @@ export class RaceEngine {
         }
       } else {
         r.pos.y = finalProj.frame.y;
+      }
+
+      // Sloped Wooden Stunt Jump Ramps (`飞跃跳台`): smooth climb up wedge + thrilling launch at the lip!
+      for (const ramp of this.track.stuntRamps) {
+        const dx = r.pos.x - ramp.pos.x;
+        const dz = r.pos.z - ramp.pos.z;
+        const along = dx * ramp.tangent.x + dz * ramp.tangent.z;
+        const lat = dx * ramp.right.x + dz * ramp.right.z;
+        if (Math.abs(lat) <= ramp.halfWidth + 0.35 && along >= -ramp.length * 0.52 && along <= ramp.length * 0.56) {
+          const frac = THREE.MathUtils.clamp((along + ramp.length * 0.5) / ramp.length, 0, 1);
+          const rampY = ramp.pos.y + (frac * frac * 0.65 + frac * 0.35) * ramp.height;
+          if (r.pos.y + r.yOffset <= rampY + 0.65) {
+            r.pos.y = Math.max(r.pos.y, rampY);
+            r.slopePitch = -0.32;
+            if (frac >= 0.78 && r.speed > 7.5 && r.vy < ramp.launchVy * 0.65) {
+              const glideBonus = r.spec.canGlide ? 1.8 : 0;
+              r.vy = (this.track.theme.lowGravity ? ramp.launchVy * 1.1 : ramp.launchVy) + glideBonus;
+              r.speed = Math.max(r.speed, r.spec.topSpeed + 4.4);
+              r.squashY = 1.3;
+              r.airborneFromRamp = true;
+              r.trickReady = true;
+              audio.playSpringBoing();
+              this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.35, 0)), 'confetti', 12);
+              if (r.playerSlot > 0 && r.laneFeedbackCd <= 0) {
+                r.laneFeedbackCd = 2.6;
+                this.cb.onWhisper(
+                  r.spec.canGlide
+                    ? `🪽 ${r.spec.name}冲上飞跃跳台！长按 Space 滑翔飞跃全程!!`
+                    : `🚀 飞跃跳台起飞！空中按 Space 耍翻滚特技落地加速!!`,
+                );
+              }
+            }
+          }
+        }
       }
 
       // Vertical Jump, Sakura Sky Low-Gravity, Goose Gliding, Squash Landing & Input Buffering!
@@ -3515,6 +3694,24 @@ export class RaceEngine {
     }
     for (const bp of this.track.boostPads) {
       if (bp.pos.distanceTo(r.pos) < 9.5) desiredLat = bp.lateral;
+    }
+
+    // Smart AI Tri-Modal Crossing & Chicane Island routing (swimmers -> water, gliders -> ramp, land -> dry bridge!)
+    for (const zone of this.track.roadZones) {
+      let dAhead = zone.sStart - r.trackS;
+      if (dAhead < -this.track.totalLength * 0.5) dAhead += this.track.totalLength;
+      if (dAhead > this.track.totalLength * 0.5) dAhead -= this.track.totalLength;
+      const insideZone = r.trackS >= zone.sStart - 4 && r.trackS <= zone.sEnd + 2;
+      if (zone.kind === 'tri_crossing' && (insideZone || (dAhead > -4 && dAhead < 28))) {
+        const bSide = zone.bridgeSide ?? 1;
+        if (r.spec.lovesWater || r.spec.canGlide) {
+          desiredLat = -bSide * 2.75; // Aim straight for swim channel or launch ramp!
+        } else {
+          desiredLat = bSide * 4.75; // Land sprinters take the raised dry wooden side-bridge!
+        }
+      } else if (zone.kind === 'chicane_island' && (insideZone || (dAhead > -2 && dAhead < 24))) {
+        desiredLat = currentLat >= 0 ? 4.85 : -4.85;
+      }
     }
 
     const targetPt = overrideTargetPt ?? lookF.point.clone().addScaledVector(lookF.right, desiredLat);
@@ -6006,91 +6203,195 @@ export class RaceEngine {
     rig.root.rotation.y = r.yaw + carveSlipYaw + spinExtra;
 
     const spdRatio = r.bubbleTimer > 0 ? 1.6 : Math.min(1.5, Math.abs(r.speed) / 14);
+    const isIdleStanding = spdRatio < 0.08 && r.yOffset <= 0.08 && !isDiving && !r.finished && r.spinTimer <= 0 && r.bubbleTimer <= 0;
+    const isSwimming = r.inWater && r.yOffset <= 0.25 && !isDiving;
+    const isTurboSlap = r.spurTimer > 0 && r.slapCombo > 0 && !isDiving && r.yOffset <= 0.2;
+    const isMunching = r.staminaHealFlash > 0.05;
+    const honkFrac = r.honkAnim > 0 ? Math.sin(Math.min(1, r.honkAnim / 0.45) * Math.PI) : 0;
     const walkDir = r.speed < -0.25 ? -1 : 1;
-    r.walkPhase += walkDir * dt * (4.2 + spdRatio * (isCarving ? 26 : r.spec.gait === 'penguin' ? 25 : 20));
+    r.walkPhase +=
+      walkDir *
+      dt *
+      (4.2 + spdRatio * (isCarving ? 26 : isTurboSlap ? 28 + r.slapCombo * 1.6 : isSwimming ? 23 : r.spec.gait === 'penguin' ? 25 : 20));
     const gait = r.spec.gait;
 
+    // 1. Expressive Body Pitch (Front/Back Roll, Barrel Tricks, Belly Slide, Turbo Naruto-Lean, Swimming Buoyancy, Victory Sway!)
     if (r.spec.id === 'pig' && r.skillActiveTimer > 0) {
       rig.bodyGroup.rotation.x += dt * 16;
     } else if (r.flipTimer > 0) {
-      rig.bodyGroup.rotation.x = (1 - r.flipTimer / 0.65) * Math.PI * 2;
+      const fp = 1 - r.flipTimer / 0.65;
+      if (isWinged) {
+        // Winged species perform a sleek aerial BARREL ROLL!
+        rig.bodyGroup.rotation.x += (-0.18 - rig.bodyGroup.rotation.x) * Math.min(1, dt * 12);
+        rig.bodyGroup.rotation.z = fp * Math.PI * 2;
+      } else if (gait === 'hop' || r.spec.id === 'cat' || r.spec.id === 'fox') {
+        // Agile species perform a flashy BACKFLIP!
+        rig.bodyGroup.rotation.x = -fp * Math.PI * 2;
+      } else {
+        // Heavy/quadruped species perform a comedic FRONT SOMERSAULT!
+        rig.bodyGroup.rotation.x = fp * Math.PI * 2;
+      }
     } else if (isDiving) {
       // Hilarious penguin-style flat belly slide!!
       rig.bodyGroup.rotation.x += (1.16 - rig.bodyGroup.rotation.x) * Math.min(1, dt * 18);
     } else if (r.bubbleTimer > 0) {
-      rig.bodyGroup.rotation.x = Math.sin(this.elapsed * 9) * 0.35;
+      rig.bodyGroup.rotation.x = Math.sin(this.elapsed * 11) * 0.42;
+    } else if (r.spinTimer > 0) {
+      // Dizzy wobbly stumble tilt!
+      rig.bodyGroup.rotation.x = Math.sin(this.elapsed * 16) * 0.28;
     } else if (r.pantTimer > 0) {
       rig.bodyGroup.rotation.x = 0.24 + Math.sin(this.elapsed * 14) * 0.14;
     } else if (r.spec.id === 'bull' && r.skillActiveTimer > 0) {
       // Fierce lowered-horns matador charge posture!
       rig.bodyGroup.rotation.x += (0.34 - rig.bodyGroup.rotation.x) * Math.min(1, dt * 14);
+    } else if (isSwimming) {
+      // Buoyant water-treading pitch (swimmers sleek speedboat tilt, land animals doggy-paddle bob!)
+      const swimPitch = r.spec.lovesWater ? -0.14 + Math.sin(this.elapsed * 8) * 0.08 : -0.26 + Math.sin(this.elapsed * 13) * 0.14;
+      rig.bodyGroup.rotation.x += (swimPitch - rig.bodyGroup.rotation.x) * Math.min(1, dt * 12);
+    } else if (r.finished) {
+      // Joyful Victory Celebration Bow & Hop!
+      rig.bodyGroup.rotation.x += (Math.sin(this.elapsed * 9.5) * 0.18 - rig.bodyGroup.rotation.x) * Math.min(1, dt * 12);
     } else {
-      const airPitch = THREE.MathUtils.clamp(-r.vy * 0.032, -0.38, 0.38);
+      const airPitch = THREE.MathUtils.clamp(-r.vy * 0.034, -0.42, 0.42);
       const carvePitch = isCarving ? 0.16 : 0;
+      const turboLean = isTurboSlap ? 0.14 + Math.min(0.18, r.slapCombo * 0.032) : 0;
+      const honkChest = honkFrac > 0 ? -0.16 * honkFrac : 0;
       // Expressive spine gallop/hop pitch flex while sprinting!
       const gallopFlex =
         r.yOffset <= 0.12 && spdRatio > 0.2
           ? gait === 'hop'
-            ? Math.sin(r.walkPhase) * 0.22 * spdRatio
+            ? Math.sin(r.walkPhase) * 0.24 * spdRatio
             : gait === 'quadruped'
-              ? Math.sin(r.walkPhase) * 0.085 * spdRatio
-              : 0
+              ? Math.sin(r.walkPhase) * 0.1 * spdRatio
+              : Math.sin(r.walkPhase * 2) * 0.045 * spdRatio
           : 0;
-      const targetPitch = r.yOffset > 0.15 ? airPitch : r.slopePitch + carvePitch + gallopFlex + airPitch * 0.4;
+      const targetPitch =
+        r.yOffset > 0.15 ? airPitch : r.slopePitch + carvePitch + turboLean + honkChest + gallopFlex + airPitch * 0.4;
       rig.bodyGroup.rotation.x += (targetPitch - rig.bodyGroup.rotation.x) * Math.min(1, dt * 16);
     }
 
-    // Expressive Head Look-Into-Turn Anticipation + Chin-up Belly Slide + Tired Pant Droop!
-    const targetHeadPitch = isDiving
-      ? -0.74
-      : r.pantTimer > 0
-        ? 0.32 + Math.sin(this.elapsed * 14) * 0.12
-        : isCarving
-          ? -0.14
-          : r.yOffset > 0.25
-            ? -0.16
-            : Math.sin(r.walkPhase) * 0.06 * spdRatio;
+    // 2. Expressive Head Animation: Honk Neck-Stretch, Apple Munching, Curious Idle Tilt, Dizzy Wobble & Turn Look!
+    const idleCycle = (this.elapsed + r.walkPhase) % 5.6;
+    const idleTilt = isIdleStanding && idleCycle > 1.4 && idleCycle < 3.4 ? Math.sin((idleCycle - 1.4) * 1.6) : 0;
+    const munchBob = isMunching ? Math.sin(this.elapsed * 30) * 0.26 : 0;
+    const targetHeadPitch =
+      honkFrac > 0
+        ? -0.44 * honkFrac // Classic Untitled-Goose proud skyward HONK stretch!
+        : isDiving
+          ? -0.74
+          : r.spinTimer > 0 || r.bubbleTimer > 0
+            ? Math.sin(this.elapsed * 18) * 0.34
+            : r.pantTimer > 0
+              ? 0.34 + Math.sin(this.elapsed * 14) * 0.14
+              : isSwimming
+                ? -0.24 + Math.sin(this.elapsed * 10) * 0.08
+                : isTurboSlap
+                  ? -0.16 + Math.sin(r.walkPhase * 1.5) * 0.1 + munchBob
+                  : isCarving
+                    ? -0.14
+                    : r.yOffset > 0.25
+                      ? -0.18
+                      : Math.sin(r.walkPhase) * 0.07 * spdRatio + munchBob;
     rig.headGroup.rotation.x += (targetHeadPitch - rig.headGroup.rotation.x) * Math.min(1, dt * 16);
-    const targetHeadYaw = isCarving
-      ? carveDir * (isWinged ? 0.38 : 0.28)
-      : steer * 0.32;
+
+    const targetHeadYaw =
+      r.spinTimer > 0
+        ? Math.cos(this.elapsed * 16) * 0.55
+        : r.finished
+          ? Math.sin(this.elapsed * 7.5) * 0.45
+          : isIdleStanding
+            ? idleTilt * 0.36 + Math.sin(this.elapsed * 1.7) * 0.16
+            : isTurboSlap && r.slapCombo >= 4
+              ? steer * 0.32 + Math.sin(this.elapsed * 18) * 0.16 // Hyped high-combo head-shake!
+              : isCarving
+                ? carveDir * (isWinged ? 0.38 : 0.28)
+                : steer * 0.34;
     rig.headGroup.rotation.y += (targetHeadYaw - rig.headGroup.rotation.y) * Math.min(1, dt * 14);
 
-    // Coordinate sign check: turning LEFT (steer > 0, carveDir = +1) leans top toward +X => NEGATIVE rotation.z!
-    const corgiWiggle = r.spec.id === 'corgi' && r.skillActiveTimer > 0 ? Math.sin(this.elapsed * 28) * 0.35 : 0;
-    const waddleRoll =
-      !isDiving && !isCarving && r.yOffset <= 0.12 && (gait === 'waddle' || gait === 'penguin')
-        ? Math.sin(r.walkPhase) * (gait === 'penguin' ? 0.18 : 0.12) * spdRatio
-        : 0;
-    const carveLean = isCarving
-      ? -carveDir * (isWinged ? 0.64 : gait === 'hop' ? 0.54 : 0.46)
-      : -steer * 0.26;
-    const targetLean = carveLean + corgiWiggle + waddleRoll;
-    rig.bodyGroup.rotation.z += (targetLean - rig.bodyGroup.rotation.z) * Math.min(1, dt * 14);
+    const targetHeadRoll =
+      r.spinTimer > 0
+        ? Math.sin(this.elapsed * 18) * 0.42
+        : isIdleStanding
+          ? idleTilt * 0.24
+          : isMunching
+            ? Math.sin(this.elapsed * 20) * 0.16
+            : r.finished
+              ? Math.sin(this.elapsed * 9.5) * 0.22
+              : -steer * 0.12;
+    rig.headGroup.rotation.z += (targetHeadRoll - rig.headGroup.rotation.z) * Math.min(1, dt * 12);
 
-    // Species-Tailored Articulated Limb Animation (Gallop / Hop / Waddle / Penguin Paddle / Owl Perch!)
-    const sw = Math.sin(r.walkPhase) * (0.2 + spdRatio * 0.78);
+    // 3. Body Bank / Waddle Roll / Glide Soar / Victory Sway!
+    if (!(r.flipTimer > 0 && isWinged)) {
+      const corgiWiggle = r.spec.id === 'corgi' && r.skillActiveTimer > 0 ? Math.sin(this.elapsed * 28) * 0.35 : 0;
+      const waddleRoll =
+        !isDiving && !isCarving && r.yOffset <= 0.12 && (gait === 'waddle' || gait === 'penguin')
+          ? Math.sin(r.walkPhase) * (gait === 'penguin' ? 0.2 : 0.14) * spdRatio
+          : 0;
+      const swimRoll = isSwimming ? Math.sin(this.elapsed * 9 + r.walkPhase * 0.3) * 0.16 : 0;
+      const glideSway = r.gliding ? Math.sin(this.elapsed * 5.2) * 0.14 - steer * 0.34 : 0;
+      const victorySway = r.finished ? Math.sin(this.elapsed * 9.5) * 0.22 : 0;
+      const carveLean = isCarving
+        ? -carveDir * (isWinged ? 0.64 : gait === 'hop' ? 0.54 : 0.46)
+        : -steer * 0.28;
+      const targetLean = carveLean + corgiWiggle + waddleRoll + swimRoll + glideSway + victorySway;
+      rig.bodyGroup.rotation.z += (targetLean - rig.bodyGroup.rotation.z) * Math.min(1, dt * 14);
+    }
+
+    // 4. Species-Tailored Articulated Limb Animation (Swim Paddle, Bubble Panic, Victory Kick, Turbo Gallop, Idle Shift!)
+    const sw = Math.sin(r.walkPhase) * (0.2 + spdRatio * (isTurboSlap ? 0.96 : 0.78));
     rig.legs.forEach((leg, i) => {
+      if (r.bubbleTimer > 0 || r.spinTimer > 0) {
+        // Frantic hilarious mid-air bicycle kicking!!
+        leg.rotation.x = Math.sin(this.elapsed * 30 + i * 2.1) * 1.15;
+        leg.rotation.z = Math.cos(this.elapsed * 22 + i) * 0.32;
+        return;
+      }
       if (isDiving) {
         leg.rotation.x = -1.2 + Math.sin(this.elapsed * 32 + i * 2.2) * 0.36;
+        leg.rotation.z = 0;
+        return;
+      }
+      if (r.finished) {
+        // Happy celebratory stepping dance!
+        leg.rotation.x = Math.sin(this.elapsed * 14 + i * Math.PI) * 0.62;
+        leg.rotation.z = (i % 2 === 0 ? -1 : 1) * 0.14;
+        return;
+      }
+      if (r.gliding) {
+        // Sleek tucked-back aerial landing gear!
+        leg.rotation.x = -0.82 + Math.sin(this.elapsed * 8 + i) * 0.1;
         leg.rotation.z = 0;
         return;
       }
       if (r.yOffset > 0.25) {
         // Dynamic mid-air tuck / stretch legs (super readable jump silhouette!)
         const isFront = i < 2;
-        leg.rotation.x = r.vy > 0 ? (isFront ? -0.58 : 0.68) : (isFront ? 0.45 : -0.35);
+        leg.rotation.x = r.vy > 0 ? (isFront ? -0.62 : 0.72) : isFront ? 0.48 : -0.38;
+        leg.rotation.z = 0;
+        return;
+      }
+      if (isSwimming) {
+        // Rhythmic webbed-foot flutter kick / doggy-paddle swimming!
+        const swimRate = r.spec.lovesWater ? 18 : 24;
+        leg.rotation.x = -0.45 + Math.sin(this.elapsed * swimRate + i * Math.PI) * 0.85;
+        leg.rotation.z = (i % 2 === 0 ? -1 : 1) * 0.22;
+        return;
+      }
+      if (isIdleStanding) {
+        // Subtle living weight-shift foot tap instead of frozen statue!
+        const tapBeat = idleCycle > 4.0 && idleCycle < 5.2 ? Math.sin(this.elapsed * 11 + i * Math.PI) * 0.28 : 0;
+        leg.rotation.x += (tapBeat - leg.rotation.x) * Math.min(1, dt * 10);
         leg.rotation.z = 0;
         return;
       }
       if (gait === 'hop' && rig.legs.length === 4) {
         // Synchronized front-pair & hind-pair spring bounding!
         const isFront = i < 2;
-        leg.rotation.x = isFront ? sw * 0.95 : -sw * 1.15;
+        leg.rotation.x = isFront ? sw * 0.98 : -sw * 1.18;
       } else if (gait === 'quadruped' && rig.legs.length === 4) {
         // Realistic bounding gallop phase at sprint speeds!
         const phaseOff = i === 0 ? 0 : i === 1 ? 0.55 : i === 2 ? Math.PI : Math.PI + 0.55;
-        leg.rotation.x = Math.sin(r.walkPhase + phaseOff) * (0.24 + spdRatio * 0.78);
+        leg.rotation.x = Math.sin(r.walkPhase + phaseOff) * (0.24 + spdRatio * (isTurboSlap ? 0.98 : 0.8));
       } else {
         const sign = i % 2 === 0 ? 1 : -1;
         leg.rotation.x = sw * sign;
@@ -6098,9 +6399,13 @@ export class RaceEngine {
       leg.rotation.z = isCarving ? carveDir * 0.28 : 0;
     });
 
-    // Expressive Wings / Ears / Flippers by species archetype!
+    // 5. Expressive Wings / Ears / Flippers: Honk Wing-Flare, Turbo Flap, Idle Stretch, Victory Wave!
     if (isWinged || gait === 'penguin') {
-      if (isCarving && isWinged) {
+      if (r.finished) {
+        // Alternating celebratory wing-waving cheer!!
+        if (rig.extras[0]) rig.extras[0].rotation.z = -(0.85 + Math.sin(this.elapsed * 13) * 0.52);
+        if (rig.extras[1]) rig.extras[1].rotation.z = 0.85 + Math.sin(this.elapsed * 13 + Math.PI) * 0.52;
+      } else if (isCarving && isWinged) {
         const outerFlap = 1.1 + Math.sin(this.elapsed * 28) * 0.42;
         const innerRudder = 0.85;
         if (carveDir > 0) {
@@ -6111,38 +6416,63 @@ export class RaceEngine {
           if (rig.extras[1]) rig.extras[1].rotation.z = outerFlap;
         }
       } else {
-        const flap = r.gliding
-          ? 1.18 + Math.sin(this.elapsed * 22) * 0.26
-          : isDiving
-            ? 0.95 + Math.sin(this.elapsed * 22) * 0.16
-            : r.chiliTimer > 0 || r.feverTimer > 0 || r.boostTimer > 0 || r.skillActiveTimer > 0 || r.yOffset > 0.2
-              ? 0.62 + Math.sin(r.walkPhase * 1.3) * 0.46
-              : gait === 'penguin'
-                ? 0.34 + Math.sin(r.walkPhase) * 0.22 * spdRatio
-                : 0.14 + spdRatio * 0.22;
+        const idleStretch = isIdleStanding && idleCycle > 3.6 && idleCycle < 4.7 ? 0.55 + Math.sin(this.elapsed * 14) * 0.35 : 0;
+        const flap =
+          honkFrac > 0
+            ? 1.12 * honkFrac + Math.sin(this.elapsed * 26) * 0.28 // Wide Untitled-Goose HONK wing spread!!
+            : r.bubbleTimer > 0 || r.spinTimer > 0
+              ? 0.95 + Math.sin(this.elapsed * 32) * 0.55
+              : r.gliding
+                ? 1.2 + Math.sin(this.elapsed * 20) * 0.24
+                : isDiving
+                  ? 0.95 + Math.sin(this.elapsed * 22) * 0.16
+                  : isTurboSlap
+                    ? 0.72 + Math.sin(this.elapsed * (24 + r.slapCombo * 3)) * 0.54 // Furious slap-sprint flapping!
+                    : isSwimming
+                      ? 0.48 + Math.sin(this.elapsed * 14) * 0.3
+                      : r.chiliTimer > 0 || r.feverTimer > 0 || r.boostTimer > 0 || r.skillActiveTimer > 0 || r.yOffset > 0.2
+                        ? 0.68 + Math.sin(r.walkPhase * 1.35) * 0.48
+                        : idleStretch > 0
+                          ? idleStretch
+                          : gait === 'penguin'
+                            ? 0.36 + Math.sin(r.walkPhase) * 0.24 * spdRatio
+                            : 0.16 + spdRatio * 0.24 + Math.sin(r.walkPhase) * 0.08 * spdRatio;
         if (rig.extras[0]) rig.extras[0].rotation.z = -flap;
         if (rig.extras[1]) rig.extras[1].rotation.z = flap;
       }
     } else if (r.spec.id === 'bunny') {
-      const earBob = isDiving ? 0.55 : Math.sin(r.walkPhase) * 0.28 * spdRatio + (r.yOffset > 0.1 ? 0.38 : 0);
-      rig.extras.forEach((e) => {
+      const earBob =
+        isDiving
+          ? 0.62
+          : isTurboSlap
+            ? 0.48 + Math.sin(r.walkPhase * 1.5) * 0.26
+            : Math.sin(r.walkPhase) * 0.3 * spdRatio + (r.yOffset > 0.1 ? 0.42 : 0) + (isMunching ? 0.22 : 0);
+      rig.extras.forEach((e, idx) => {
         e.rotation.x = -earBob;
-        e.rotation.z = isCarving ? carveDir * 0.46 : -steer * 0.24;
+        e.rotation.z = (isCarving ? carveDir * 0.46 : -steer * 0.24) + (isIdleStanding ? (idx === 0 ? 1 : -1) * idleTilt * 0.18 : 0);
       });
     } else {
       rig.extras.forEach((e, idx) => {
-        const baseZ = (idx === 0 ? 1 : -1) * (0.18 + Math.sin(r.walkPhase) * 0.14 * spdRatio);
-        e.rotation.z = baseZ + (isCarving ? carveDir * 0.28 : -steer * 0.12);
+        const perk = (isTurboSlap || isMunching || honkFrac > 0 ? 0.34 : 0.18) + Math.sin(r.walkPhase) * 0.16 * spdRatio;
+        const baseZ = (idx === 0 ? 1 : -1) * perk;
+        e.rotation.z = baseZ + (isCarving ? carveDir * 0.28 : -steer * 0.14);
       });
     }
 
     // Exact Species Base Ground Height (`rig.baseBodyY`) so EVERY animal's feet sit flush on the road!
     const standingY = rig.baseBodyY;
-    const baseBodyY = isDiving ? Math.max(0.24, standingY * 0.58) : isCarving ? standingY * 0.84 : standingY;
-    const finishDance = r.finished ? Math.abs(Math.sin(this.elapsed * 9.5 + r.walkPhase)) * 0.26 : 0;
-    const bounceY = isDiving
+    const baseBodyY = isDiving
+      ? Math.max(0.24, standingY * 0.58)
+      : isSwimming
+        ? Math.max(0.26, standingY * 0.72) + Math.sin(this.elapsed * 9) * 0.055
+        : isCarving
+          ? standingY * 0.84
+          : standingY;
+    const finishDance = r.finished ? Math.abs(Math.sin(this.elapsed * 9.5 + r.walkPhase)) * 0.28 : 0;
+    const idleBreath = isIdleStanding ? Math.sin(this.elapsed * 3.0 + r.walkPhase) * 0.022 : 0;
+    const bounceY = isDiving || isSwimming
       ? 0
-      : finishDance + Math.abs(Math.sin(r.walkPhase)) * (gait === 'hop' ? 0.14 : 0.085) * spdRatio;
+      : finishDance + idleBreath + Math.abs(Math.sin(r.walkPhase)) * (gait === 'hop' ? 0.16 : isTurboSlap ? 0.115 : 0.088) * spdRatio;
     rig.bodyGroup.position.y += (baseBodyY + bounceY - rig.bodyGroup.position.y) * Math.min(1, dt * 18);
     rig.boostTrail.visible =
       r.chiliTimer > 0 ||
@@ -6165,21 +6495,24 @@ export class RaceEngine {
 
   private animateLivingDetails(r: RacerState, spdRatio: number): void {
     const rig = r.rig;
-    // Periodic adorable natural eye blinking every ~3.6 seconds!
+    // Periodic adorable natural eye blinking every ~3.6 seconds (or joyful squint while munching/honking!)
     const blinkCycle = (this.elapsed + r.walkPhase * 0.7) % 3.8;
-    const blinkScaleY = blinkCycle > 3.66 ? 0.14 : 1.0;
+    const happySquint = r.staminaHealFlash > 0.1 || r.honkAnim > 0.12;
+    const blinkScaleY = happySquint ? 0.42 : blinkCycle > 3.66 ? 0.14 : 1.0;
     for (const eye of rig.eyes) {
       eye.scale.y = blinkScaleY;
     }
-    // Happy wagging Corgi / Piglet / Bunny / Sheep tail!
+    // Happy wagging Corgi / Piglet / Bunny / Sheep tail (helicopter speed when eating apples or finishing!)
     if (rig.tailPivot) {
-      const wagRate = 7.5 + spdRatio * 9.0;
-      rig.tailPivot.rotation.y = Math.sin(this.elapsed * wagRate + r.walkPhase) * (0.28 + spdRatio * 0.16);
-      rig.tailPivot.rotation.x = Math.sin(this.elapsed * wagRate * 0.5) * 0.12;
+      const excited = r.staminaHealFlash > 0.05 || r.finished || r.slapCombo >= 2;
+      const wagRate = excited ? 18.0 : 7.5 + spdRatio * 9.0;
+      const wagAmp = excited ? 0.52 : 0.28 + spdRatio * 0.16;
+      rig.tailPivot.rotation.y = Math.sin(this.elapsed * wagRate + r.walkPhase) * wagAmp;
+      rig.tailPivot.rotation.x = Math.sin(this.elapsed * wagRate * 0.5) * (excited ? 0.2 : 0.12);
     }
     // Wind-fluttering Goose scarf tails!
     if (rig.scarfPivot) {
-      const flutter = 6.5 + spdRatio * 14.0;
+      const flutter = 6.5 + spdRatio * 14.0 + (r.spurTimer > 0 ? 6.0 : 0);
       rig.scarfPivot.rotation.x = 0.08 + spdRatio * 0.24 + Math.sin(this.elapsed * flutter) * 0.14;
       rig.scarfPivot.rotation.y = Math.cos(this.elapsed * flutter * 0.7) * 0.12;
     }

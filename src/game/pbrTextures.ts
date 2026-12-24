@@ -744,13 +744,13 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
         const hv = 0.52 + stoneMask * 0.22 + grain * 0.14 + macroWarm * 0.08;
         h[y * S + x] = hv;
 
-        const warmTint = (jitter - 0.5) * 8 + (macroWarm - 0.5) * 9;
-        const jointBlend = 0.92 + stoneMask * 0.08;
-        // Creamy sunlit Untitled-Goose-Game Cotswold ivory-sandstone lane (healing, calm, cozy!)
-        const rBase = (232 + warmTint + grain * 8) * jointBlend;
-        const gBase = (222 + warmTint * 0.88 + grain * 7) * jointBlend;
-        const bBase = (200 + warmTint * 0.72 + grain * 6) * jointBlend;
-        const shade = shoulderDark * (0.96 + laneWear);
+        const warmTint = (jitter - 0.5) * 10 + (macroWarm - 0.5) * 11;
+        const jointBlend = 0.89 + stoneMask * 0.11;
+        // Grounded warm Cotswold biscuit-sandstone lane (rich & cozy — ZERO bleached white glare!)
+        const rBase = (196 + warmTint + grain * 10) * jointBlend;
+        const gBase = (182 + warmTint * 0.88 + grain * 9) * jointBlend;
+        const bBase = (154 + warmTint * 0.72 + grain * 7) * jointBlend;
+        const shade = shoulderDark * (0.94 + laneWear);
         cImg.data[idx] = Math.min(255, Math.max(0, Math.round(rBase * shade)));
         cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gBase * shade)));
         cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bBase * shade)));
@@ -839,12 +839,12 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
         const hv = Math.min(1.0, macro * 0.36 + clod * 0.42 + grit * 0.22 + isPebble * 0.26);
         h[y * S + x] = hv;
 
-        // Warm cozy storybook garden loam (`#6d5239`..`#957555`): rich soil underfoot without harsh black mud!
+        // Rich warm garden loam (`#5c432c`..`#826142`): unmistakable earthy soil underfoot!
         const warmShift = themeId === 'autumn_farm' ? 1.07 : 1.0;
-        const shade = 0.78 + hv * 0.44;
-        const rSoil = (128 * warmShift * shade) + isPebble * 48;
-        const gSoil = (98 * shade) + isPebble * 42;
-        const bSoil = (68 * shade) + isPebble * 32;
+        const shade = 0.74 + hv * 0.44;
+        const rSoil = (112 * warmShift * shade) + isPebble * 44;
+        const gSoil = (84 * shade) + isPebble * 38;
+        const bSoil = (56 * shade) + isPebble * 28;
         cImg.data[idx] = Math.min(255, Math.max(0, Math.round(rSoil)));
         cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gSoil)));
         cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bSoil)));

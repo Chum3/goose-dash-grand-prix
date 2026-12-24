@@ -1901,7 +1901,703 @@ body,
 }
 
 .rc-keybar.faded {
-  opacity: 0.08;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ==================== CALM UNTITLED-GOOSE-GAME MINIMALIST IN-RACE HUD ==================== */
+/* Quiets competing loud arcade widgets so your eyes stay effortlessly on your animal & the scenic track! */
+#rc-hud-1p .rc-track-chip {
+  display: none !important;
+}
+
+#rc-hud-1p .rc-rank-num {
+  font-size: 46px;
+  -webkit-text-stroke: 5px #fbf7ee;
+  filter: drop-shadow(0 3px 6px rgba(38, 48, 42, 0.24));
+}
+
+#rc-hud-1p .rc-lap-ribbon {
+  background: rgba(251, 247, 238, 0.86);
+  border: 2px solid rgba(255, 253, 248, 0.92);
+  box-shadow: 0 3px 10px rgba(34, 44, 38, 0.14);
+}
+
+#rc-hud-1p .rc-item-orb.empty {
+  opacity: 0.44;
+  transform: translateX(-50%) scale(0.84);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+#rc-hud-1p .rc-item-orb.filled-pop {
+  opacity: 0.98;
+  transform: translateX(-50%) scale(0.95);
+}
+
+#rc-hud-1p .rc-top-right {
+  opacity: 0.78;
+  transition: opacity 0.2s ease;
+}
+
+#rc-hud-1p .rc-top-right:hover {
+  opacity: 1;
+}
+
+#rc-hud-1p .rc-skill-pill {
+  background: linear-gradient(180deg, rgba(218, 114, 92, 0.9) 0%, rgba(196, 90, 70, 0.92) 100%);
+  border: 2px solid rgba(255, 253, 248, 0.86);
+  box-shadow: 0 3px 10px rgba(42, 30, 24, 0.2);
+}
+
+#rc-hud-1p .rc-dive-pill {
+  background: linear-gradient(180deg, rgba(102, 160, 192, 0.88) 0%, rgba(78, 134, 168, 0.9) 100%);
+  border: 2px solid rgba(255, 253, 248, 0.86);
+  box-shadow: 0 3px 10px rgba(24, 42, 54, 0.2);
+}
+
+#rc-hud-1p .rc-tach-pod {
+  background: rgba(36, 46, 42, 0.68);
+  border: 2px solid rgba(251, 247, 238, 0.78);
+  box-shadow: 0 4px 14px rgba(24, 34, 28, 0.2);
+}
+
+#rc-hud-1p .rc-minimap {
+  background: rgba(34, 46, 42, 0.58);
+  border: 2px solid rgba(251, 247, 238, 0.78);
+  box-shadow: 0 4px 14px rgba(24, 34, 28, 0.18);
+}
+
+/* Fix mobile & tablet top-right overlap: whenever minimap moves to top-right (<= 960px / coarse touch),
+   keep .rc-standings strictly BELOW the minimap and hide tiny clipped minimap legend! */
+@media (max-width: 960px), (pointer: coarse) {
+  .rc-minimap {
+    top: calc(46px + env(safe-area-inset-top)) !important;
+    right: 10px !important;
+    bottom: auto !important;
+    width: 72px !important;
+    height: 72px !important;
+    border-radius: 16px !important;
+    padding: 4px !important;
+  }
+
+  .rc-mm-legend {
+    display: none !important;
+  }
+
+  .rc-standings {
+    top: calc(126px + env(safe-area-inset-top)) !important;
+    right: 10px !important;
+    left: auto !important;
+    max-width: 148px;
+  }
+}
+
+/* ==================== FRESH CHEERFUL HEALING UNTITLED-GOOSE-GAME UI SYSTEM ==================== */
+/* Modern Switch / Untitled Goose Game Ceramic Cream × Soft Storybook Gouache — ZERO dated plastic candy buttons! */
+
+/* 1. Top-Left Rank Badge & Lap Pill: Upright Crisp Ceramic Paper Badges (NO tacky italic wordart!) */
+.rc-rank-sculpt,
+#rc-hud-1p .rc-rank-sculpt {
+  transform: none !important;
+  display: inline-flex !important;
+  align-items: baseline !important;
+  justify-content: center !important;
+  min-width: 54px;
+  height: 40px;
+  padding: 0 13px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.96) 0%, rgba(246, 240, 228, 0.94) 100%) !important;
+  backdrop-filter: blur(10px);
+  border: 2px solid #ffffff !important;
+  box-shadow: 0 3px 10px rgba(34, 46, 40, 0.14), inset 0 1px 0 #ffffff !important;
+  line-height: 1 !important;
+  gap: 1px;
+}
+
+.rc-rank-num,
+#rc-hud-1p .rc-rank-num {
+  font-size: 24px !important;
+  font-weight: 900 !important;
+  font-style: normal !important;
+  -webkit-text-stroke: 0 !important;
+  filter: none !important;
+  letter-spacing: -0.02em;
+}
+
+.rc-rank-ord,
+#rc-hud-1p .rc-rank-ord {
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  font-style: normal !important;
+  -webkit-text-stroke: 0 !important;
+  filter: none !important;
+  margin-left: 1px !important;
+  opacity: 0.78;
+}
+
+.rc-rank-sculpt.first {
+  background: linear-gradient(180deg, #fff6d1 0%, #fae396 100%) !important;
+  border-color: #fffcf0 !important;
+  box-shadow: 0 3px 12px rgba(168, 122, 24, 0.24), inset 0 1px 0 #ffffff !important;
+}
+.rc-rank-sculpt.first .rc-rank-num,
+.rc-rank-sculpt.first .rc-rank-ord {
+  color: #7c4d0c !important;
+}
+
+.rc-rank-sculpt.second {
+  background: linear-gradient(180deg, #eef6fc 0%, #d8e9f6 100%) !important;
+  border-color: #ffffff !important;
+}
+.rc-rank-sculpt.second .rc-rank-num,
+.rc-rank-sculpt.second .rc-rank-ord {
+  color: #264d6e !important;
+}
+
+.rc-rank-sculpt.third {
+  background: linear-gradient(180deg, #fceee4 0%, #f5dac6 100%) !important;
+  border-color: #ffffff !important;
+}
+.rc-rank-sculpt.third .rc-rank-num,
+.rc-rank-sculpt.third .rc-rank-ord {
+  color: #7c401e !important;
+}
+
+.rc-rank-sculpt.pack .rc-rank-num {
+  color: #2b3b34 !important;
+}
+.rc-rank-sculpt.pack .rc-rank-ord {
+  color: #64756c !important;
+}
+
+.rc-lap-ribbon,
+#rc-hud-1p .rc-lap-ribbon {
+  transform: none !important;
+  height: 40px;
+  padding: 0 14px 0 10px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.94) 0%, rgba(246, 240, 228, 0.92) 100%) !important;
+  border: 2px solid #ffffff !important;
+  box-shadow: 0 3px 10px rgba(34, 46, 40, 0.13) !important;
+}
+
+.rc-lap-check {
+  width: 12px !important;
+  height: 16px !important;
+  border-radius: 4px !important;
+  background: repeating-conic-gradient(#4a6656 0% 25%, #fffdf8 0% 50%) 50% / 6px 6px !important;
+  border: 1px solid rgba(43, 59, 52, 0.2) !important;
+}
+
+.rc-lap-text {
+  transform: none !important;
+  color: #3f6e54 !important;
+  font-size: 12.5px !important;
+}
+
+.rc-time-text {
+  transform: none !important;
+  color: #2b3b34 !important;
+  font-size: 12.5px !important;
+}
+
+/* 2. Luminous Warm-Ivory Glass Telemetry (Speedometer, Stamina, Minimap, Leaderboard — ZERO dark muddy boxes!) */
+.rc-tach-pod,
+#rc-hud-1p .rc-tach-pod {
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.92) 0%, rgba(245, 239, 226, 0.9) 100%) !important;
+  border: 2px solid #ffffff !important;
+  box-shadow: 0 4px 14px rgba(34, 46, 40, 0.14) !important;
+}
+
+.rc-speed-readout span {
+  color: #273831 !important;
+  font-style: normal !important;
+  text-shadow: none !important;
+}
+
+.rc-speed-readout small {
+  color: #6b7d74 !important;
+}
+
+.rc-stamina-head {
+  background: rgba(255, 253, 248, 0.88) !important;
+  color: #384a42 !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 6px rgba(34, 46, 40, 0.08);
+}
+
+.rc-stamina-track {
+  transform: none !important;
+  background: rgba(255, 252, 244, 0.84) !important;
+  border: 2px solid #ffffff !important;
+  border-radius: 999px !important;
+  box-shadow: inset 0 1px 3px rgba(34, 46, 40, 0.16), 0 3px 8px rgba(34, 46, 40, 0.12) !important;
+}
+
+.rc-stamina-fill {
+  background: linear-gradient(90deg, #6bb578 0%, #92cc84 100%) !important;
+  border-radius: 999px;
+}
+
+.rc-stamina-fill.burning {
+  background: linear-gradient(90deg, #f0b85a 0%, #e47d54 100%) !important;
+}
+
+.rc-stamina-fill.low {
+  background: linear-gradient(90deg, #e07664 0%, #eb9978 100%) !important;
+}
+
+.rc-stamina-fill.gliding {
+  background: linear-gradient(90deg, #6db0d4 0%, #94cbe4 100%) !important;
+}
+
+.rc-minimap,
+#rc-hud-1p .rc-minimap {
+  background: rgba(44, 58, 52, 0.56) !important;
+  border: 2.5px solid rgba(255, 253, 248, 0.92) !important;
+  box-shadow: 0 4px 14px rgba(30, 42, 36, 0.16) !important;
+}
+
+.rc-standings {
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.92) 0%, rgba(246, 240, 228, 0.9) 100%) !important;
+  border: 2px solid #ffffff !important;
+  box-shadow: 0 4px 14px rgba(34, 46, 40, 0.14) !important;
+  color: #2b3b34 !important;
+}
+
+.rc-st-head {
+  color: #365043 !important;
+  text-shadow: none !important;
+}
+
+.rc-st-caret {
+  color: #6b7d74 !important;
+}
+
+.rc-st-row {
+  background: rgba(54, 74, 64, 0.06) !important;
+  border-color: rgba(54, 74, 64, 0.08) !important;
+}
+
+.rc-st-row.is-me {
+  background: linear-gradient(90deg, rgba(250, 226, 146, 0.45) 0%, rgba(254, 243, 199, 0.55) 100%) !important;
+  border-color: #e4ba52 !important;
+  box-shadow: inset 2.5px 0 0 #d9a032 !important;
+}
+
+.rc-st-name {
+  color: #2b3b34 !important;
+}
+
+.rc-st-row.is-me .rc-st-name {
+  color: #6b410a !important;
+}
+
+.rc-st-gap {
+  color: #5e7068 !important;
+}
+
+.rc-st-row.rank-1 .rc-st-gap {
+  color: #9c6210 !important;
+}
+
+.rc-st-pos {
+  background: rgba(54, 74, 64, 0.1) !important;
+  color: #3d5248 !important;
+  font-style: normal !important;
+}
+
+/* 3. Desktop Skill & Dive Pills: Upright Soft Ceramic Pastel Pills */
+#rc-hud-1p .rc-skill-pill {
+  transform: none !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #fef0ec 0%, #f8d4ca 100%) !important;
+  border: 2px solid #ffffff !important;
+  color: #783024 !important;
+  box-shadow: 0 4px 12px rgba(64, 34, 28, 0.14) !important;
+}
+
+#rc-hud-1p .rc-skill-pill > span,
+#rc-hud-1p .rc-skill-pill > small {
+  transform: none !important;
+}
+
+#rc-hud-1p .rc-skill-pill small {
+  background: #df725c !important;
+  color: #fffdf8 !important;
+}
+
+#rc-hud-1p .rc-skill-pill.active {
+  background: linear-gradient(180deg, #ef8b68 0%, #dc684a 100%) !important;
+  color: #fffdf8 !important;
+}
+
+#rc-hud-1p .rc-skill-pill.cooling {
+  background: rgba(255, 252, 246, 0.72) !important;
+  color: #7c8c84 !important;
+}
+
+#rc-hud-1p .rc-dive-pill {
+  transform: none !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #edf6fc 0%, #d4e8f7 100%) !important;
+  border: 2px solid #ffffff !important;
+  color: #214c6e !important;
+  box-shadow: 0 4px 12px rgba(28, 52, 72, 0.14) !important;
+}
+
+#rc-hud-1p .rc-dive-pill > span,
+#rc-hud-1p .rc-dive-pill > small {
+  transform: none !important;
+}
+
+#rc-hud-1p .rc-dive-pill small {
+  background: #5c9bc4 !important;
+  color: #fffdf8 !important;
+}
+
+/* 4. Tactile Matte Ceramic Mobile Touch Controls (ZERO cheap plastic candy balls!!) */
+.rc-joy-base {
+  background: radial-gradient(circle, rgba(255, 253, 248, 0.34) 0%, rgba(244, 238, 226, 0.56) 100%) !important;
+  backdrop-filter: blur(8px);
+  border: 2.5px solid rgba(255, 253, 248, 0.9) !important;
+  box-shadow: inset 0 2px 8px rgba(34, 48, 40, 0.1), 0 6px 18px rgba(28, 40, 34, 0.16) !important;
+}
+
+.rc-joy-arrow {
+  color: rgba(48, 66, 56, 0.48) !important;
+}
+
+.rc-joy-knob {
+  background: linear-gradient(180deg, #ffffff 0%, #f4ead6 100%) !important;
+  border: 2.5px solid #ffffff !important;
+  box-shadow: 0 4px 10px rgba(38, 50, 42, 0.22), inset 0 1px 0 #ffffff !important;
+}
+
+.rc-tbtn {
+  border-width: 2.5px !important;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 4px 14px rgba(34, 46, 40, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.85) !important;
+}
+
+.rc-tbtn::before {
+  display: none !important;
+}
+
+.rc-tbtn-lbl {
+  text-shadow: none !important;
+  letter-spacing: 0.01em;
+}
+
+.rc-tbtn-sprint {
+  background: linear-gradient(180deg, rgba(255, 249, 232, 0.95) 0%, rgba(250, 231, 184, 0.95) 100%) !important;
+  border-color: #e4b45c !important;
+  color: #6b4114 !important;
+}
+
+.rc-tbtn-sprint.active,
+.rc-tbtn-sprint.hot {
+  background: linear-gradient(180deg, #f7c978 0%, #e59348 100%) !important;
+  border-color: #fffdf8 !important;
+  color: #4d2206 !important;
+  box-shadow: 0 0 16px rgba(236, 166, 78, 0.65), 0 4px 12px rgba(72, 42, 16, 0.22) !important;
+}
+
+.rc-tbtn-jump {
+  background: linear-gradient(180deg, rgba(240, 250, 242, 0.95) 0%, rgba(212, 238, 220, 0.95) 100%) !important;
+  border-color: #7eb88c !important;
+  color: #1f4f36 !important;
+}
+
+.rc-tbtn-jump.trick-ready {
+  background: linear-gradient(180deg, #fff5c8 0%, #f6d56e 100%) !important;
+  border-color: #ffffff !important;
+  color: #5e3808 !important;
+  box-shadow: 0 0 18px rgba(244, 206, 92, 0.72), 0 4px 12px rgba(72, 50, 12, 0.2) !important;
+}
+
+.rc-tbtn-dive {
+  background: linear-gradient(180deg, rgba(238, 247, 253, 0.95) 0%, rgba(210, 232, 247, 0.95) 100%) !important;
+  border-color: #7bb2d6 !important;
+  color: #1f4b6e !important;
+}
+
+.rc-tbtn-dive.active {
+  background: linear-gradient(180deg, #c2e3f7 0%, #8bc2e6 100%) !important;
+  border-color: #ffffff !important;
+  color: #143652 !important;
+}
+
+.rc-tbtn-skill {
+  background: linear-gradient(180deg, rgba(254, 241, 237, 0.95) 0%, rgba(248, 214, 204, 0.95) 100%) !important;
+  border-color: #df8876 !important;
+  color: #782b20 !important;
+}
+
+.rc-tbtn-skill.active {
+  background: linear-gradient(180deg, #ef8b6e 0%, #db664a 100%) !important;
+  border-color: #ffffff !important;
+  color: #fffdf8 !important;
+  box-shadow: 0 0 18px rgba(232, 122, 98, 0.65), 0 4px 12px rgba(76, 30, 22, 0.24) !important;
+}
+
+.rc-tbtn-item.empty {
+  background: rgba(255, 253, 248, 0.68) !important;
+  border: 2px dashed rgba(90, 108, 98, 0.45) !important;
+  color: #55685e !important;
+  opacity: 0.86 !important;
+}
+
+.rc-tbtn-item.filled {
+  background: linear-gradient(180deg, #fff6d4 0%, #f6d884 100%) !important;
+  border-color: #ffffff !important;
+  color: #633d0c !important;
+  box-shadow: 0 0 16px rgba(242, 204, 96, 0.62), 0 4px 12px rgba(68, 48, 16, 0.18) !important;
+}
+
+/* 5. Soft Storybook Hints, Banners & Lobby Buttons */
+.rc-shortcut-hint.master {
+  background: rgba(238, 249, 241, 0.95) !important;
+  border-color: #7eb88c !important;
+  color: #1e4d34 !important;
+  box-shadow: 0 3px 10px rgba(34, 58, 42, 0.14) !important;
+}
+
+.rc-shortcut-hint.adapt {
+  background: rgba(238, 247, 253, 0.95) !important;
+  border-color: #7ab0d4 !important;
+  color: #1e486a !important;
+  box-shadow: 0 3px 10px rgba(34, 56, 72, 0.14) !important;
+}
+
+.rc-shortcut-hint.struggle {
+  background: rgba(255, 248, 232, 0.95) !important;
+  border-color: #e2b25c !important;
+  color: #6c4314 !important;
+  box-shadow: 0 3px 10px rgba(64, 46, 24, 0.14) !important;
+}
+
+.rc-trick-banner {
+  background: linear-gradient(180deg, #fff4cc 0%, #f7d674 100%) !important;
+  border: 2px solid #ffffff !important;
+  color: #5e3808 !important;
+  box-shadow: 0 4px 14px rgba(54, 42, 22, 0.18) !important;
+  font-size: 13px !important;
+  padding: 5px 16px !important;
+  transform: translate(-50%, -50%) !important;
+}
+
+.rc-event-pill {
+  background: rgba(238, 247, 253, 0.94) !important;
+  border-color: #ffffff !important;
+  color: #244e6e !important;
+  box-shadow: 0 3px 10px rgba(30, 52, 68, 0.14) !important;
+}
+
+.rc-item-orb.empty .rc-orb-ring {
+  background: rgba(255, 253, 248, 0.78) !important;
+  border: 2px dashed rgba(92, 110, 100, 0.42) !important;
+  box-shadow: 0 3px 10px rgba(30, 42, 36, 0.12) !important;
+}
+
+.rc-item-caption {
+  background: rgba(255, 253, 248, 0.9) !important;
+  color: #364a40 !important;
+  box-shadow: 0 2px 6px rgba(30, 42, 36, 0.12);
+}
+
+.rc-go-btn,
+.rc-start-btn {
+  transform: none !important;
+  border-radius: 18px !important;
+  background: linear-gradient(180deg, #ee8764 0%, #d86747 100%) !important;
+  border: 2.5px solid #fffdf8 !important;
+  box-shadow: 0 4px 0 rgba(138, 60, 38, 0.34), 0 10px 22px rgba(48, 34, 26, 0.18) !important;
+}
+
+.rc-go-inner {
+  transform: none !important;
+}
+
+.rc-pill-btn.active-toggle {
+  background: linear-gradient(180deg, #74b87e 0%, #589c62 100%) !important;
+  border-color: #fffcf4 !important;
+}
+
+.rc-logo-title {
+  color: #df7452 !important;
+}
+
+.rc-logo-sub {
+  background: #6ea872 !important;
+}
+
+.rc-mode-btn.active,
+.rc-lap-btn.active,
+.rc-cat-btn.active {
+  background: linear-gradient(180deg, #e88462 0%, #d66a4a 100%) !important;
+  box-shadow: 0 2px 6px rgba(138, 60, 38, 0.24) !important;
+}
+
+.rc-animal-btn {
+  filter: saturate(0.92) brightness(1.02);
+}
+
+.rc-animal-btn.active {
+  filter: saturate(0.98) brightness(1.04);
+}
+
+.rc-track-card {
+  filter: saturate(0.9) brightness(1.02);
+}
+
+.rc-track-card.active {
+  filter: saturate(0.98) brightness(1.04);
+}
+
+@media (max-width: 640px) {
+  .rc-rank-sculpt,
+  #rc-hud-1p .rc-rank-sculpt {
+    min-width: 46px;
+    height: 32px;
+    padding: 0 10px !important;
+  }
+
+  .rc-rank-num,
+  #rc-hud-1p .rc-rank-num {
+    font-size: 18px !important;
+  }
+
+  .rc-rank-ord,
+  #rc-hud-1p .rc-rank-ord {
+    font-size: 9.5px !important;
+  }
+
+  .rc-lap-ribbon,
+  #rc-hud-1p .rc-lap-ribbon {
+    height: 32px;
+    padding: 0 10px 0 8px !important;
+  }
+
+  .rc-lap-text,
+  .rc-time-text {
+    font-size: 10.5px !important;
+  }
+}
+
+/* ==================== CLEAN UNOBSTRUCTED LOBBY STAGE (NEVER COVERS THE 3D ANIMAL!) ==================== */
+.rc-racer-dock {
+  gap: 5px !important;
+  max-width: min(820px, calc(100vw - 260px)) !important;
+}
+
+.rc-wardrobe-row {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  overflow-x: auto !important;
+  scrollbar-width: none;
+  max-width: 100%;
+}
+
+.rc-wardrobe-row::-webkit-scrollbar {
+  display: none;
+}
+
+.rc-cat-row,
+.rc-hat-row {
+  flex-shrink: 0;
+  flex-wrap: nowrap !important;
+  padding: 3px 6px !important;
+}
+
+.rc-hat-list {
+  flex-wrap: nowrap !important;
+}
+
+.rc-bio-ribbon {
+  padding: 6px 12px !important;
+  gap: 4px !important;
+  background: rgba(250, 246, 237, 0.88) !important;
+  border: 1.5px solid rgba(255, 253, 248, 0.92) !important;
+  box-shadow: 0 4px 14px rgba(34, 44, 38, 0.14) !important;
+}
+
+.rc-bio-top {
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+}
+
+.rc-bio-id {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rc-bio-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rc-bio-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rc-bio-more-btn {
+  border: 1.5px solid rgba(98, 114, 102, 0.28);
+  background: rgba(255, 253, 248, 0.9);
+  color: #425049;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2.5px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.rc-bio-more-btn:hover {
+  background: #f0e8d6;
+}
+
+.rc-bio-tagline {
+  display: none !important;
+}
+
+/* Prevent Top-Left switches & Top-Right track cards from colliding on narrow/tablet screens (<= 1120px)! */
+@media (max-width: 1120px) {
+  .rc-cup-banner,
+  .rc-pc-desc {
+    display: none !important;
+  }
+
+  .rc-track-card {
+    width: 54px !important;
+    padding: 4px 3px !important;
+    border-radius: 12px !important;
+  }
+
+  .rc-tk-svg-wrap {
+    width: 28px !important;
+    height: 28px !important;
+  }
+
+  .rc-tk-name {
+    font-size: 10px !important;
+  }
+
+  .rc-racer-dock {
+    max-width: calc(100vw - 24px) !important;
+  }
+
+  .rc-animal-btn {
+    width: 72px !important;
+    height: 76px !important;
+  }
 }
 
 .rc-keybar.faded:hover {
@@ -3756,8 +4452,10 @@ body,
 }
 
 .rc-tbtn-sprint.hot {
-  background: linear-gradient(180deg, #ff5f30 0%, #c82214 100%) !important;
-  box-shadow: 0 0 18px rgba(255, 92, 38, 0.85), 0 4px 0 #7a140c !important;
+  background: linear-gradient(180deg, #f7c978 0%, #e59348 100%) !important;
+  border-color: #fffdf8 !important;
+  color: #4d2206 !important;
+  box-shadow: 0 0 16px rgba(236, 166, 78, 0.65), 0 4px 12px rgba(72, 42, 16, 0.22) !important;
 }
 
 @media (max-width: 640px) {
@@ -3840,6 +4538,11 @@ body,
   font-size: 11px;
   color: rgba(255, 253, 248, 0.72);
   transition: transform 0.16s ease;
+}
+
+.rc-standings.collapsed {
+  width: auto !important;
+  padding: 5px 10px !important;
 }
 
 .rc-standings.collapsed .rc-st-list {
@@ -4054,6 +4757,97 @@ body,
   }
 }
 
+/* Dedicated Finish Modal Standings List (ZERO collision with fixed in-race .rc-standings!) */
+.rc-finish-standings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rc-fin-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 11px;
+  border-radius: 12px;
+  background: rgba(72, 88, 76, 0.08);
+  border: 1.5px solid rgba(72, 88, 76, 0.12);
+  color: #2c3531;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.rc-fin-row.me {
+  background: linear-gradient(90deg, rgba(255, 224, 130, 0.42), rgba(255, 245, 210, 0.65));
+  border-color: rgba(217, 146, 54, 0.55);
+}
+
+.rc-fin-rank {
+  min-width: 24px;
+  font-weight: 900;
+  color: #b4532a;
+}
+
+.rc-fin-avatar {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rc-fin-avatar svg {
+  width: 24px;
+  height: 24px;
+}
+
+.rc-fin-who {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rc-fin-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: #5b6861;
+}
+
+@media (max-width: 720px) {
+  .rc-modal-backdrop {
+    padding: 10px;
+    align-items: flex-start;
+  }
+
+  .rc-finish-sheet {
+    max-height: calc(100dvh - 20px);
+    padding: 12px 12px 14px;
+    border-radius: 16px;
+    gap: 10px;
+  }
+
+  .rc-polaroid img {
+    max-height: 148px;
+    object-fit: cover;
+  }
+
+  .rc-fin-row {
+    padding: 5.5px 9px;
+    font-size: 12px;
+    gap: 7px;
+  }
+
+  .rc-finish-actions {
+    position: sticky;
+    bottom: 0;
+    padding-top: 6px;
+    background: linear-gradient(180deg, rgba(246, 239, 224, 0) 0%, #f6efe0 28%);
+  }
+}
+
 /* Mobile Landscape Live Standings: Tucked on Left Below Rank Ribbon */
 @media (max-height: 500px) and (max-width: 960px) {
   .rc-standings {
@@ -4093,5 +4887,96 @@ body,
 
   .rc-st-gap {
     font-size: 8.5px;
+  }
+}
+
+/* Dedicated Finish Modal Standings List (ZERO collision with fixed in-race .rc-standings!) */
+.rc-finish-standings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rc-fin-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 11px;
+  border-radius: 12px;
+  background: rgba(72, 88, 76, 0.08);
+  border: 1.5px solid rgba(72, 88, 76, 0.12);
+  color: #2c3531;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.rc-fin-row.me {
+  background: linear-gradient(90deg, rgba(255, 224, 130, 0.42), rgba(255, 245, 210, 0.65));
+  border-color: rgba(217, 146, 54, 0.55);
+}
+
+.rc-fin-rank {
+  min-width: 24px;
+  font-weight: 900;
+  color: #b4532a;
+}
+
+.rc-fin-avatar {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rc-fin-avatar svg {
+  width: 24px;
+  height: 24px;
+}
+
+.rc-fin-who {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rc-fin-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: #5b6861;
+}
+
+@media (max-width: 720px) {
+  .rc-modal-backdrop {
+    padding: 10px;
+    align-items: flex-start;
+  }
+
+  .rc-finish-sheet {
+    max-height: calc(100dvh - 20px);
+    padding: 12px 12px 14px;
+    border-radius: 16px;
+    gap: 10px;
+  }
+
+  .rc-polaroid img {
+    max-height: 148px;
+    object-fit: cover;
+  }
+
+  .rc-fin-row {
+    padding: 5.5px 9px;
+    font-size: 12px;
+    gap: 7px;
+  }
+
+  .rc-finish-actions {
+    position: sticky;
+    bottom: 0;
+    padding-top: 6px;
+    background: linear-gradient(180deg, rgba(246, 239, 224, 0) 0%, #f6efe0 28%);
   }
 }
