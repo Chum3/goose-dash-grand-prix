@@ -300,6 +300,8 @@ interface RacerState {
   rocketTimer: number;
   ghostTimer: number;
   freezeTimer: number;
+  zenSilenceTimer: number;
+  frostLockTimer: number;
   spinTimer: number;
   charmTimer: number;
   bunnyHopsLeft: number;
@@ -373,7 +375,7 @@ interface CamRigState {
 
 interface ActiveCharmTrap {
   id: number;
-  kind: 'heart' | 'carrot' | 'ice' | 'log_decoy' | 'spring_pad' | 'acorn';
+  kind: 'heart' | 'carrot' | 'ice' | 'log_decoy' | 'spring_pad' | 'acorn' | 'fake_apple';
   pos: THREE.Vector3;
   mesh: THREE.Group;
   ownerSpecies: AnimalSpecies;
@@ -491,6 +493,8 @@ export class RaceEngine {
   private activeEventLabel: string | null = null;
   private windBoostActive = false;
   private sunshowerActive = false;
+  private duckFloodTimer = 0;
+  private flamingoLowGravTimer = 0;
   private currentMutatorId: TrackMutatorId = 'normal';
   private onlineClient!: OnlineClient;
   private onlinePlayersInRace: OnlinePlayerInfo[] = [];
@@ -968,6 +972,8 @@ export class RaceEngine {
     this.activeEventLabel = `${rolledMutator.emoji} ${rolledMutator.name}`;
     this.windBoostActive = rolledMutator.id === 'wind_storm';
     this.sunshowerActive = false;
+    this.duckFloodTimer = 0;
+    this.flamingoLowGravTimer = 0;
     this.rainGroup.visible = false;
     this.track.windmillTurbo = rolledMutator.id === 'wind_storm';
     this.track.tractor.active = false;
@@ -992,6 +998,8 @@ export class RaceEngine {
     this.onlinePlayersInRace = [];
     this.clearTouchInputs();
     this.sunshowerActive = false;
+    this.duckFloodTimer = 0;
+    this.flamingoLowGravTimer = 0;
     this.rainGroup.visible = false;
     this.track.tractor.active = false;
     this.setupGrid();
@@ -1026,6 +1034,14 @@ export class RaceEngine {
    */
   public triggerAnimalSlap(r: RacerState): void {
     if (r.finished || r.bubbleTimer > 0 || r.spinTimer > 0 || r.ridingTarget || r.diveTimer > 0) return;
+    if (r.zenSilenceTimer > 0) {
+      if (r.playerSlot > 0) this.cb.onWhisper('🍊 进入卡皮巴拉的佛系结界啦！心平气和暂时无法拍打冲刺～');
+      return;
+    }
+    if (r.frostLockTimer > 0) {
+      if (r.playerSlot > 0) this.cb.onWhisper('❄️ 体力条被北极熊极寒冻住啦！等 2 秒解冻再冲！');
+      return;
+    }
     if (r.pantTimer > 0) {
       if (r.playerSlot > 0) {
         audio.playPantBreath();
@@ -1114,6 +1130,10 @@ export class RaceEngine {
     if (this.phase !== 'racing') return;
     const p = this.getPlayer(slot);
     if (!p || !p.heldItem) return;
+    if (p.zenSilenceTimer > 0) {
+      if (slot === 1) this.cb.onWhisper('🍊 佛系和平结界生效中，暂时禁止使用道具！');
+      return;
+    }
     this.activateItem(p);
   }
 
@@ -1457,6 +1477,8 @@ export class RaceEngine {
         rocketTimer: 0,
         ghostTimer: 0,
         freezeTimer: 0,
+        zenSilenceTimer: 0,
+        frostLockTimer: 0,
         spinTimer: 0,
         charmTimer: 0,
         bunnyHopsLeft: 0,
@@ -1887,7 +1909,17 @@ export class RaceEngine {
   }
 
   private updateRain(dt: number): void {
-    if (!this.sunshowerActive) return;
+    const floodActive = this.duckFloodTimer > 0;
+    if (floodActive) {
+      this.duckFloodTimer = Math.max(0, this.duckFloodTimer - dt);
+      this.rainGroup.visible = true;
+    } else if (!this.sunshowerActive) {
+      this.rainGroup.visible = false;
+    }
+    if (this.flamingoLowGravTimer > 0) {
+      this.flamingoLowGravTimer = Math.max(0, this.flamingoLowGravTimer - dt);
+    }
+    if (!this.sunshowerActive && !floodActive) return;
     const p1 = this.getPlayer(1);
     if (p1) {
       this.rainGroup.position.set(p1.pos.x, p1.pos.y, p1.pos.z);
@@ -2155,16 +2187,21 @@ export class RaceEngine {
       r.rocketTimer = Math.max(0, r.rocketTimer - dt);
       r.ghostTimer = Math.max(0, r.ghostTimer - dt);
       r.freezeTimer = Math.max(0, r.freezeTimer - dt);
+      r.zenSilenceTimer = Math.max(0, r.zenSilenceTimer - dt);
+      r.frostLockTimer = Math.max(0, r.frostLockTimer - dt);
       r.feverTimer = Math.max(0, r.feverTimer - dt);
       r.mudTimer = Math.max(0, r.mudTimer - dt);
       r.laneFeedbackCd = Math.max(0, r.laneFeedbackCd - dt);
       r.flipTimer = Math.max(0, r.flipTimer - dt);
       r.rideImmunity = Math.max(0, r.rideImmunity - dt);
       r.staminaHealFlash = Math.max(0, r.staminaHealFlash - dt);
-      r.skillCd = Math.max(0, r.skillCd - dt);
+      const hedgehogTimeScale = r.spec.id === 'hedgehog' && r.skillActiveTimer > 0 ? 3.0 : 1.0;
+      if (r.zenSilenceTimer <= 0) {
+        r.skillCd = Math.max(0, r.skillCd - dt);
+      }
       r.skillActiveTimer = Math.max(0, r.skillActiveTimer - dt);
       r.diveTimer = Math.max(0, r.diveTimer - dt);
-      r.diveCd = Math.max(0, r.diveCd - dt);
+      r.diveCd = Math.max(0, r.diveCd - dt * hedgehogTimeScale);
       r.charmTimer = Math.max(0, r.charmTimer - dt);
       r.carveSfxTimer = Math.max(0, r.carveSfxTimer - dt);
       r.ringPassCd = Math.max(0, r.ringPassCd - dt);
@@ -2172,8 +2209,11 @@ export class RaceEngine {
       r.spurTimer = Math.max(0, r.spurTimer - dt);
       r.spurRegenDelay = Math.max(0, r.spurRegenDelay - dt);
       if (r.slapComboTimer > 0) {
-        r.slapComboTimer = Math.max(0, r.slapComboTimer - dt);
-        if (r.slapComboTimer <= 0) r.slapCombo = 0;
+        // Hedgehog Time-Dilation freezes slap combo decay so speed gears never drop!
+        if (!(r.spec.id === 'hedgehog' && r.skillActiveTimer > 0)) {
+          r.slapComboTimer = Math.max(0, r.slapComboTimer - dt);
+          if (r.slapComboTimer <= 0) r.slapCombo = 0;
+        }
       }
       r.tinyTimer = Math.max(0, r.tinyTimer - dt);
       r.gateCd = Math.max(0, r.gateCd - dt);
@@ -2216,15 +2256,21 @@ export class RaceEngine {
 
       this.tickActiveAnimalSkill(r, dt);
 
-      // Piggyback Riding Mode!! Perch right on host's back & regen stamina rapidly!
+      // Piggyback Riding Mode!! Perch right on host's back & regen stamina rapidly! (Koala Parasite Ride siphons host stamina & kicks off!)
       if (r.ridingTarget) {
         const host = this.racers.find((x) => x.spec.id === r.ridingTarget);
         r.rideTimer -= dt;
-        if (!host || host.bubbleTimer > 0 || host.spinTimer > 0 || r.rideTimer <= 0) {
+        const isKoalaParasite = r.spec.id === 'koala' && r.skillActiveTimer > 0;
+        if (!host || (!isKoalaParasite && (host.bubbleTimer > 0 || host.spinTimer > 0)) || r.rideTimer <= 0) {
+          if (host && r.spec.id === 'koala') {
+            this.applyStun(host, 0.85, 6.4, '🐨💤');
+            r.speed = Math.max(r.speed, r.spec.topSpeed + 7.5);
+            if (r.playerSlot > 0) this.cb.onWhisper(`🐨 考拉吸饱体力蹬背起跳，顺脚把【${host.spec.name}】踩晕反超!!`);
+          }
           r.ridingTarget = null;
           r.rideImmunity = 1.5;
-          r.vy = 6.2;
-          r.boostTimer = Math.max(r.boostTimer, 0.7);
+          r.vy = 6.8;
+          r.boostTimer = Math.max(r.boostTimer, 1.0);
         } else {
           r.pos.copy(host.pos);
           r.yOffset = host.yOffset + 1.08;
@@ -2234,6 +2280,12 @@ export class RaceEngine {
           r.totalProgress = host.totalProgress + 0.05;
           r.lap = host.lap;
           r.stamina = Math.min(r.spec.maxStamina, r.stamina + 55 * dt);
+          if (isKoalaParasite) {
+            host.stamina = Math.max(0, host.stamina - 34 * dt);
+            if (Math.random() < dt * 10) {
+              this.particles.emitBurst(host.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), 'sparkles', 1);
+            }
+          }
           r.pantTimer = 0;
           this.animateRacer(r, 0, dt);
           continue;
@@ -2552,7 +2604,14 @@ export class RaceEngine {
         }
 
         // Smooth stamina regeneration resumes ONLY after sprint burst finishes!
-        if (!r.sprinting && r.spurRegenDelay <= 0 && r.pantTimer <= 0 && !isDiving) {
+        // Blocked by Polar Bear's Frost-Lock; supercharged by Hedgehog's Time-Dilation!
+        const hedgehogTimeActive = r.spec.id === 'hedgehog' && r.skillActiveTimer > 0;
+        if (r.frostLockTimer > 0) {
+          r.stamina = 0;
+          r.spurTimer = 0;
+        } else if (hedgehogTimeActive) {
+          r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.staminaRegen * 2.4 * dt);
+        } else if (!r.sprinting && r.spurRegenDelay <= 0 && r.pantTimer <= 0 && !isDiving) {
           const downhillRegen = slopeSin < -0.04 ? 1.45 : 1.0;
           const draftRegen = r.draftCharge > 0.35 ? 1.45 : 1.0;
           r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.staminaRegen * downhillRegen * draftRegen * dt);
@@ -2572,10 +2631,11 @@ export class RaceEngine {
 
         const absSpd = Math.abs(r.speed);
         const steerScale = absSpd > 1.8 ? 1 : Math.max(0.55, absSpd / 1.8);
-        // Species-specific realistic corner carving + Shiba 1.9x Akina Rail-Grip Drift!
+        // Species-specific realistic corner carving + Shiba 1.9x Akina Rail-Grip Drift + Bull Straight-Line Lock!
         const carveMult = r.spec.id === 'bunny' ? 1.62 : r.spec.id === 'goose' ? 1.54 : 1.48;
         const shibaRailMult = r.spec.id === 'shiba' && r.skillActiveTimer > 0 ? 1.9 : 1.0;
-        const turnMult = Math.max(shibaRailMult, isCarving ? carveMult : isDiving ? 1.18 : 1.0);
+        const bullLockMult = r.spec.id === 'bull' && r.skillActiveTimer > 0 ? 0.35 : 1.0;
+        const turnMult = Math.max(shibaRailMult, isCarving ? carveMult : isDiving ? 1.18 : 1.0) * bullLockMult;
         r.yaw += r.steerSmooth * r.spec.turnRate * steerScale * turnMult * dt;
 
         // Very subtle straight-line stability assist when hands are off (and strong track-following guidance during 🚀 Firework Rocket!)
@@ -2639,8 +2699,17 @@ export class RaceEngine {
           (this.windBoostActive ? 1.5 : 0);
         // Stolen Celebrity Toupee Swag Bonus!
         if (r.stolenLoot === 'toupee') topSpd += 1.35;
-        // Sunshower Rain Bonus for Water & Mud lovers!
+        // Sunshower Rain & Duck Rule-Bending Cloudburst Flood!
         if (this.sunshowerActive && (r.spec.lovesWater || r.spec.lovesMud)) topSpd += 2.2;
+        if (this.duckFloodTimer > 0) {
+          if (r.spec.lovesWater) {
+            topSpd += 4.6;
+            r.stamina = Math.min(r.spec.maxStamina, r.stamina + 28 * dt);
+          } else if (r.yOffset < 0.35 && !this.isShielded(r)) {
+            topSpd *= 0.86;
+            if (Math.random() < dt * 10) this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.2, 0)), 'splash', 1);
+          }
+        }
         // Slightly heavier if someone is piggyback riding on your back!
         const hasRider = this.racers.some((o) => o.ridingTarget === r.spec.id);
         if (hasRider) topSpd *= 0.9;
@@ -3176,7 +3245,9 @@ export class RaceEngine {
       // Vertical Jump, Sakura Sky Low-Gravity, Goose Gliding, Squash Landing & Input Buffering!
       r.gliding = false;
       const wasAirborne = r.prevAirborne;
-      const gravity = this.track.theme.lowGravity ? 15.8 : 26.0;
+      const baseGrav = this.track.theme.lowGravity ? 15.8 : 26.0;
+      const hedgehogGravMult = r.spec.id === 'hedgehog' && r.skillActiveTimer > 0 ? 1.45 : 1.0;
+      const gravity = (this.flamingoLowGravTimer > 0 ? baseGrav * 0.48 : baseGrav) * hedgehogGravMult;
       if (r.yOffset > 0 || r.vy !== 0) {
         r.prevAirborne = true;
         const holdGlide =
@@ -3600,13 +3671,15 @@ export class RaceEngine {
         ? 1.44
         : r.tinyTimer > 0
           ? 0.64
-          : (r.spec.id === 'pig' || r.spec.id === 'panda') && r.skillActiveTimer > 0
-            ? 1.32
-            : r.spec.id === 'sheep' && r.skillActiveTimer > 0
-              ? 1.24
-              : r.spec.id === 'bull' && r.skillActiveTimer > 0
-                ? 1.18
-                : 1.0;
+          : r.spec.id === 'hippo' && r.skillActiveTimer > 0
+            ? 1.82
+            : (r.spec.id === 'pig' || r.spec.id === 'panda') && r.skillActiveTimer > 0
+              ? 1.32
+              : r.spec.id === 'sheep' && r.skillActiveTimer > 0
+                ? 1.24
+                : r.spec.id === 'bull' && r.skillActiveTimer > 0
+                  ? 1.18
+                  : 1.0;
     return r.spec.bodyRadius * scale;
   }
 
@@ -4991,23 +5064,6 @@ export class RaceEngine {
     });
   }
 
-  private createBambooStaffMesh(): THREE.Group {
-    const g = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color: 0x4ca64c, roughness: 0.48 });
-    const nodeMat = new THREE.MeshStandardMaterial({ color: 0xb6e388, roughness: 0.55 });
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 3.2, 10), mat);
-    pole.rotation.z = Math.PI / 2;
-    pole.castShadow = true;
-    g.add(pole);
-    [-0.9, 0, 0.9].forEach((x) => {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.045, 6, 12), nodeMat);
-      ring.rotation.y = Math.PI / 2;
-      ring.position.x = x;
-      g.add(ring);
-    });
-    return g;
-  }
-
   private activateAnimalSkill(r: RacerState, broadcast = true): void {
     if (broadcast && r.playerSlot === 1 && this.onlineClient.isConnected()) {
       this.onlineClient.sendEvent({ kind: 'skill' });
@@ -5017,9 +5073,9 @@ export class RaceEngine {
     audio.playSkillWhoosh();
     audio.playAnimalVoice(r.spec.id);
 
-    // Buck off anyone piggyback riding on our back!
+    // Buck off anyone piggyback riding on our back (except Koala's un-buckable Parasite Ultimate!)
     for (const o of this.racers) {
-      if (o.ridingTarget === r.spec.id) {
+      if (o.ridingTarget === r.spec.id && !(o.spec.id === 'koala' && o.skillActiveTimer > 0)) {
         o.ridingTarget = null;
         o.rideImmunity = 2.0;
         o.vy = 7.2;
@@ -5176,34 +5232,18 @@ export class RaceEngine {
         );
       }
     } else if (r.spec.id === 'duck') {
-      r.skillActiveTimer = 2.8;
-      r.skillPulseTimer = 0.4;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 8.6);
+      // 🌧️ RULE-BENDING: GLOBAL CLOUDBURST FLOOD (4.5s track-wide rainstorm!)
+      r.skillActiveTimer = 4.5;
+      this.duckFloodTimer = Math.max(this.duckFloodTimer, 4.5);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 6.4);
       r.stamina = r.spec.maxStamina;
       r.staminaHealFlash = 0.9;
-      this.setThought(r, '🌊🫧', '#e0f2fe', 2.8);
-      this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 'splash', 20);
-      const proj = this.track.projectToTrack(r.pos.x, r.pos.z, r.trackS);
-      [-1.45, 1.45].forEach((latOff) => {
-        const bMesh = createSoapBubbleMesh();
-        const bPos = r.pos.clone().add(new THREE.Vector3(Math.sin(r.yaw) * 2.0, 0.95, Math.cos(r.yaw) * 2.0));
-        bMesh.position.copy(bPos);
-        this.scene.add(bMesh);
-        this.bubbles.push({
-          id: this.hazardSeq++,
-          s: (proj.s + 2.2) % this.track.totalLength,
-          lateral: THREE.MathUtils.clamp(proj.lateral + latOff, -this.track.halfWidth + 1.2, this.track.halfWidth - 1.2),
-          speed: 35.0,
-          life: 4.2,
-          pos: bPos,
-          mesh: bMesh,
-          ownerSpecies: r.spec.id,
-        });
-      });
+      this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0x38bdf8, 1.4, 24, 0.72);
+      this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 'splash', 24);
+      this.setThought(r, '🌧️🦆', '#e0f2fe', 4.2);
+      audio.playPoolSplash();
       if (r.playerSlot > 0) {
-        audio.playPoolSplash();
-        audio.playBubblePop();
-        this.cb.onWhisper('🌊 鸭鸭海啸双泡冲浪板！满气冲浪无视泥草，齐射 2 颗追踪大肥皂泡浮空囚禁前车!!');
+        this.cb.onWhisper('🌧️ 规则改写·全图暴雨洪水！4.5 秒全场赛道积水，涉水动物狂飙冲浪、旱鸭子集体打滑减速!!');
       }
     } else if (r.spec.id === 'fox') {
       // 🦊 BRAND NEW UNIQUE MECHANIC: POSITION SWAP ("狐仙乾坤大挪移")!!
@@ -5269,38 +5309,17 @@ export class RaceEngine {
         }
       }
     } else if (r.spec.id === 'panda') {
-      // 🐼 COMPLETELY REDESIGNED KUNG-FU BAMBOO STAFF & 3-STAGE GOLDEN TAI-CHI STOMP (zero overlap with Pig!)
-      r.skillActiveTimer = 2.8;
-      r.skillPulseTimer = 0.05;
-      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.6);
-      r.staminaHealFlash = 0.9;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 8.8);
-      r.vy = Math.max(r.vy, 11.2);
-      r.flipTimer = 0.62;
-      // Fling 2 spinning Kung-Fu Bamboo Staffs straight down the track!
-      const proj = this.track.projectToTrack(r.pos.x, r.pos.z, r.trackS);
-      [-1.8, 1.8].forEach((latOff) => {
-        const bMesh = this.createBambooStaffMesh();
-        const startPos = r.pos.clone().add(new THREE.Vector3(Math.sin(r.yaw) * 2.0, 0.75, Math.cos(r.yaw) * 2.0));
-        bMesh.position.copy(startPos);
-        this.scene.add(bMesh);
-        this.pumpkins.push({
-          id: this.hazardSeq++,
-          s: (proj.s + 2.2) % this.track.totalLength,
-          lateral: THREE.MathUtils.clamp(proj.lateral + latOff, -this.track.halfWidth + 1.2, this.track.halfWidth - 1.2),
-          speed: 40.0,
-          life: 3.4,
-          pos: startPos,
-          mesh: bMesh,
-          ownerSpecies: r.spec.id,
-        });
-      });
-      this.setThought(r, '🎋🐼', '#dcfce7', 2.8);
-      this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 'confetti', 20);
+      // ☯️ RULE-BENDING: TAI-CHI SPEED SIPHON EQUILIBRIUM FIELD (steals excess speed from faster rivals!)
+      r.skillActiveTimer = 3.2;
+      r.skillPulseTimer = 0.1;
+      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.45);
+      r.staminaHealFlash = 0.85;
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 5.2);
+      this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 0xe2e8f0, 1.4, 22, 0.72);
+      this.setThought(r, '☯️🐼', '#dcfce7', 3.2);
       if (r.playerSlot > 0) {
         audio.playBoostChime();
-        this.screenShake = Math.max(this.screenShake, 0.16);
-        this.cb.onWhisper('🎋 功夫竹竿天降掌！凌空甩出 2 根飞旋竹竿横扫前方，落地连震 3 道 7.5 米太极波!!');
+        this.cb.onWhisper('☯️ 规则·太极吸速归零场！10 米内跑得比你快的对手多余速度直接吸到熊猫身上!!');
       }
     } else if (r.spec.id === 'penguin') {
       r.skillActiveTimer = 2.8;
@@ -5414,172 +5433,242 @@ export class RaceEngine {
         this.cb.onWhisper('🌪️ 高空巡航双飓风制空！升空 3.2 米无视一切地面路障并齐发两道龙卷风!!');
       }
     } else if (r.spec.id === 'bull') {
-      r.skillActiveTimer = 2.8;
-      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.5);
+      // 🐂 RULE-BENDING: UNSTOPPABLE STRAIGHT-LINE JUGGERNAUT (immune to all terrain/CC, steering locked tight!)
+      r.skillActiveTimer = 3.4;
+      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.45);
       r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 10.5);
-      this.setThought(r, '🐂🔥', '#fee2e2', 2.8);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 10.6);
+      this.setThought(r, '🐂🔥', '#fee2e2', 3.4);
       this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 'fire', 20);
       if (r.playerSlot > 0) {
         this.screenShake = Math.max(this.screenShake, 0.18);
         audio.playBoostChime();
-        this.cb.onWhisper('🐂 红披风狂暴蛮牛冲锋！全游最快 10.5 级冲锋，木箱与对手统统挑飞三米高!!');
+        this.cb.onWhisper('🐂 规则·绝对直线霸体！3.4 秒无视一切泥潭斜坡与控制，但转向锁死——瞄准直道碾过去!!');
       }
     } else if (r.spec.id === 'capybara') {
-      r.skillActiveTimer = 3.4;
+      // 🍊 RULE-BENDING: 12m ZEN PEACE SILENCE FIELD (blocks rival slap-sprint, items & pauses their skill CD!)
+      r.skillActiveTimer = 4.2;
       r.skillPulseTimer = 0.05;
       r.stamina = r.spec.maxStamina;
       r.staminaHealFlash = 0.95;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 6.4);
-      this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), 0xf59e0b, 1.2, 16, 0.72);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 4.8);
+      this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), 0xf59e0b, 1.4, 24, 0.78);
       this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 'sparkles', 18);
-      this.setThought(r, '🍊✨', '#ffedd5', 3.4);
+      this.setThought(r, '🍊🧘', '#ffedd5', 4.2);
       if (r.playerSlot > 0) {
         audio.playBoostChime();
-        this.cb.onWhisper('🍊 橘子禅意温泉阵！3.4 秒无敌满气稳健提速，7 米内对手全被佛系光环减速!!');
+        this.cb.onWhisper('🍊 规则·佛系禁武和平结界！4.2 秒内 12 米对手全员佛系沉默：禁止拍打、禁用道具、大招冷却暂停!!');
       }
     } else if (r.spec.id === 'kangaroo') {
-      r.skillActiveTimer = 2.6;
-      r.skillPulseTimer = 0.02;
-      r.vy = 13.4;
-      r.flipTimer = 0.58;
-      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.55);
+      // 🥊 RULE-BENDING: CHAMPION COUNTER-KO RING (auto-uppercuts anyone who tries to pass or get close + rewards item & stamina!)
+      r.skillActiveTimer = 3.8;
+      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.35);
       r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 8.6);
-      this.setThought(r, '🥊🦘', '#fef3c7', 2.6);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 5.4);
+      this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.65, 0)), 0xfb923c, 1.2, 16, 0.55);
+      this.setThought(r, '🥊👑', '#fef3c7', 3.8);
       audio.playSpringBoing();
       audio.playBoostChime();
-      if (r.playerSlot > 0) this.cb.onWhisper('🥊 连环袋鼠升龙拳！腾空猛冲挥出拳风冲击波，把周围对手全部轰飞转大风车!!');
+      if (r.playerSlot > 0) this.cb.onWhisper('🥊 规则·拳王反超必杀！3.8 秒内谁敢贴近或超车立刻触发自动上勾拳KO，每KO 1人送道具+回气40%!!');
     } else if (r.spec.id === 'hedgehog') {
-      r.skillActiveTimer = 2.5;
-      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.65);
-      r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 9.8);
-      this.setThought(r, '🌀⚡', '#e0f2fe', 2.5);
+      // ⏱️ RULE-BENDING: PERSONAL TIME-DILATION (frozen slap-combo, 2.4x sprint regen, 3x dive CD, snappy gravity!)
+      r.skillActiveTimer = 3.4;
+      r.slapCombo = Math.max(r.slapCombo, 3);
+      r.slapComboTimer = 3.6;
+      r.spurTimer = Math.max(r.spurTimer, 3.4);
+      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.5);
+      r.staminaHealFlash = 0.9;
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 8.6);
+      this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0x38bdf8, 1.1, 18, 0.5);
+      this.setThought(r, '⏱️⚡', '#e0f2fe', 3.4);
       this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 'sparkles', 18);
       if (r.playerSlot > 0) {
         audio.playBoostChime();
-        this.cb.onWhisper('🌀 音速旋转刺球！化身高速旋转带刺炮弹狂飙 2.5 秒，撞到对手直接扎飞上天!!');
+        this.cb.onWhisper('⏱️ 规则·超音速时间膨胀！3.4 秒拍打连击不掉层、边冲刺边 2.4 倍回气、滑铲冷却 3 倍速刷新!!');
       }
     } else if (r.spec.id === 'alpaca') {
-      r.skillActiveTimer = 2.4;
-      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.4);
+      // 💦 RULE-BENDING: GLOBAL 1ST-PLACE LEADER SANCTION (targets current #1 anywhere on the entire track!)
+      r.skillActiveTimer = 2.0;
+      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.38);
       r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 7.6);
-      const proj = this.track.projectToTrack(r.pos.x, r.pos.z, r.trackS);
-      [-1.8, 0, 1.8].forEach((latOff) => {
-        const bMesh = createSoapBubbleMesh();
-        bMesh.scale.setScalar(0.86);
-        const bPos = r.pos.clone().add(new THREE.Vector3(Math.sin(r.yaw) * 2.0, 1.0, Math.cos(r.yaw) * 2.0));
-        bMesh.position.copy(bPos);
-        this.scene.add(bMesh);
-        this.bubbles.push({
-          id: this.hazardSeq++,
-          s: (proj.s + 2.0) % this.track.totalLength,
-          lateral: THREE.MathUtils.clamp(proj.lateral + latOff, -this.track.halfWidth + 1.1, this.track.halfWidth - 1.1),
-          speed: 37.5,
-          life: 3.8,
-          pos: bPos,
-          mesh: bMesh,
-          ownerSpecies: r.spec.id,
-        });
-      });
-      this.setThought(r, '🦙💦', '#e0f2fe', 2.4);
-      if (r.playerSlot > 0) {
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 4.8);
+      const sorted = [...this.racers].sort((a, b) => b.totalProgress - a.totalProgress);
+      const leader = sorted.find((o) => o !== r && !o.finished) ?? null;
+      this.setThought(r, '🦙🎯', '#e0f2fe', 2.0);
+      if (leader) {
+        this.spawnFxRing(leader.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 0x38bdf8, 1.0, 18, 0.65);
+        this.particles.emitBurst(leader.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 'splash', 24);
+        if (!this.isShielded(leader)) {
+          leader.speed *= 0.42;
+          this.applyStun(leader, 1.1, 7.6, '🦙💦');
+          if (leader.heldItem) {
+            leader.heldItem = null;
+          }
+        }
         audio.playBubblePop();
-        audio.playBoostChime();
-        this.cb.onWhisper('💦 彩虹连环精准呸！齐发 3 颗追踪口水泡泡弹困住前车，自身顺势加速回气!!');
+        audio.playAnimalVoice(leader.spec.id);
+        if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
+        if (r.playerSlot > 0) {
+          this.cb.onWhisper(`💦 规则·全图精准制裁！跨越全赛道向领跑者【${leader.spec.name}】空降彩虹口水云，震晕并打掉其手中道具!!`);
+        }
+      } else if (r.playerSlot > 0) {
+        this.cb.onWhisper('💦 羊驼领跑回气！恢复 38% 体力继续冲刺！');
       }
     } else if (r.spec.id === 'koala') {
-      r.skillActiveTimer = 2.5;
-      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.55);
-      r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 8.4);
-      r.vy = Math.max(r.vy, 7.6);
-      this.setThought(r, '🌿🐨', '#dcfce7', 2.5);
-      this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 'confetti', 16);
-      if (r.playerSlot > 0) {
-        audio.playBoostChime();
-        this.cb.onWhisper('🌿 抱树超级飞扑！锁定前方对手猛冲抢夺苹果与道具，触发抗撞护体!!');
+      // 🐨 RULE-BENDING: 26m PARASITE PIGGYBACK TELEPORT (leaps onto rival's back, drains their stamina, then kicks off!)
+      r.skillActiveTimer = 3.2;
+      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.3);
+      let host: RacerState | null = null;
+      let bestAhead = 26.0;
+      for (const o of this.racers) {
+        if (o === r || o.finished || o.bubbleTimer > 0) continue;
+        const dp = o.totalProgress - r.totalProgress;
+        if (dp > 1.0 && dp < bestAhead) {
+          bestAhead = dp;
+          host = o;
+        }
+      }
+      if (host) {
+        this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 'confetti', 14);
+        r.ridingTarget = host.spec.id;
+        r.rideTimer = 3.2;
+        r.pos.copy(host.pos);
+        r.yOffset = host.yOffset + 1.08;
+        if (r.playerSlot === 1) {
+          this.advanceBounty('piggyback');
+          this.snapCameraNear(r);
+        }
+        this.setThought(r, '🐨🛋️', '#dcfce7', 3.2);
+        this.setThought(host, '🐨💢', '#fee2e2', 2.4);
+        audio.playSpringBoing();
+        if (r.playerSlot > 0) {
+          this.cb.onWhisper(`🐨 规则·跨距寄生骑背！直接空降抱住【${host.spec.name}】大腿白嫖 3.2 秒车速并抽干对方耐力!!`);
+        }
+      } else {
+        r.speed = Math.max(r.speed, r.spec.topSpeed + 7.2);
+        r.stamina = r.spec.maxStamina;
+        this.setThought(r, '🌿🐨', '#dcfce7', 2.4);
+        if (r.playerSlot > 0) this.cb.onWhisper('🌿 考拉领跑尤加利冲刺！前方无人可抱，直接回满体力狂飙!!');
       }
     } else if (r.spec.id === 'raccoon') {
-      r.skillActiveTimer = 2.7;
-      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.5);
+      // 🎭 RULE-BENDING: PICNIC BASKET ITEM HACKER (replaces rivals' items with dud bananas & steals the best one!)
+      r.skillActiveTimer = 2.0;
+      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.4);
       r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 8.4);
-      this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xa78bfa, 1.4, 20, 0.65);
-      this.setThought(r, '🦝🧲', '#ede9fe', 2.7);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 5.6);
+      this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xa78bfa, 1.4, 24, 0.65);
+      let stolenBest: RaceItemKind | null = null;
+      let hackedCount = 0;
+      for (const o of this.racers) {
+        if (o === r || o.finished) continue;
+        const dp = o.totalProgress - r.totalProgress;
+        if (dp > -6.0 && dp < 38.0 && o.heldItem && o.heldItem !== 'banana') {
+          if (!stolenBest) stolenBest = o.heldItem;
+          o.heldItem = 'banana';
+          hackedCount++;
+          this.setThought(o, '🦝🍌❓', '#ede9fe', 1.8);
+          this.particles.emitBurst(o.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), 'sparkles', 10);
+        }
+      }
+      if (stolenBest) {
+        r.heldItem = stolenBest;
+      } else {
+        const elitePool: RaceItemKind[] = ['firework_rocket', 'magnet', 'swap_ray', 'thunder_cloud', 'chili'];
+        r.heldItem = elitePool[Math.floor(Math.random() * elitePool.length)];
+      }
+      this.setThought(r, '🎭🦝', '#ede9fe', 2.2);
+      audio.playPickup();
       if (r.playerSlot > 0) {
-        audio.playBoostChime();
-        this.cb.onWhisper('🦝 侠盗磁吸大扫荡！16 米狂吸苹果，靠近对手顺手把对方道具摸进自己兜里!!');
+        if (r.playerSlot === 1 && hackedCount > 0) this.advanceBounty('hit_rivals');
+        const m = RACE_ITEMS[r.heldItem];
+        this.cb.onWhisper(
+          hackedCount > 0
+            ? `🎭 规则·黑客道具掉包！把 ${hackedCount} 名对手的强力道具全换成香蕉皮，偷走【${m.emoji}${m.name}】!!`
+            : `🎭 规则·怪盗黑市空投！凭空摸出顶级道具【${m.emoji}${m.name}】并回气 40%!!`,
+        );
       }
     } else if (r.spec.id === 'flamingo') {
-      r.skillActiveTimer = 2.6;
-      r.vy = Math.max(r.vy, 8.8);
-      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.5);
+      // 🩰 RULE-BENDING: GLOBAL LOW-GRAVITY WALTZ (cuts gravity in HALF across the ENTIRE track for 4.2s!)
+      r.skillActiveTimer = 4.2;
+      this.flamingoLowGravTimer = Math.max(this.flamingoLowGravTimer, 4.2);
+      r.vy = Math.max(r.vy, 9.4);
+      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.45);
       r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 8.4);
-      this.spawnTornadoFrom(r, -2.0);
-      this.spawnTornadoFrom(r, 2.0);
-      this.setThought(r, '🩰🦩', '#fce7f3', 2.6);
-      this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 'hearts', 16);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 6.2);
+      this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xf472b6, 1.5, 26, 0.72);
+      this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 'hearts', 20);
+      this.setThought(r, '🩰🪶', '#fce7f3', 4.2);
       if (r.playerSlot > 0) {
         audio.playBoostChime();
-        this.cb.onWhisper('🩰 粉色旋风华尔兹！展翅低空狂飙并卷出两道追踪旋风吹飞前车!!');
+        this.cb.onWhisper('🩰 规则改写·全赛道失重华尔兹！4.2 秒全场重力减半——滑翔党起飞，重装对手一跳就飘在半空下不来!!');
       }
     } else if (r.spec.id === 'polarbear') {
+      // ❄️ RULE-BENDING: 14m PERMAFROST STAMINA FREEZE (locks rival stamina to 0 & blocks regen/slap for 2.8s!)
       r.skillActiveTimer = 2.8;
       r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.45);
       r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 8.8);
-      this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), 0x7dd3fc, 1.4, 22, 0.72);
-      this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 'splash', 22);
-      let frozen = 0;
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 7.2);
+      this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), 0x7dd3fc, 1.5, 28, 0.78);
+      this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 'splash', 24);
+      let locked = 0;
       for (const o of this.racers) {
-        if (o !== r && o.pos.distanceTo(r.pos) < 8.5) {
+        if (o !== r && o.pos.distanceTo(r.pos) < 14.0) {
           if (!this.isShielded(o)) {
-            o.freezeTimer = Math.max(o.freezeTimer, 1.65);
-            this.applyStun(o, 1.0, 7.6, '❄️🐻‍❄️');
+            o.frostLockTimer = Math.max(o.frostLockTimer, 2.8);
+            o.stamina = 0;
+            o.spurTimer = 0;
+            this.setThought(o, '❄️🥶', '#e0f2fe', 2.8);
             audio.playAnimalVoice(o.spec.id);
-            frozen++;
+            locked++;
           }
           if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
         }
       }
       this.setThought(r, '❄️🐻‍❄️', '#e0f2fe', 2.8);
       if (r.playerSlot > 0) {
-        this.screenShake = Math.max(this.screenShake, 0.18);
+        this.screenShake = Math.max(this.screenShake, 0.16);
         audio.playBoostChime();
         this.cb.onWhisper(
-          frozen > 0
-            ? `❄️ 极地冰山重踏！寒霜新星冰封 ${frozen} 名对手，开启 2.8 秒破冰狂奔!!`
-            : '❄️ 极地冰山重踏！8.5 米寒霜新星爆开，2.8 秒重装破冰冲锋!!',
+          locked > 0
+            ? `❄️ 规则·极寒耐力冻结！14 米内 ${locked} 名对手体力条瞬间冻成零且 2.8 秒无法回气与拍打!!`
+            : '❄️ 规则·极寒永冬爆发！14 米耐力冻结冲击波展开，北极熊破冰疾驰!!',
         );
       }
     } else if (r.spec.id === 'squirrel') {
-      r.skillActiveTimer = 2.4;
-      r.skillPulseTimer = 0.08;
-      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.55);
-      r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 8.6);
-      this.setThought(r, '🌰🐿️', '#ffedd5', 2.4);
+      // 🍎 RULE-BENDING: REAL VS FAKE APPLE MIND-GAME (spawns 3 real apples ahead + drops 4 disguised bomb apples behind!)
+      r.skillActiveTimer = 2.5;
+      r.skillPulseTimer = 0.12;
+      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.35);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 5.8);
+      const proj = this.track.projectToTrack(r.pos.x, r.pos.z, r.trackS);
+      for (let k = 1; k <= 3; k++) {
+        const af = this.track.sampleAt((proj.s + 5.5 + k * 4.4) % this.track.totalLength);
+        const aPos = af.point.clone().addScaledVector(af.right, proj.lateral);
+        aPos.y = af.y + 0.65;
+        const am = createGoldenAppleMesh();
+        am.position.copy(aPos);
+        this.scene.add(am);
+        this.droppedApples.push({ id: this.hazardSeq++, pos: aPos, mesh: am, life: 10.0 });
+      }
+      this.setThought(r, '🍎😈', '#ffedd5', 2.5);
       if (r.playerSlot > 0) {
+        audio.playPickup();
         audio.playBoostChime();
-        this.cb.onWhisper('🌰 橡果连珠炮弹！敏捷疾冲并沿途连抛 4 颗弹跳大橡果陷阱坑翻追兵!!');
+        this.cb.onWhisper('🍎 规则·真假苹果心理局！眼前刷出 3 颗真苹果自吃，身后连洒 4 颗伪装「爆裂假苹果」坑翻贪吃追兵!!');
       }
     } else if (r.spec.id === 'hippo') {
-      r.skillActiveTimer = 2.6;
-      r.skillPulseTimer = 1; // Triggers massive 9m belly-slam splashwave on landing!
-      r.vy = 11.4;
+      // 🦛 RULE-BENDING: 1.85x COLOSSAL ROAD-BLOCKING TITAN + RHYTHMIC STOMP THAT INTERRUPTS ALL SPRINTS/SLIDES!
+      r.skillActiveTimer = 3.2;
+      r.skillPulseTimer = 0.15;
       r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.45);
       r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 9.2);
-      this.setThought(r, '🦛🌊', '#ede9fe', 2.6);
-      audio.playSpringBoing();
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 6.8);
+      this.setThought(r, '🦛🌋', '#ede9fe', 3.2);
+      audio.playBonk();
       if (r.playerSlot > 0) {
-        this.screenShake = Math.max(this.screenShake, 0.16);
+        this.screenShake = Math.max(this.screenShake, 0.18);
         audio.playBoostChime();
-        this.cb.onWhisper('🦛 河马大水花泰山压顶！蓄力跃起落地掀翻 9 米水花巨浪，重装横推全场!!');
+        this.cb.onWhisper('🦛 规则·1.85倍巨兽堵路！霸占半条赛道，节奏重踏震跳 10 米内对手强行打断一切冲刺与滑铲!!');
       }
     }
   }
@@ -5746,21 +5835,20 @@ export class RaceEngine {
         this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), 'sparkles', 1);
       }
     } else if (r.spec.id === 'panda') {
-      // 🐼 3-Stage Golden Tai-Chi Stomp Shockwaves (7.5m AoE!) — totally distinct from Pig's bowling ball!
+      // ☯️ RULE-BENDING: Tai-Chi Speed Siphon (steals excess speed from faster rivals inside 10m!)
       r.skillPulseTimer -= dt;
-      if (r.yOffset <= 0.14 && r.skillPulseTimer <= 0) {
-        r.skillPulseTimer = 0.85;
-        r.honkAnim = 0.55;
-        r.squashY = 0.76;
-        audio.playBonk();
-        this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.3, 0)), 'sparkles', 16);
-        if (r.playerSlot > 0) this.screenShake = Math.max(this.screenShake, 0.14);
-        for (const o of this.racers) {
-          if (o !== r && o.pos.distanceTo(r.pos) < 7.5 && o.spinTimer <= 0) {
-            this.applyStun(o, 1.1, 10.6, '🎋💥');
-            o.lateralVel += (Math.random() < 0.5 ? -1 : 1) * 8.8;
-            audio.playAnimalVoice(o.spec.id);
-            if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
+      if (r.skillPulseTimer <= 0) {
+        r.skillPulseTimer = 0.55;
+        this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.35, 0)), 0xe2e8f0, 1.0, 18, 0.45);
+      }
+      for (const o of this.racers) {
+        if (o === r || o.pos.distanceTo(r.pos) > 10.5) continue;
+        if (o.speed > r.speed + 0.5 && !this.isShielded(o)) {
+          const transfer = Math.min(6.5, (o.speed - r.speed) * 0.55) * dt * 3.8;
+          o.speed = Math.max(7.5, o.speed - transfer);
+          r.speed = Math.min(r.spec.topSpeed + 10.5, r.speed + transfer * 1.15);
+          if (Math.random() < dt * 8) {
+            this.particles.emitBurst(o.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 'sparkles', 1);
           }
         }
       }
@@ -5877,171 +5965,103 @@ export class RaceEngine {
         }
       }
     } else if (r.spec.id === 'capybara') {
+      // 🍊 RULE-BENDING: 12m Zen Peace Silence Field!
       r.skillPulseTimer -= dt;
       if (r.skillPulseTimer <= 0) {
-        r.skillPulseTimer = 0.72;
-        this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 0xfbbf24, 1.0, 15, 0.55);
-        for (const o of this.racers) {
-          if (o !== r && o.pos.distanceTo(r.pos) < 7.2 && !this.isShielded(o)) {
-            o.speed *= 0.68;
-            this.setThought(o, '🍊😌', '#ffedd5', 1.1);
-            if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
-          }
+        r.skillPulseTimer = 0.75;
+        this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 0xfbbf24, 1.2, 22, 0.58);
+      }
+      for (const o of this.racers) {
+        if (o !== r && o.pos.distanceTo(r.pos) < 12.0 && !this.isShielded(o)) {
+          o.zenSilenceTimer = Math.max(o.zenSilenceTimer, 0.65);
+          o.spurTimer = 0;
+          if (o.thoughtTimer <= 0.1) this.setThought(o, '🍊🧘', '#ffedd5', 0.9);
         }
       }
     } else if (r.spec.id === 'kangaroo') {
-      r.skillPulseTimer -= dt;
-      if (r.skillPulseTimer <= 0) {
-        r.skillPulseTimer = 0.85;
-        this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 0xfb923c, 1.1, 14, 0.45);
-        for (const o of this.racers) {
-          if (o !== r && o.pos.distanceTo(r.pos) < 6.8 && o.bumpCd <= 0) {
-            o.bumpCd = 0.75;
-            this.applyStun(o, 1.15, 11.4, '🥊💫');
-            o.lateralVel += (Math.random() < 0.5 ? -1 : 1) * 9.4;
-            audio.playBonk();
-            audio.playAnimalVoice(o.spec.id);
-            this.particles.emitBurst(o.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 'slip_stars', 14);
+      // 🥊 RULE-BENDING: Auto-Uppercut KO whenever any rival enters 6.2m or tries to pass!
+      for (const o of this.racers) {
+        if (o === r || o.bumpCd > 0 || o.spinTimer > 0) continue;
+        if (o.pos.distanceTo(r.pos) < 6.2) {
+          o.bumpCd = 1.05;
+          this.applyStun(o, 1.2, 11.8, '🥊KO');
+          o.lateralVel += (Math.random() < 0.5 ? -1 : 1) * 9.8;
+          r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.4);
+          r.staminaHealFlash = 0.8;
+          if (!r.heldItem) r.heldItem = this.rollComedyItem(r);
+          this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 0xfb923c, 1.0, 14, 0.4);
+          audio.playBonk();
+          audio.playAnimalVoice(o.spec.id);
+          this.particles.emitBurst(o.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 'slip_stars', 16);
+          if (r.playerSlot > 0) {
             if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
+            this.cb.onWhisper(`🥊 拳王反杀 KO！自动上勾拳轰飞【${o.spec.name}】，回气 40% + 奖励免费道具!!`);
           }
         }
       }
     } else if (r.spec.id === 'hedgehog') {
-      if (Math.random() < dt * 26) {
+      // ⏱️ Personal Time-Dilation sparkles (3x dive CD, frozen slap combo & 2.4x sprint regen handled in physics!)
+      if (Math.random() < dt * 24) {
         this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.35, 0)), 'sparkles', 2);
       }
-      for (const o of this.racers) {
-        if (o === r || o.bumpCd > 0) continue;
-        if (o.pos.distanceTo(r.pos) < 3.25 && Math.abs(o.yOffset - r.yOffset) < 1.3) {
-          o.bumpCd = 0.72;
-          this.applyStun(o, 1.15, 10.6, '🦔💥');
-          o.lateralVel += (Math.random() < 0.5 ? -1 : 1) * 9.2;
-          audio.playBonk();
-          audio.playAnimalVoice(o.spec.id);
-          if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
-        }
-      }
     } else if (r.spec.id === 'koala') {
-      // Gentle forward homing toward nearest ahead rival + steal item/apple on close pass!
-      const fwdX = Math.sin(r.yaw);
-      const fwdZ = Math.cos(r.yaw);
-      for (const o of this.racers) {
-        if (o === r) continue;
-        const dx = o.pos.x - r.pos.x;
-        const dz = o.pos.z - r.pos.z;
-        const d = Math.hypot(dx, dz);
-        if (d < 13.0 && (dx * fwdX + dz * fwdZ) / Math.max(0.1, d) > 0.35) {
-          r.yaw = this.lerpAngle(r.yaw, Math.atan2(dx, dz), Math.min(1, dt * 3.8));
-        }
-        if (d < 4.2 && o.bumpCd <= 0) {
-          o.bumpCd = 0.8;
-          if (o.heldItem && !r.heldItem) {
-            r.heldItem = o.heldItem;
-            o.heldItem = null;
-            if (r.playerSlot > 0) this.cb.onWhisper(`🐨 考拉飞扑一把顺走了【${o.spec.name}】的道具!!`);
-          } else if (o.apples > 0) {
-            o.apples--;
-            r.apples = Math.min(5, r.apples + 1);
-            r.stamina = Math.min(r.spec.maxStamina, r.stamina + 25);
-          }
-          this.applyStun(o, 0.85, 6.6, '🐨🌿');
-          if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
-        }
+      // Parasite ride handled seamlessly in Piggyback loop above!
+      if (Math.random() < dt * 10) {
+        this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 'confetti', 1);
       }
     } else if (r.spec.id === 'raccoon') {
-      if (Math.random() < dt * 20) {
+      if (Math.random() < dt * 16) {
         this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 'sparkles', 1);
       }
-      for (const o of this.racers) {
-        if (o === r || o.bumpCd > 0) continue;
-        if (o.pos.distanceTo(r.pos) < 5.6) {
-          if (o.heldItem && !r.heldItem) {
-            r.heldItem = o.heldItem;
-            o.heldItem = null;
-            o.bumpCd = 0.9;
-            this.setThought(o, '🦝❓', '#ede9fe', 1.4);
-            audio.playPickup();
-            if (r.playerSlot > 0) {
-              if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
-              this.cb.onWhisper(`🦝 怪盗顺手牵羊！隔空偷走【${o.spec.name}】的【${RACE_ITEMS[r.heldItem].emoji}${RACE_ITEMS[r.heldItem].name}】!!`);
-            }
-          } else if (o.stolenLoot && !r.stolenLoot) {
-            const loot = o.stolenLoot;
-            o.stolenLoot = null;
-            o.rig.lootMount.clear();
-            this.equipVillageLoot(r, loot);
-            o.bumpCd = 0.9;
-          }
-        }
-      }
     } else if (r.spec.id === 'flamingo') {
-      if (r.yOffset < 1.35) r.vy = Math.max(r.vy, 3.6);
-      else if (r.vy < -0.6) r.vy = -0.6;
       if (Math.random() < dt * 18) {
         this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, r.yOffset + 0.4, 0)), 'hearts', 1);
       }
     } else if (r.spec.id === 'polarbear') {
-      if (Math.random() < dt * 22) {
+      if (Math.random() < dt * 18) {
         this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 'splash', 2);
       }
-      for (const o of this.racers) {
-        if (o === r || o.bumpCd > 0) continue;
-        if (o.pos.distanceTo(r.pos) < 3.6 && Math.abs(o.yOffset - r.yOffset) < 1.4) {
-          o.bumpCd = 0.78;
-          this.applyStun(o, 1.2, 10.2, '❄️🐻‍❄️');
-          o.lateralVel += (Math.random() < 0.5 ? -1 : 1) * 9.4;
-          audio.playBonk();
-          if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
-        }
-      }
     } else if (r.spec.id === 'squirrel') {
+      // 🍎 Drops 4 disguised Explosive Decoy Apples behind that look almost identical to real red apples!
       r.skillPulseTimer -= dt;
       if (r.skillPulseTimer <= 0) {
-        r.skillPulseTimer = 0.52;
+        r.skillPulseTimer = 0.58;
         const aPos = new THREE.Vector3(
-          r.pos.x - Math.sin(r.yaw) * 1.4,
-          r.pos.y + 0.36,
-          r.pos.z - Math.cos(r.yaw) * 1.4,
+          r.pos.x - Math.sin(r.yaw) * 1.5,
+          r.pos.y + 0.55,
+          r.pos.z - Math.cos(r.yaw) * 1.5,
         );
-        const acornGrp = new THREE.Group();
-        const nut = new THREE.Mesh(
-          new THREE.SphereGeometry(0.36, 10, 8),
-          new THREE.MeshStandardMaterial({ color: 0x9c5a2b, roughness: 0.6 }),
-        );
-        nut.scale.set(0.95, 1.15, 0.95);
-        const cap = new THREE.Mesh(
-          new THREE.SphereGeometry(0.38, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.52),
-          new THREE.MeshStandardMaterial({ color: 0x5c3416, roughness: 0.85 }),
-        );
-        cap.position.y = 0.14;
-        acornGrp.add(nut, cap);
-        acornGrp.position.copy(aPos);
-        this.scene.add(acornGrp);
+        const decoyApple = createGoldenAppleMesh();
+        decoyApple.scale.setScalar(1.06);
+        decoyApple.position.copy(aPos);
+        this.scene.add(decoyApple);
         this.charmTraps.push({
           id: this.hazardSeq++,
-          kind: 'acorn',
+          kind: 'fake_apple',
           pos: aPos,
-          mesh: acornGrp,
+          mesh: decoyApple,
           ownerSpecies: r.spec.id,
-          life: 9.0,
-          grace: 0.45,
+          life: 11.0,
+          grace: 0.55,
         });
       }
     } else if (r.spec.id === 'hippo') {
-      // Trigger giant 9m Belly-Slam Splashwave right as Hippo lands!
-      if (r.skillPulseTimer > 0 && r.yOffset <= 0.16 && r.vy <= 0.5) {
-        r.skillPulseTimer = 0;
-        r.squashY = 0.64;
-        this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.35, 0)), 0x60a5fa, 1.6, 26, 0.68);
-        this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 'splash', 26);
-        audio.playPoolSplash();
+      // 🦛 1.85x Colossal Titan Rhythmic Stomp: forces all rivals within 10m to bounce airborne & cancels sprints/slides!
+      r.skillPulseTimer -= dt;
+      if (r.skillPulseTimer <= 0) {
+        r.skillPulseTimer = 0.95;
+        r.squashY = 0.72;
+        this.spawnFxRing(r.pos.clone().add(new THREE.Vector3(0, 0.35, 0)), 0xa78bfa, 1.5, 22, 0.55);
+        this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.35, 0)), 'crumbs', 16);
         audio.playBonk();
-        if (r.playerSlot > 0) this.screenShake = Math.max(this.screenShake, 0.24);
+        if (r.playerSlot > 0) this.screenShake = Math.max(this.screenShake, 0.16);
         for (const o of this.racers) {
-          if (o !== r && o.pos.distanceTo(r.pos) < 9.0) {
-            this.applyStun(o, 1.35, 11.8, '🦛🌊');
-            o.lateralVel += (Math.random() < 0.5 ? -1 : 1) * 10.2;
-            audio.playAnimalVoice(o.spec.id);
+          if (o !== r && o.pos.distanceTo(r.pos) < 10.0 && o.yOffset < 0.8 && !this.isShielded(o)) {
+            o.vy = Math.max(o.vy, 6.4);
+            o.spurTimer = 0;
+            o.diveTimer = 0;
+            o.squashY = 1.24;
+            this.setThought(o, '🦛💥', '#ede9fe', 1.1);
             if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
           }
         }
@@ -6405,6 +6425,14 @@ export class RaceEngine {
               this.advanceBounty('hit_rivals');
               this.cb.onWhisper(`🪵 砰！${r.spec.name}一头撞上忍者橘猫留下的替身木桩炸出烟雾！`);
             }
+          } else if (ct.kind === 'fake_apple') {
+            this.applyStun(r, 1.2, 10.4, '🍎💣');
+            this.particles.emitBurst(ct.pos.clone(), 'fire', 16);
+            audio.playBonk();
+            if (ct.ownerSpecies === this.selectedSpecies) {
+              this.advanceBounty('hit_rivals');
+              this.cb.onWhisper(`🍎💣 上当啦！【${r.spec.name}】贪吃咬中松鼠的伪装爆裂假苹果原地炸飞!!`);
+            }
           } else if (ct.kind === 'acorn') {
             this.applyStun(r, 1.0, 8.8, '🌰💥');
             this.particles.emitBurst(ct.pos.clone(), 'crumbs', 12);
@@ -6581,9 +6609,11 @@ export class RaceEngine {
             ? 1.36 // Giant Rolling Boulder!!
             : r.spec.id === 'sheep' && r.skillActiveTimer > 0
               ? 1.28
-              : (r.spec.id === 'bull' || r.spec.id === 'polarbear' || r.spec.id === 'hippo') && r.skillActiveTimer > 0
-                ? 1.24
-                : 1.0;
+              : r.spec.id === 'hippo' && r.skillActiveTimer > 0
+                ? 1.85 // Colossal 1.85x Road-Blocking Hippo Titan!!
+                : (r.spec.id === 'bull' || r.spec.id === 'polarbear') && r.skillActiveTimer > 0
+                  ? 1.24
+                  : 1.0;
     const sc = rig.root.scale.x + (targetScale - rig.root.scale.x) * Math.min(1, dt * 8);
     // Volume-preserving tactile squash-and-stretch!
     const sq = r.squashY;
@@ -6637,8 +6667,8 @@ export class RaceEngine {
       // Face-down cartoon splat skid before groggily springing back up!
       rig.bodyGroup.rotation.x += (0.88 - rig.bodyGroup.rotation.x) * Math.min(1, dt * 18);
       rig.bodyGroup.rotation.z = Math.sin(this.elapsed * 22) * 0.28;
-    } else if ((r.spec.id === 'pig' || r.spec.id === 'hedgehog') && r.skillActiveTimer > 0) {
-      rig.bodyGroup.rotation.x += dt * (r.spec.id === 'hedgehog' ? 22 : 16);
+    } else if (r.spec.id === 'pig' && r.skillActiveTimer > 0) {
+      rig.bodyGroup.rotation.x += dt * 16;
     } else if (r.flipTimer > 0) {
       const fp = 1 - r.flipTimer / 0.65;
       if (isWinged) {
