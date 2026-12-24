@@ -121,6 +121,45 @@ export function canAnimalPassShortcut(spec: AnimalSpec, kind: EcoShortcutKind): 
   return getAnimalShortcutAffinity(spec, kind) !== 'blocked';
 }
 
+export interface TerrainAdaptStat {
+  key: 'water' | 'air' | 'burrow' | 'mud' | 'ice' | 'climb';
+  icon: string;
+  label: string;
+  effect: string;
+  score: number; // 1..5
+  grade: 'S' | 'A' | 'B' | 'C';
+}
+
+/**
+ * Computes 6 strictly orthogonal ecological terrain adaptation stats (1..5 + S/A/B/C grade)
+ * with ZERO overlap against base stats (`速`平路极速 / `耐`续航 / `力`撞击破障 / `敏`转向加速):
+ * - 🌊 水路: river & ford swimming speed / stamina recovery
+ * - 💨 空中: thermal updrafts, jump ramps & aerial glide/double-jump lift
+ * - 🕳️ 钻洞: low burrow & hedge tunnel clearance speed
+ * - 🟤 泥沼: mud puddle & volcanic mud-spa grip/boost
+ * - 🧊 冰面: icy glacier & snow traction / ice-slide speed
+ * - ⛰️ 攀爬: vertical bamboo canopy & steep uphill climb retention
+ */
+export function getAnimalTerrainRatings(spec: AnimalSpec): TerrainAdaptStat[] {
+  const toGrade = (s: number): 'S' | 'A' | 'B' | 'C' => (s >= 5 ? 'S' : s === 4 ? 'A' : s === 3 ? 'B' : 'C');
+
+  const waterScore = spec.lovesWater ? 5 : spec.canGlide ? 3 : 1;
+  const airScore = spec.canGlide || spec.canDoubleJump ? 5 : spec.jumpPower >= 11.2 ? 4 : 2;
+  const burrowScore = spec.canBurrow ? 5 : spec.bodyHeight <= 1.08 || spec.slideMaster ? 4 : 2;
+  const mudScore = spec.lovesMud || spec.id === 'frog' ? 5 : spec.canGlide || spec.canDoubleJump ? 3 : 1;
+  const iceScore = spec.canIceSlide || spec.slideMaster ? 5 : spec.carveTurbo ? 4 : 2;
+  const climbScore = spec.canClimbBamboo || spec.uphillImmune ? 5 : spec.jumpPower >= 11.5 ? 3 : 2;
+
+  return [
+    { key: 'water', icon: '🌊', label: '水路', effect: '河道/浅滩涉水提速与回气', score: waterScore, grade: toGrade(waterScore) },
+    { key: 'air', icon: '💨', label: '空中', effect: '跳台/风洞滞空滑翔与二段跳', score: airScore, grade: toGrade(airScore) },
+    { key: 'burrow', icon: '🕳️', label: '钻洞', effect: '矮树篱与兔洞密道通行速度', score: burrowScore, grade: toGrade(burrowScore) },
+    { key: 'mud', icon: '🟤', label: '泥沼', effect: '泥潭/温泉泥沼防黏脚或加速', score: mudScore, grade: toGrade(mudScore) },
+    { key: 'ice', icon: '🧊', label: '冰面', effect: '冰川与雪道防打滑与冰滑速度', score: iceScore, grade: toGrade(iceScore) },
+    { key: 'climb', icon: '⛰️', label: '攀爬', effect: '垂直竹林攀爬与陡坡不掉速', score: climbScore, grade: toGrade(climbScore) },
+  ];
+}
+
 export const ANIMAL_SPECS: AnimalSpec[] = [
   {
     id: 'goose',

@@ -4771,6 +4771,249 @@ body,
   }
 }
 
+/* ==================== 6-DIM TERRAIN ADAPTABILITY BARS & FLAT TILED 15-ANIMAL GRID ==================== */
+.rc-terrain-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-top: 2px;
+}
+
+.rc-terrain-head {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(45, 62, 54, 0.1);
+  color: #364c42;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.rc-terrain-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.rc-ter-chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 6px;
+  border-radius: 8px;
+  background: rgba(45, 62, 54, 0.06);
+  border: 1px solid rgba(45, 62, 54, 0.09);
+  min-width: 0;
+}
+
+.rc-ter-lbl {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #3b4d45;
+  white-space: nowrap;
+}
+
+.rc-ter-bar {
+  flex: 1;
+  min-width: 18px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(36, 48, 42, 0.14);
+  overflow: hidden;
+  display: block;
+}
+
+.rc-ter-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.24s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+.rc-ter-grade {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 900;
+  width: 13px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.rc-ter-chip.grade-s {
+  background: linear-gradient(180deg, rgba(226, 250, 232, 0.92) 0%, rgba(198, 240, 212, 0.88) 100%);
+  border-color: rgba(54, 168, 96, 0.48);
+}
+.rc-ter-chip.grade-s .rc-ter-bar i {
+  background: linear-gradient(90deg, #34c769 0%, #f5b82e 100%);
+}
+.rc-ter-chip.grade-s .rc-ter-grade {
+  color: #157a3c;
+}
+
+.rc-ter-chip.grade-a {
+  background: rgba(232, 246, 254, 0.86);
+  border-color: rgba(56, 152, 212, 0.35);
+}
+.rc-ter-chip.grade-a .rc-ter-bar i {
+  background: linear-gradient(90deg, #4cb8eb 0%, #2a88c8 100%);
+}
+.rc-ter-chip.grade-a .rc-ter-grade {
+  color: #1c6ea4;
+}
+
+.rc-ter-chip.grade-b .rc-ter-bar i {
+  background: linear-gradient(90deg, #f2be54 0%, #e09638 100%);
+}
+.rc-ter-chip.grade-b .rc-ter-grade {
+  color: #9e6214;
+}
+
+.rc-ter-chip.grade-c {
+  opacity: 0.72;
+}
+.rc-ter-chip.grade-c .rc-ter-bar i {
+  background: #a4b0a8;
+}
+.rc-ter-chip.grade-c .rc-ter-grade {
+  color: #6c7a72;
+}
+
+/* Flat Multi-Row Tiled 15-Animal Grid (ALL 15 Animals Visible Simultaneously — ZERO Scrolling!) */
+.rc-racer-dock {
+  max-width: min(860px, calc(100vw - 262px)) !important;
+}
+
+.rc-carousel-shell {
+  max-width: 100% !important;
+  width: 100% !important;
+}
+
+.rc-animal-row.rc-animal-grid {
+  display: grid !important;
+  grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+  padding: 6px 2px 4px !important;
+  overflow: visible !important;
+  align-items: stretch !important;
+  width: 100% !important;
+}
+
+.rc-animal-row.rc-animal-grid .rc-animal-btn {
+  width: 100% !important;
+  height: 62px !important;
+  border-radius: 14px !important;
+  border-width: 2.5px !important;
+  padding: 3px 2px 4px !important;
+  gap: 1px !important;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.58),
+    0 3.5px 0 rgba(20, 28, 36, 0.3),
+    0 6px 12px rgba(18, 26, 34, 0.16) !important;
+}
+
+.rc-animal-row.rc-animal-grid .rc-avatar-svg {
+  width: 34px !important;
+  height: 34px !important;
+}
+
+.rc-animal-row.rc-animal-grid .rc-a-name {
+  font-size: 9.5px !important;
+  line-height: 1.05 !important;
+  padding: 1px 3px !important;
+}
+
+.rc-animal-row.rc-animal-grid .rc-animal-btn.active {
+  transform: translateY(-3px) scale(1.05) !important;
+  z-index: 3;
+}
+
+@media (max-width: 960px) {
+  .rc-terrain-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+}
+
+@media (max-width: 640px) {
+  .rc-racer-dock {
+    max-width: none !important;
+    gap: 4px !important;
+    bottom: calc(68px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .rc-terrain-head {
+    display: none;
+  }
+
+  .rc-terrain-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .rc-ter-chip {
+    padding: 2px 4px;
+    gap: 3px;
+  }
+
+  .rc-ter-lbl {
+    font-size: 8.5px;
+  }
+
+  .rc-ter-bar {
+    min-width: 14px;
+    height: 5px;
+  }
+
+  .rc-ter-grade {
+    font-size: 8.5px;
+  }
+
+  .rc-animal-row.rc-animal-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+    padding: 4px 1px 2px !important;
+  }
+
+  .rc-animal-row.rc-animal-grid .rc-animal-btn {
+    height: 52px !important;
+    border-radius: 11px !important;
+    border-width: 2px !important;
+    padding: 2px 1px 3px !important;
+  }
+
+  .rc-animal-row.rc-animal-grid .rc-avatar-svg {
+    width: 28px !important;
+    height: 28px !important;
+  }
+
+  .rc-animal-row.rc-animal-grid .rc-a-name {
+    font-size: 8.5px !important;
+  }
+}
+
+@media (max-height: 500px) and (max-width: 960px) {
+  .rc-terrain-row {
+    display: none;
+  }
+
+  .rc-animal-row.rc-animal-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+    gap: 4px !important;
+  }
+
+  .rc-animal-row.rc-animal-grid .rc-animal-btn {
+    height: 46px !important;
+  }
+
+  .rc-animal-row.rc-animal-grid .rc-avatar-svg {
+    width: 24px !important;
+    height: 24px !important;
+  }
+}
+
 /* Dedicated Finish Modal Standings List (ZERO collision with fixed in-race .rc-standings!) */
 .rc-finish-standings {
   display: flex;
@@ -4901,6 +5144,249 @@ body,
 
   .rc-st-gap {
     font-size: 8.5px;
+  }
+}
+
+/* ==================== 6-DIM TERRAIN ADAPTABILITY BARS & FLAT TILED 15-ANIMAL GRID ==================== */
+.rc-terrain-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-top: 2px;
+}
+
+.rc-terrain-head {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(45, 62, 54, 0.1);
+  color: #364c42;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.rc-terrain-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.rc-ter-chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 6px;
+  border-radius: 8px;
+  background: rgba(45, 62, 54, 0.06);
+  border: 1px solid rgba(45, 62, 54, 0.09);
+  min-width: 0;
+}
+
+.rc-ter-lbl {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #3b4d45;
+  white-space: nowrap;
+}
+
+.rc-ter-bar {
+  flex: 1;
+  min-width: 18px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(36, 48, 42, 0.14);
+  overflow: hidden;
+  display: block;
+}
+
+.rc-ter-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.24s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+.rc-ter-grade {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 900;
+  width: 13px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.rc-ter-chip.grade-s {
+  background: linear-gradient(180deg, rgba(226, 250, 232, 0.92) 0%, rgba(198, 240, 212, 0.88) 100%);
+  border-color: rgba(54, 168, 96, 0.48);
+}
+.rc-ter-chip.grade-s .rc-ter-bar i {
+  background: linear-gradient(90deg, #34c769 0%, #f5b82e 100%);
+}
+.rc-ter-chip.grade-s .rc-ter-grade {
+  color: #157a3c;
+}
+
+.rc-ter-chip.grade-a {
+  background: rgba(232, 246, 254, 0.86);
+  border-color: rgba(56, 152, 212, 0.35);
+}
+.rc-ter-chip.grade-a .rc-ter-bar i {
+  background: linear-gradient(90deg, #4cb8eb 0%, #2a88c8 100%);
+}
+.rc-ter-chip.grade-a .rc-ter-grade {
+  color: #1c6ea4;
+}
+
+.rc-ter-chip.grade-b .rc-ter-bar i {
+  background: linear-gradient(90deg, #f2be54 0%, #e09638 100%);
+}
+.rc-ter-chip.grade-b .rc-ter-grade {
+  color: #9e6214;
+}
+
+.rc-ter-chip.grade-c {
+  opacity: 0.72;
+}
+.rc-ter-chip.grade-c .rc-ter-bar i {
+  background: #a4b0a8;
+}
+.rc-ter-chip.grade-c .rc-ter-grade {
+  color: #6c7a72;
+}
+
+/* Flat Multi-Row Tiled 15-Animal Grid (ALL 15 Animals Visible Simultaneously — ZERO Scrolling!) */
+.rc-racer-dock {
+  max-width: min(860px, calc(100vw - 262px)) !important;
+}
+
+.rc-carousel-shell {
+  max-width: 100% !important;
+  width: 100% !important;
+}
+
+.rc-animal-row.rc-animal-grid {
+  display: grid !important;
+  grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+  padding: 6px 2px 4px !important;
+  overflow: visible !important;
+  align-items: stretch !important;
+  width: 100% !important;
+}
+
+.rc-animal-row.rc-animal-grid .rc-animal-btn {
+  width: 100% !important;
+  height: 62px !important;
+  border-radius: 14px !important;
+  border-width: 2.5px !important;
+  padding: 3px 2px 4px !important;
+  gap: 1px !important;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.58),
+    0 3.5px 0 rgba(20, 28, 36, 0.3),
+    0 6px 12px rgba(18, 26, 34, 0.16) !important;
+}
+
+.rc-animal-row.rc-animal-grid .rc-avatar-svg {
+  width: 34px !important;
+  height: 34px !important;
+}
+
+.rc-animal-row.rc-animal-grid .rc-a-name {
+  font-size: 9.5px !important;
+  line-height: 1.05 !important;
+  padding: 1px 3px !important;
+}
+
+.rc-animal-row.rc-animal-grid .rc-animal-btn.active {
+  transform: translateY(-3px) scale(1.05) !important;
+  z-index: 3;
+}
+
+@media (max-width: 960px) {
+  .rc-terrain-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+}
+
+@media (max-width: 640px) {
+  .rc-racer-dock {
+    max-width: none !important;
+    gap: 4px !important;
+    bottom: calc(68px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .rc-terrain-head {
+    display: none;
+  }
+
+  .rc-terrain-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .rc-ter-chip {
+    padding: 2px 4px;
+    gap: 3px;
+  }
+
+  .rc-ter-lbl {
+    font-size: 8.5px;
+  }
+
+  .rc-ter-bar {
+    min-width: 14px;
+    height: 5px;
+  }
+
+  .rc-ter-grade {
+    font-size: 8.5px;
+  }
+
+  .rc-animal-row.rc-animal-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+    padding: 4px 1px 2px !important;
+  }
+
+  .rc-animal-row.rc-animal-grid .rc-animal-btn {
+    height: 52px !important;
+    border-radius: 11px !important;
+    border-width: 2px !important;
+    padding: 2px 1px 3px !important;
+  }
+
+  .rc-animal-row.rc-animal-grid .rc-avatar-svg {
+    width: 28px !important;
+    height: 28px !important;
+  }
+
+  .rc-animal-row.rc-animal-grid .rc-a-name {
+    font-size: 8.5px !important;
+  }
+}
+
+@media (max-height: 500px) and (max-width: 960px) {
+  .rc-terrain-row {
+    display: none;
+  }
+
+  .rc-animal-row.rc-animal-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+    gap: 4px !important;
+  }
+
+  .rc-animal-row.rc-animal-grid .rc-animal-btn {
+    height: 46px !important;
+  }
+
+  .rc-animal-row.rc-animal-grid .rc-avatar-svg {
+    width: 24px !important;
+    height: 24px !important;
   }
 }
 

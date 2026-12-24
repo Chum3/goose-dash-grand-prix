@@ -1,6 +1,14 @@
 import { audio } from '../game/audio';
 import { getInviteShareUrl } from '../game/netClient';
-import { ANIMAL_SPECS, AnimalCategory, AnimalSpec, AnimalSpecies, COSMETIC_HATS, CosmeticHatId } from '../game/raceArt';
+import {
+  ANIMAL_SPECS,
+  AnimalCategory,
+  AnimalSpec,
+  AnimalSpecies,
+  COSMETIC_HATS,
+  CosmeticHatId,
+  getAnimalTerrainRatings,
+} from '../game/raceArt';
 import { LiveStandingEntry, PlayerHudUnit, RaceFinishSummary, RaceHudSnapshot } from '../game/raceEngine';
 import { getTrackPreviewSvgPath, TRACK_THEME_LIST, TRACK_THEMES, TrackThemeId } from '../game/raceTrack';
 import { renderAnimalAvatarSvg, UI_ICONS } from './raceIcons';
@@ -70,10 +78,10 @@ const ANIMAL_CARD_BG: Record<AnimalSpecies, string> = {
   bull: 'linear-gradient(160deg, #f27466 0%, #a82822 100%)',
 };
 
-function renderStatBar(label: string, val: number, cls: string): string {
+function renderStatBar(label: string, val: number, cls: string, tip: string): string {
   const pct = Math.round((val / 5) * 100);
   return `
-    <div class="rc-stat-chip">
+    <div class="rc-stat-chip" title="${tip}">
       <span class="rc-stat-lbl">${label}</span>
       <span class="rc-stat-bar"><i class="${cls}" style="width:${pct}%"></i></span>
     </div>
@@ -81,23 +89,38 @@ function renderStatBar(label: string, val: number, cls: string): string {
 }
 
 function renderBioRibbon(a: AnimalSpec, expanded = false): string {
-  const badges = a.shortcutBadges.map((b) => `<span class="rc-aff-chip">✓ ${b}</span>`).join('');
+  const terrains = getAnimalTerrainRatings(a)
+    .map((t) => {
+      const pct = Math.round((t.score / 5) * 100);
+      return `
+        <div class="rc-ter-chip grade-${t.grade.toLowerCase()}" title="${t.label}（${t.effect}）：${t.score}/5 (${t.grade})">
+          <span class="rc-ter-lbl">${t.icon} ${t.label}</span>
+          <span class="rc-ter-bar"><i style="width:${pct}%"></i></span>
+          <em class="rc-ter-grade">${t.grade}</em>
+        </div>
+      `;
+    })
+    .join('');
+
   return `
     <div class="rc-bio-top">
       <div class="rc-bio-id">
         <span class="rc-bio-name">${a.emoji} ${a.name}</span>
         <span class="rc-bio-tagline">${a.tagline}</span>
-        <span class="rc-bio-badges">${badges}</span>
       </div>
       <div class="rc-bio-right">
         <div class="rc-bio-stats">
-          ${renderStatBar('速', a.bars.speed, 'spd')}
-          ${renderStatBar('耐', a.bars.stamina, 'sta')}
-          ${renderStatBar('力', a.bars.power, 'pwr')}
-          ${renderStatBar('敏', a.bars.agility, 'agi')}
+          ${renderStatBar('速', a.bars.speed, 'spd', '平路极速上限')}
+          ${renderStatBar('耐', a.bars.stamina, 'sta', '拍打冲刺与滑翔耐力续航')}
+          ${renderStatBar('力', a.bars.power, 'pwr', '碰撞击飞与撞碎木箱/巨石威力')}
+          ${renderStatBar('敏', a.bars.agility, 'agi', '过弯转向灵活度与起步加速')}
         </div>
         <button class="rc-bio-more-btn" type="button" data-action="toggle-bio">${expanded ? '收起 ▾' : '技能详情 ▴'}</button>
       </div>
+    </div>
+    <div class="rc-terrain-row">
+      <span class="rc-terrain-head">路况适应</span>
+      <div class="rc-terrain-grid">${terrains}</div>
     </div>
     <div class="rc-bio-line ${expanded ? '' : 'hidden'}">
       <span class="rc-bio-feat"><em class="rc-tag-passive">天赋</em> <b>${a.passiveName}</b> · ${a.passiveDesc}</span>
@@ -379,9 +402,7 @@ export class RaceHud {
 
           <div class="rc-bio-ribbon" id="rc-bio-panel">${renderBioRibbon(ANIMAL_SPECS[0])}</div>
           <div class="rc-carousel-shell">
-            <button class="rc-car-arrow" id="rc-car-prev" type="button" title="向左翻看动物">◀</button>
-            <div class="rc-animal-row" id="rc-animal-row">${animalCards}</div>
-            <button class="rc-car-arrow" id="rc-car-next" type="button" title="向右翻看动物">▶</button>
+            <div class="rc-animal-row rc-animal-grid" id="rc-animal-row">${animalCards}</div>
           </div>
         </div>
 
@@ -758,22 +779,12 @@ export class RaceHud {
       });
     });
 
-    this.root.querySelector('#rc-car-prev')!.addEventListener('click', () => {
+    this.root.querySelector('#rc-car-prev')?.addEventListener('click', () => {
       this.animalRowEl.scrollBy({ left: -310, behavior: 'smooth' });
     });
-    this.root.querySelector('#rc-car-next')!.addEventListener('click', () => {
+    this.root.querySelector('#rc-car-next')?.addEventListener('click', () => {
       this.animalRowEl.scrollBy({ left: 310, behavior: 'smooth' });
     });
-    this.animalRowEl.addEventListener(
-      'wheel',
-      (e) => {
-        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-          e.preventDefault();
-          this.animalRowEl.scrollLeft += e.deltaY * 0.85;
-        }
-      },
-      { passive: false },
-    );
 
     this.bioPanel.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest('[data-action="toggle-bio"]');

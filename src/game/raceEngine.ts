@@ -309,6 +309,8 @@ interface RacerState {
   honkCd: number;
   bumpCd: number;
   inWater: boolean;
+  launchedTimer: number;
+  launchedSplatDone: boolean;
   thoughtTimer: number;
   walkPhase: number;
   // AI personality
@@ -1449,6 +1451,8 @@ export class RaceEngine {
         honkCd: 0,
         bumpCd: 0,
         inWater: false,
+        launchedTimer: 0,
+        launchedSplatDone: false,
         thoughtTimer: 0,
         walkPhase: idx * 1.1,
         aiLane: lat * 0.65,
@@ -2088,6 +2092,10 @@ export class RaceEngine {
       if (r.yOffset === 0) r.vy = 0;
       r.honkAnim = Math.max(0, r.honkAnim - dt);
       r.honkCd = Math.max(0, r.honkCd - dt);
+      if (r.launchedTimer > 0) {
+        r.launchedTimer = Math.max(0, r.launchedTimer - dt);
+        if (r.launchedTimer <= 0) r.launchedSplatDone = false;
+      }
       const sqForce = (1.0 - r.squashY) * 200 - r.squashVel * 16;
       r.squashVel += sqForce * dt;
       r.squashY = THREE.MathUtils.clamp(r.squashY + r.squashVel * dt, 0.72, 1.35);
@@ -2159,6 +2167,10 @@ export class RaceEngine {
     for (const r of this.racers) {
       r.honkAnim = Math.max(0, r.honkAnim - dt);
       r.honkCd = Math.max(0, r.honkCd - dt);
+      if (r.launchedTimer > 0) {
+        r.launchedTimer = Math.max(0, r.launchedTimer - dt);
+        if (r.launchedTimer <= 0) r.launchedSplatDone = false;
+      }
       r.bumpCd = Math.max(0, r.bumpCd - dt);
       r.boostTimer = Math.max(0, r.boostTimer - dt);
       r.chiliTimer = Math.max(0, r.chiliTimer - dt);
@@ -3226,9 +3238,19 @@ export class RaceEngine {
           r.trickReady = false;
           r.doubleJumpReady = r.spec.canDoubleJump;
           if (wasAirborne && preImpactVy > 3.2) {
-            r.squashY = Math.max(0.72, 1.0 - preImpactVy * 0.022);
-            if (preImpactVy > 5.5) {
-              this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.12, 0)), 'crumbs', 5);
+            if (r.launchedTimer > 0 && !r.launchedSplatDone) {
+              // Comical cartoon pancake splat upon crashing back to earth after being knocked flying!
+              r.launchedSplatDone = true;
+              r.squashY = 0.54;
+              r.squashVel = -3.2;
+              audio.playBonk();
+              this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.16, 0)), 'crumbs', 12);
+              this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), 'slip_stars', 8);
+            } else {
+              r.squashY = Math.max(0.72, 1.0 - preImpactVy * 0.022);
+              if (preImpactVy > 5.5) {
+                this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.12, 0)), 'crumbs', 5);
+              }
             }
           }
           if (r.trickQueued) {
@@ -3495,14 +3517,62 @@ export class RaceEngine {
           b.pos.z += nz * overlap * pushB;
 
           if (a.bumpCd <= 0 && b.bumpCd <= 0) {
-            a.bumpCd = 0.36;
-            b.bumpCd = 0.36;
-            // Weight-weighted elastic bump knockback so Bull/Panda/Pig feel genuinely MASSIVE!
-            const impulse = 5.6;
+            // TRUE POWER (`力`) BODY-CHECK KNOCK-FLY MECHANIC!
+            // High-power heavyweights (or high-combo sprinters) physically barge-launch weaker rivals flying through the air!
+            const aSprinting = a.sprinting || a.spurTimer > 0 || a.boostTimer > 0;
+            const bSprinting = b.sprinting || b.spurTimer > 0 || b.boostTimer > 0;
+            const aForce = a.spec.bars.power * (aSprinting ? 1.45 : 1.0) + Math.max(0, a.speed - 9) * 0.08 + a.slapCombo * 0.28;
+            const bForce = b.spec.bars.power * (bSprinting ? 1.45 : 1.0) + Math.max(0, b.speed - 9) * 0.08 + b.slapCombo * 0.28;
+            const forceDiff = aForce - bForce;
+            const aKnockFly = forceDiff >= 1.45 && a.speed >= 9.5 && b.spinTimer <= 0 && !this.isShielded(b);
+            const bKnockFly = -forceDiff >= 1.45 && b.speed >= 9.5 && a.spinTimer <= 0 && !this.isShielded(a);
+
             const aRightX = -Math.cos(a.yaw);
             const aRightZ = Math.sin(a.yaw);
             const bRightX = -Math.cos(b.yaw);
             const bRightZ = Math.sin(b.yaw);
+
+            if (aKnockFly || bKnockFly) {
+              const attacker = aKnockFly ? a : b;
+              const victim = aKnockFly ? b : a;
+              const diff = Math.abs(forceDiff);
+              const vRightX = aKnockFly ? bRightX : aRightX;
+              const vRightZ = aKnockFly ? bRightZ : aRightZ;
+              const dirSign = aKnockFly ? 1 : -1;
+              const sideDot = (nx * vRightX + nz * vRightZ) * dirSign;
+              const sidePush = Math.abs(sideDot) > 0.2 ? Math.sign(sideDot) : Math.random() < 0.5 ? 1 : -1;
+
+              attacker.bumpCd = 0.55;
+              victim.bumpCd = 0.85;
+              victim.launchedTimer = 1.35;
+              victim.launchedSplatDone = false;
+              victim.lateralVel += sidePush * (10.8 + Math.min(5.2, diff * 1.45));
+              this.applyStun(victim, 1.05, 8.2 + Math.min(3.8, diff * 0.95), '💫😵');
+              attacker.squashY = 1.18;
+              attacker.speed = Math.max(attacker.speed, attacker.spec.topSpeed + 1.4);
+
+              const mid = a.pos.clone().add(b.pos).multiplyScalar(0.5);
+              mid.y += 0.65;
+              this.particles.emitBurst(mid, 'slip_stars', 14);
+              this.particles.emitBurst(mid, 'cream', 8);
+              audio.playBonk();
+              audio.playAnimalVoice(victim.spec.id);
+              if (attacker.playerSlot > 0 || victim.playerSlot > 0) {
+                this.screenShake = Math.max(this.screenShake, 0.22);
+                if (attacker.playerSlot === 1) {
+                  this.advanceBounty('hit_rivals');
+                  this.cb.onWhisper(`💥 力量碾压！${attacker.spec.name}一记铁山靠把${victim.spec.name}直接撞飞上天!!`);
+                } else if (victim.playerSlot === 1) {
+                  this.cb.onWhisper(`💫 哎哟！被大力选手【${attacker.spec.name}】一头顶飞转大风车啦!!`);
+                }
+              }
+              continue;
+            }
+
+            a.bumpCd = 0.36;
+            b.bumpCd = 0.36;
+            // Weight-weighted elastic bump knockback so Bull/Panda/Pig feel genuinely MASSIVE!
+            const impulse = 5.6;
             a.lateralVel -= (nx * aRightX + nz * aRightZ) * impulse * pushA * 2.0;
             b.lateralVel += (nx * bRightX + nz * bRightZ) * impulse * pushB * 2.0;
             a.squashY = Math.max(0.76, 1.0 - pushA * 0.32);
@@ -5754,6 +5824,10 @@ export class RaceEngine {
     r.spinTimer = duration * mult;
     r.vy = vy * (r.spec.woolArmor ? 0.72 : 1.0);
     r.speed *= r.spec.woolArmor ? 0.58 : 0.32;
+    if (r.vy >= 6.4) {
+      r.launchedTimer = Math.max(r.launchedTimer, 1.25 * mult);
+      r.launchedSplatDone = false;
+    }
     this.setThought(r, icon, '#fef3c7', 1.5);
   }
 
@@ -6215,8 +6289,19 @@ export class RaceEngine {
       (4.2 + spdRatio * (isCarving ? 26 : isTurboSlap ? 28 + r.slapCombo * 1.6 : isSwimming ? 23 : r.spec.gait === 'penguin' ? 25 : 20));
     const gait = r.spec.gait;
 
-    // 1. Expressive Body Pitch (Front/Back Roll, Barrel Tricks, Belly Slide, Turbo Naruto-Lean, Swimming Buoyancy, Victory Sway!)
-    if (r.spec.id === 'pig' && r.skillActiveTimer > 0) {
+    const isLaunchedAir = r.launchedTimer > 0 && r.yOffset > 0.22;
+    const isLaunchedSplat = r.launchedTimer > 0 && r.yOffset <= 0.22;
+
+    // 1. Expressive Body Pitch (Front/Back Roll, Barrel Tricks, Knocked-Flying Cartwheel, Pancake Splat, Belly Slide, Turbo Lean!)
+    if (isLaunchedAir) {
+      // Hilarious cartoon knocked-flying head-over-heels tumble!
+      rig.bodyGroup.rotation.x += dt * 11.5;
+      rig.bodyGroup.rotation.z = Math.sin(this.elapsed * 14 + r.walkPhase) * 0.85;
+    } else if (isLaunchedSplat) {
+      // Face-down cartoon splat skid before groggily springing back up!
+      rig.bodyGroup.rotation.x += (0.88 - rig.bodyGroup.rotation.x) * Math.min(1, dt * 18);
+      rig.bodyGroup.rotation.z = Math.sin(this.elapsed * 22) * 0.28;
+    } else if (r.spec.id === 'pig' && r.skillActiveTimer > 0) {
       rig.bodyGroup.rotation.x += dt * 16;
     } else if (r.flipTimer > 0) {
       const fp = 1 - r.flipTimer / 0.65;
@@ -6275,7 +6360,11 @@ export class RaceEngine {
     const idleTilt = isIdleStanding && idleCycle > 1.4 && idleCycle < 3.4 ? Math.sin((idleCycle - 1.4) * 1.6) : 0;
     const munchBob = isMunching ? Math.sin(this.elapsed * 30) * 0.26 : 0;
     const targetHeadPitch =
-      honkFrac > 0
+      isLaunchedAir
+        ? -0.68 + Math.sin(this.elapsed * 24) * 0.22 // Shocked head snapped skyward while flying!
+        : isLaunchedSplat
+          ? -0.45 + Math.sin(this.elapsed * 20) * 0.18
+          : honkFrac > 0
         ? -0.44 * honkFrac // Classic Untitled-Goose proud skyward HONK stretch!
         : isDiving
           ? -0.74
@@ -6321,7 +6410,7 @@ export class RaceEngine {
     rig.headGroup.rotation.z += (targetHeadRoll - rig.headGroup.rotation.z) * Math.min(1, dt * 12);
 
     // 3. Body Bank / Waddle Roll / Glide Soar / Victory Sway!
-    if (!(r.flipTimer > 0 && isWinged)) {
+    if (!(r.flipTimer > 0 && isWinged) && !isLaunchedAir && !isLaunchedSplat) {
       const corgiWiggle = r.spec.id === 'corgi' && r.skillActiveTimer > 0 ? Math.sin(this.elapsed * 28) * 0.35 : 0;
       const waddleRoll =
         !isDiving && !isCarving && r.yOffset <= 0.12 && (gait === 'waddle' || gait === 'penguin')
@@ -6340,6 +6429,18 @@ export class RaceEngine {
     // 4. Species-Tailored Articulated Limb Animation (Swim Paddle, Bubble Panic, Victory Kick, Turbo Gallop, Idle Shift!)
     const sw = Math.sin(r.walkPhase) * (0.2 + spdRatio * (isTurboSlap ? 0.96 : 0.78));
     rig.legs.forEach((leg, i) => {
+      if (isLaunchedAir) {
+        // Ultra-frantic mid-air cartoon windmill leg flailing!!
+        leg.rotation.x = Math.sin(this.elapsed * 38 + i * 1.85) * 1.48;
+        leg.rotation.z = (i % 2 === 0 ? -1 : 1) * (0.48 + Math.sin(this.elapsed * 28 + i) * 0.35);
+        return;
+      }
+      if (isLaunchedSplat) {
+        // Sprawled-out starfish splat limbs twitching on the pavement!
+        leg.rotation.x = i < 2 ? -1.15 : 1.15;
+        leg.rotation.z = (i % 2 === 0 ? -1 : 1) * (0.55 + Math.sin(this.elapsed * 24 + i) * 0.16);
+        return;
+      }
       if (r.bubbleTimer > 0 || r.spinTimer > 0) {
         // Frantic hilarious mid-air bicycle kicking!!
         leg.rotation.x = Math.sin(this.elapsed * 30 + i * 2.1) * 1.15;
@@ -6418,7 +6519,11 @@ export class RaceEngine {
       } else {
         const idleStretch = isIdleStanding && idleCycle > 3.6 && idleCycle < 4.7 ? 0.55 + Math.sin(this.elapsed * 14) * 0.35 : 0;
         const flap =
-          honkFrac > 0
+          isLaunchedAir
+            ? 1.38 + Math.sin(this.elapsed * 38) * 0.56 // Wild panicked mid-air wing flapping!
+            : isLaunchedSplat
+              ? 1.12 + Math.sin(this.elapsed * 20) * 0.14
+              : honkFrac > 0
             ? 1.12 * honkFrac + Math.sin(this.elapsed * 26) * 0.28 // Wide Untitled-Goose HONK wing spread!!
             : r.bubbleTimer > 0 || r.spinTimer > 0
               ? 0.95 + Math.sin(this.elapsed * 32) * 0.55
@@ -6495,12 +6600,14 @@ export class RaceEngine {
 
   private animateLivingDetails(r: RacerState, spdRatio: number): void {
     const rig = r.rig;
-    // Periodic adorable natural eye blinking every ~3.6 seconds (or joyful squint while munching/honking!)
+    // Periodic adorable natural eye blinking every ~3.6 seconds (wide-eyed shock when knocked flying, joyful squint when munching!)
     const blinkCycle = (this.elapsed + r.walkPhase * 0.7) % 3.8;
-    const happySquint = r.staminaHealFlash > 0.1 || r.honkAnim > 0.12;
-    const blinkScaleY = happySquint ? 0.42 : blinkCycle > 3.66 ? 0.14 : 1.0;
+    const shockedWide = r.launchedTimer > 0;
+    const happySquint = !shockedWide && (r.staminaHealFlash > 0.1 || r.honkAnim > 0.12);
+    const blinkScaleY = shockedWide ? 1.38 : happySquint ? 0.42 : blinkCycle > 3.66 ? 0.14 : 1.0;
+    const eyeScaleXZ = shockedWide ? 1.32 : 1.0;
     for (const eye of rig.eyes) {
-      eye.scale.y = blinkScaleY;
+      eye.scale.set(eyeScaleXZ, blinkScaleY, eyeScaleXZ);
     }
     // Happy wagging Corgi / Piglet / Bunny / Sheep tail (helicopter speed when eating apples or finishing!)
     if (rig.tailPivot) {
