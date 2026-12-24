@@ -1349,6 +1349,171 @@ class ProceduralAudio {
         osc.start(now + off);
         osc.stop(now + off + dur + 0.02);
       });
+    } else if (species === 'capybara') {
+      // Chill warm resonant "Hummm-purr" zen hum!
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.exponentialRampToValueAtTime(255, now + 0.14);
+      osc.frequency.exponentialRampToValueAtTime(195, now + 0.34);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.16, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.38);
+    } else if (species === 'kangaroo') {
+      // Punchy springy "Boing-haa!" boxing grunt!
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.08);
+      osc.frequency.exponentialRampToValueAtTime(175, now + 0.18);
+      g.gain.setValueAtTime(0.2, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.21);
+    } else if (species === 'hedgehog') {
+      // Zappy sonic double chirp-whizz!
+      [0, 0.065].forEach((off, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(980 + i * 260, now + off);
+        osc.frequency.exponentialRampToValueAtTime(1880 + i * 240, now + off + 0.055);
+        g.gain.setValueAtTime(0.13, now + off);
+        g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.06);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now + off);
+        osc.stop(now + off + 0.065);
+      });
+    } else if (species === 'alpaca') {
+      // Sassy nasal "Hmmp-Ptooey!"
+      const osc = ctx.createOscillator();
+      const flt = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(510, now + 0.08);
+      osc.frequency.exponentialRampToValueAtTime(240, now + 0.22);
+      flt.type = 'bandpass';
+      flt.frequency.value = 1100;
+      flt.Q.value = 3.2;
+      g.gain.setValueAtTime(0.15, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    } else if (species === 'koala') {
+      // Sleepy cozy grumble-snort!
+      const osc = ctx.createOscillator();
+      const flt = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(145, now);
+      osc.frequency.exponentialRampToValueAtTime(112, now + 0.28);
+      flt.type = 'lowpass';
+      flt.frequency.value = 460;
+      g.gain.setValueAtTime(0.17, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.32);
+    } else if (species === 'raccoon') {
+      // Mischievous chitter-chatter trill!
+      [0, 0.06, 0.12].forEach((off, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(720 + i * 110, now + off);
+        osc.frequency.exponentialRampToValueAtTime(1120 - i * 80, now + off + 0.045);
+        g.gain.setValueAtTime(0.13, now + off);
+        g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.055);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now + off);
+        osc.stop(now + off + 0.06);
+      });
+    } else if (species === 'flamingo') {
+      // Elegant trumpet-honk!
+      const osc = ctx.createOscillator();
+      const flt = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(480, now);
+      osc.frequency.exponentialRampToValueAtTime(640, now + 0.1);
+      osc.frequency.exponentialRampToValueAtTime(440, now + 0.24);
+      flt.type = 'bandpass';
+      flt.frequency.value = 1380;
+      flt.Q.value = 3.0;
+      g.gain.setValueAtTime(0.15, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.28);
+    } else if (species === 'polarbear') {
+      // Deep icy arctic roar!
+      const osc = ctx.createOscillator();
+      const flt = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(132, now);
+      osc.frequency.exponentialRampToValueAtTime(168, now + 0.1);
+      osc.frequency.exponentialRampToValueAtTime(84, now + 0.36);
+      flt.type = 'lowpass';
+      flt.frequency.value = 480;
+      g.gain.setValueAtTime(0.22, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.4);
+    } else if (species === 'squirrel') {
+      // Hyperactive high-pitched "Chirp-chirp-chirp!"
+      [0, 0.05, 0.1].forEach((off, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1480 + i * 140, now + off);
+        osc.frequency.exponentialRampToValueAtTime(2150, now + off + 0.032);
+        g.gain.setValueAtTime(0.11, now + off);
+        g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.045);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now + off);
+        osc.stop(now + off + 0.05);
+      });
+    } else if (species === 'hippo') {
+      // Giant booming underwater tuba-bellow!
+      const osc = ctx.createOscillator();
+      const flt = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(92, now);
+      osc.frequency.exponentialRampToValueAtTime(124, now + 0.14);
+      osc.frequency.exponentialRampToValueAtTime(68, now + 0.4);
+      flt.type = 'lowpass';
+      flt.frequency.value = 340;
+      g.gain.setValueAtTime(0.24, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.44);
     } else {
       // Bull deep brassy "MOOOO-SNORT!"
       const osc = ctx.createOscillator();

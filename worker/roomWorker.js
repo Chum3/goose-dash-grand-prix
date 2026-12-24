@@ -103,8 +103,8 @@ export class RaceRoom extends DurableObject {
     }
 
     const existing = this.getPlayers();
-    if (existing.length >= 5) {
-      return new Response("Room is full (max 5 players)", { status: 409 });
+    if (existing.length >= 8) {
+      return new Response("Room is full (max 8 players)", { status: 409 });
     }
 
     const url = new URL(request.url);

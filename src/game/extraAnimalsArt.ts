@@ -81,7 +81,17 @@ export type ExtraAnimalSpecies =
   | 'hamster'
   | 'shiba'
   | 'owl'
-  | 'bull';
+  | 'bull'
+  | 'capybara'
+  | 'kangaroo'
+  | 'hedgehog'
+  | 'alpaca'
+  | 'koala'
+  | 'raccoon'
+  | 'flamingo'
+  | 'polarbear'
+  | 'squirrel'
+  | 'hippo';
 
 export function buildExtraAnimalBody(
   species: ExtraAnimalSpecies,
@@ -943,6 +953,590 @@ export function buildExtraAnimalBody(
     tassel.position.set(0.22, 0.2, 0.08);
     headGroup.add(skull, bridge, beak, board, tassel);
     return { bodyY: 0.48, lootPos: [0, 0.34, 0.14], cosmeticPos: [0, 0.31, 0.0], tailPivot, scarfPivot };
+  }
+
+  if (species === 'capybara') {
+    bodyGroup.position.y = 0.45;
+    const fur = plushMat(0x9c724e, 0.84);
+    const darkFur = plushMat(0x6e4e34, 0.86);
+    const orangeFruit = glossMat(0xf58426, 0.24);
+    const leafMat = matteMat(0x56a64b, 0.72);
+    for (const [lx, lz] of [[-0.22, 0.28], [0.22, 0.28], [-0.22, -0.3], [0.22, -0.3]] as [number, number][]) {
+      const lg = new THREE.Group();
+      lg.position.set(lx, -0.17, lz);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.15, 8, 12), darkFur);
+      leg.position.y = -0.09;
+      leg.castShadow = true;
+      lg.add(leg);
+      bodyGroup.add(lg);
+      legs.push(lg);
+    }
+    const loaf = new THREE.Mesh(new RoundedBoxGeometry(0.66, 0.5, 1.02, 6, 0.24), fur);
+    loaf.castShadow = true;
+    loaf.receiveShadow = true;
+    const towel = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.08, 0.34, 3, 0.03), fabricMat(0xfdf7ea));
+    towel.position.set(0, 0.26, -0.12);
+    bodyGroup.add(loaf, towel);
+    headGroup.position.set(0, 0.28, 0.48);
+    bodyGroup.add(headGroup);
+    const skull = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.36, 0.56, 5, 0.16), fur);
+    skull.castShadow = true;
+    const snout = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.26, 0.22, 4, 0.09), darkFur);
+    snout.position.set(0, -0.04, 0.26);
+    eyes.push(addSparkleEye(headGroup, -0.16, 0.06, 0.12, 0.034));
+    eyes.push(addSparkleEye(headGroup, 0.16, 0.06, 0.12, 0.034));
+    [-0.16, 0.16].forEach((ex) => {
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.025, 0.05), fur);
+      lid.position.set(ex, 0.09, 0.13);
+      headGroup.add(lid);
+    });
+    addRosyCheek(headGroup, -0.18, -0.02, 0.16, 0.05, 0.032);
+    addRosyCheek(headGroup, 0.18, -0.02, 0.16, 0.05, 0.032);
+    [-1, 1].forEach((side) => {
+      const eg = new THREE.Group();
+      eg.position.set(side * 0.18, 0.18, -0.12);
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), darkFur);
+      ear.scale.set(0.7, 1.0, 0.5);
+      eg.add(ear);
+      headGroup.add(eg);
+      extras.push(eg);
+    });
+    const yuzu = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), orangeFruit);
+    yuzu.scale.set(1.08, 0.88, 1.08);
+    yuzu.position.set(0, 0.26, 0.02);
+    yuzu.castShadow = true;
+    const yLeaf = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), leafMat);
+    yLeaf.scale.set(1.4, 0.35, 0.7);
+    yLeaf.position.set(0.06, 0.36, 0.02);
+    yLeaf.rotation.z = 0.35;
+    headGroup.add(skull, snout, yuzu, yLeaf);
+    return { bodyY: 0.45, lootPos: [0, 0.28, 0.18], cosmeticPos: [0, 0.38, 0.02], tailPivot, scarfPivot };
+  }
+
+  if (species === 'kangaroo') {
+    bodyGroup.position.y = 0.52;
+    const fur = plushMat(0xd69048, 0.8);
+    const cream = plushMat(0xfbeed6, 0.82);
+    const gloveRed = glossMat(0xdc382c, 0.25);
+    const legSpecs: [number, number, boolean][] = [[-0.2, 0.24, false], [0.2, 0.24, false], [-0.24, -0.22, true], [0.24, -0.22, true]];
+    for (const [lx, lz, isBack] of legSpecs) {
+      const lg = new THREE.Group();
+      lg.position.set(lx, isBack ? -0.18 : -0.02, lz);
+      if (isBack) {
+        const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.22, 8, 12), fur);
+        thigh.position.y = -0.12;
+        thigh.castShadow = true;
+        const foot = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.26, 8, 10), fur);
+        foot.rotation.x = Math.PI / 2;
+        foot.position.set(0, -0.28, 0.14);
+        lg.add(thigh, foot);
+      } else {
+        const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.14, 6, 10), fur);
+        arm.rotation.x = -0.6;
+        arm.position.set(0, -0.05, 0.08);
+        const glove = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), gloveRed);
+        glove.position.set(0, -0.1, 0.2);
+        glove.castShadow = true;
+        lg.add(arm, glove);
+      }
+      bodyGroup.add(lg);
+      legs.push(lg);
+    }
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.38, 22, 18), fur);
+    torso.scale.set(0.92, 1.12, 1.12);
+    torso.castShadow = true;
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 14), cream);
+    belly.position.set(0, -0.04, 0.16);
+    const joey = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), fur);
+    joey.position.set(0, -0.02, 0.44);
+    const jEarL = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.07, 4, 6), fur);
+    jEarL.position.set(-0.06, 0.09, 0.44);
+    const jEarR = jEarL.clone();
+    jEarR.position.x = 0.06;
+    tailPivot = new THREE.Group();
+    tailPivot.position.set(0, -0.12, -0.36);
+    const tCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.14, -0.32), new THREE.Vector3(0, -0.06, -0.68)]);
+    const tail = new THREE.Mesh(new THREE.TubeGeometry(tCurve, 12, 0.09, 8, false), fur);
+    tail.castShadow = true;
+    tailPivot.add(tail);
+    bodyGroup.add(torso, belly, joey, jEarL, jEarR, tailPivot);
+    headGroup.position.set(0, 0.42, 0.28);
+    bodyGroup.add(headGroup);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 14), fur);
+    skull.scale.set(0.94, 0.96, 1.24);
+    skull.castShadow = true;
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), eyeDarkMat);
+    nose.position.set(0, -0.02, 0.3);
+    eyes.push(addSparkleEye(headGroup, -0.11, 0.06, 0.2, 0.036));
+    eyes.push(addSparkleEye(headGroup, 0.11, 0.06, 0.2, 0.036));
+    addRosyCheek(headGroup, -0.14, -0.02, 0.18, 0.048, 0.03);
+    addRosyCheek(headGroup, 0.14, -0.02, 0.18, 0.048, 0.03);
+    [-1, 1].forEach((side) => {
+      const eg = new THREE.Group();
+      eg.position.set(side * 0.13, 0.2, -0.04);
+      eg.rotation.z = -side * 0.22;
+      const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.22, 6, 10), fur);
+      ear.position.y = 0.14;
+      eg.add(ear);
+      headGroup.add(eg);
+      extras.push(eg);
+    });
+    headGroup.add(skull, nose);
+    return { bodyY: 0.52, lootPos: [0, 0.24, 0.2], cosmeticPos: [0, 0.26, 0.0], tailPivot, scarfPivot };
+  }
+
+  if (species === 'hedgehog') {
+    bodyGroup.position.y = 0.4;
+    const quillMat = plushMat(0x5e4232, 0.86);
+    const tipMat = plushMat(0x8c6850, 0.82);
+    const cream = plushMat(0xf8e9d2, 0.8);
+    const shoeRed = glossMat(0xe54236, 0.22);
+    for (const [lx, lz] of [[-0.18, 0.22], [0.18, 0.22], [-0.19, -0.22], [0.19, -0.22]] as [number, number][]) {
+      const lg = new THREE.Group();
+      lg.position.set(lx, -0.16, lz);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.1, 6, 8), cream);
+      leg.position.y = -0.06;
+      const shoe = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.09, 0.22, 3, 0.035), shoeRed);
+      shoe.position.set(0, -0.17, 0.04);
+      shoe.castShadow = true;
+      lg.add(leg, shoe);
+      bodyGroup.add(lg);
+      legs.push(lg);
+    }
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.4, 20, 16), cream);
+    body.scale.set(1.04, 0.92, 1.15);
+    body.castShadow = true;
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), quillMat);
+    shell.scale.set(1.04, 0.96, 1.18);
+    shell.position.set(0, 0.04, -0.05);
+    shell.castShadow = true;
+    bodyGroup.add(body, shell);
+    for (let i = 0; i < 16; i++) {
+      const row = Math.floor(i / 4);
+      const col = (i % 4) - 1.5;
+      const q = new THREE.Mesh(new THREE.ConeGeometry(0.082, 0.28, 6), i % 2 === 0 ? quillMat : tipMat);
+      q.position.set(col * 0.19, 0.34 - row * 0.06, 0.05 - row * 0.16);
+      q.rotation.set(-0.78 - row * 0.15, 0, -col * 0.26);
+      q.castShadow = true;
+      bodyGroup.add(q);
+    }
+    headGroup.position.set(0, 0.12, 0.38);
+    bodyGroup.add(headGroup);
+    const face = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.42, 16), cream);
+    face.rotation.x = Math.PI / 2;
+    face.position.set(0, -0.02, 0.12);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), eyeDarkMat);
+    nose.position.set(0, -0.02, 0.33);
+    eyes.push(addSparkleEye(headGroup, -0.11, 0.05, 0.14, 0.036));
+    eyes.push(addSparkleEye(headGroup, 0.11, 0.05, 0.14, 0.036));
+    addRosyCheek(headGroup, -0.15, -0.02, 0.14, 0.045, 0.03);
+    addRosyCheek(headGroup, 0.15, -0.02, 0.14, 0.045, 0.03);
+    [-1, 1].forEach((side) => {
+      const eg = new THREE.Group();
+      eg.position.set(side * 0.18, 0.14, -0.02);
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 8), tipMat);
+      ear.scale.set(0.9, 1.0, 0.45);
+      eg.add(ear);
+      headGroup.add(eg);
+      extras.push(eg);
+    });
+    headGroup.add(face, nose);
+    return { bodyY: 0.4, lootPos: [0, 0.2, 0.26], cosmeticPos: [0, 0.22, -0.04], tailPivot, scarfPivot };
+  }
+
+  if (species === 'alpaca') {
+    bodyGroup.position.y = 0.56;
+    const wool = woolMat(0xfdf7eb);
+    const ponchoRed = fabricMat(0xd64f42);
+    const ponchoGold = fabricMat(0xf0bd42);
+    const ponchoTeal = fabricMat(0x3a9498);
+    for (const [lx, lz] of [[-0.2, 0.28], [0.2, 0.28], [-0.2, -0.28], [0.2, -0.28]] as [number, number][]) {
+      const lg = new THREE.Group();
+      lg.position.set(lx, -0.22, lz);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.28, 8, 10), wool);
+      leg.position.y = -0.16;
+      leg.castShadow = true;
+      const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.066, 0.07, 8), eyeDarkMat);
+      hoof.position.y = -0.32;
+      lg.add(leg, hoof);
+      bodyGroup.add(lg);
+      legs.push(lg);
+    }
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.4, 20, 16), wool);
+    torso.scale.set(0.95, 0.94, 1.28);
+    torso.castShadow = true;
+    const poncho = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.24, 0.56, 3, 0.08), ponchoRed);
+    poncho.position.set(0, 0.18, -0.02);
+    const stripeA = new THREE.Mesh(new RoundedBoxGeometry(0.78, 0.07, 0.16, 2, 0.02), ponchoGold);
+    stripeA.position.set(0, 0.22, -0.02);
+    const stripeB = new THREE.Mesh(new RoundedBoxGeometry(0.78, 0.06, 0.08, 2, 0.02), ponchoTeal);
+    stripeB.position.set(0, 0.16, 0.18);
+    tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0.1, -0.5);
+    tailPivot.add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), wool));
+    bodyGroup.add(torso, poncho, stripeA, stripeB, tailPivot);
+    headGroup.position.set(0, 0.34, 0.34);
+    bodyGroup.add(headGroup);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.54, 14), wool);
+    neck.position.set(0, 0.24, 0.02);
+    neck.castShadow = true;
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 14), wool);
+    skull.position.set(0, 0.54, 0.08);
+    skull.scale.set(0.95, 0.96, 1.15);
+    const bangs = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), wool);
+    bangs.position.set(0, 0.68, 0.14);
+    const snout = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), plushMat(0xf2dcc8, 0.8));
+    snout.position.set(0, 0.49, 0.28);
+    eyes.push(addSparkleEye(headGroup, -0.1, 0.56, 0.24, 0.034));
+    eyes.push(addSparkleEye(headGroup, 0.1, 0.56, 0.24, 0.034));
+    addRosyCheek(headGroup, -0.14, 0.5, 0.22, 0.044, 0.028);
+    addRosyCheek(headGroup, 0.14, 0.5, 0.22, 0.044, 0.028);
+    [-1, 1].forEach((side) => {
+      const eg = new THREE.Group();
+      eg.position.set(side * 0.14, 0.72, 0.02);
+      const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.16, 6, 8), wool);
+      ear.position.y = 0.08;
+      eg.add(ear);
+      headGroup.add(eg);
+      extras.push(eg);
+    });
+    headGroup.add(neck, skull, bangs, snout);
+    return { bodyY: 0.56, lootPos: [0, 0.48, 0.34], cosmeticPos: [0, 0.76, 0.08], tailPivot, scarfPivot };
+  }
+
+  if (species === 'koala') {
+    bodyGroup.position.y = 0.46;
+    const grey = plushMat(0x969fa8, 0.84);
+    const white = woolMat(0xf8f9fb);
+    const noseMat = glossMat(0x282c34, 0.18);
+    const leafMat = matteMat(0x5ea66a, 0.72);
+    for (const [lx, lz] of [[-0.22, 0.24], [0.22, 0.24], [-0.22, -0.26], [0.22, -0.26]] as [number, number][]) {
+      const lg = new THREE.Group();
+      lg.position.set(lx, -0.17, lz);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.15, 8, 12), grey);
+      leg.position.y = -0.1;
+      leg.castShadow = true;
+      lg.add(leg);
+      bodyGroup.add(lg);
+      legs.push(lg);
+    }
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.41, 22, 18), grey);
+    torso.scale.set(1.02, 0.96, 1.14);
+    torso.castShadow = true;
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), white);
+    belly.position.set(0, -0.05, 0.14);
+    const twig = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.52, 6), matteMat(0x7c5a3c));
+    twig.position.set(0.06, 0.32, -0.16);
+    twig.rotation.z = -0.35;
+    for (let lf = 0; lf < 4; lf++) {
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), leafMat);
+      leaf.scale.set(1.3, 0.35, 0.85);
+      leaf.position.set(-0.04 + lf * 0.07, 0.38 + (lf % 2) * 0.08, -0.2 - lf * 0.03);
+      bodyGroup.add(leaf);
+    }
+    bodyGroup.add(torso, belly, twig);
+    headGroup.position.set(0, 0.28, 0.36);
+    bodyGroup.add(headGroup);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 16), grey);
+    skull.scale.set(1.08, 0.96, 0.98);
+    skull.castShadow = true;
+    const nose = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.09, 6, 10), noseMat);
+    nose.position.set(0, -0.02, 0.26);
+    eyes.push(addSparkleEye(headGroup, -0.12, 0.05, 0.23, 0.036));
+    eyes.push(addSparkleEye(headGroup, 0.12, 0.05, 0.23, 0.036));
+    addRosyCheek(headGroup, -0.17, -0.03, 0.21, 0.05, 0.032);
+    addRosyCheek(headGroup, 0.17, -0.03, 0.21, 0.05, 0.032);
+    [-1, 1].forEach((side) => {
+      const eg = new THREE.Group();
+      eg.position.set(side * 0.27, 0.14, -0.02);
+      const outer = new THREE.Mesh(new THREE.SphereGeometry(0.145, 14, 12), grey);
+      outer.scale.set(1.0, 1.0, 0.45);
+      const fluff = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), white);
+      fluff.scale.set(1.0, 1.0, 0.42);
+      fluff.position.z = 0.035;
+      eg.add(outer, fluff);
+      headGroup.add(eg);
+      extras.push(eg);
+    });
+    headGroup.add(skull, nose);
+    return { bodyY: 0.46, lootPos: [0, 0.12, 0.3], cosmeticPos: [0, 0.28, 0.0], tailPivot, scarfPivot };
+  }
+
+  if (species === 'raccoon') {
+    bodyGroup.position.y = 0.45;
+    const grey = plushMat(0x88847e, 0.82);
+    const dark = plushMat(0x32343a, 0.84);
+    const cream = plushMat(0xf5f2eb, 0.8);
+    const scarfGreen = fabricMat(0x4a9b62);
+    for (const [lx, lz] of [[-0.2, 0.26], [0.2, 0.26], [-0.2, -0.28], [0.2, -0.28]] as [number, number][]) {
+      const lg = new THREE.Group();
+      lg.position.set(lx, -0.17, lz);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.16, 8, 10), dark);
+      leg.position.y = -0.09;
+      leg.castShadow = true;
+      lg.add(leg);
+      bodyGroup.add(lg);
+      legs.push(lg);
+    }
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.38, 20, 16), grey);
+    torso.scale.set(0.98, 0.94, 1.24);
+    torso.castShadow = true;
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.052, 8, 18), scarfGreen);
+    collar.rotation.x = Math.PI / 2 + 0.25;
+    collar.position.set(0, 0.14, 0.34);
+    tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0.04, -0.46);
+    for (let s = 0; s < 5; s++) {
+      const seg = new THREE.Mesh(new THREE.SphereGeometry(0.135 - s * 0.012, 12, 10), s % 2 === 0 ? grey : dark);
+      seg.position.set(0, 0.05 + s * 0.03, -0.08 - s * 0.12);
+      seg.castShadow = true;
+      tailPivot.add(seg);
+    }
+    bodyGroup.add(torso, collar, tailPivot);
+    headGroup.position.set(0, 0.26, 0.42);
+    bodyGroup.add(headGroup);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.26, 20, 16), grey);
+    skull.scale.set(1.12, 0.94, 1.0);
+    const mask = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.14, 0.14, 3, 0.05), dark);
+    mask.position.set(0, 0.04, 0.19);
+    const snout = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.26, 12), cream);
+    snout.rotation.x = Math.PI / 2;
+    snout.position.set(0, -0.05, 0.26);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 8), eyeDarkMat);
+    nose.position.set(0, -0.04, 0.39);
+    eyes.push(addSparkleEye(headGroup, -0.11, 0.05, 0.25, 0.036, 0x1b1716, true));
+    eyes.push(addSparkleEye(headGroup, 0.11, 0.05, 0.25, 0.036, 0x1b1716, true));
+    [-1, 1].forEach((side) => {
+      const eg = new THREE.Group();
+      eg.position.set(side * 0.19, 0.2, -0.02);
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.17, 10), grey);
+      ear.rotation.z = -side * 0.22;
+      eg.add(ear);
+      headGroup.add(eg);
+      extras.push(eg);
+    });
+    headGroup.add(skull, mask, snout, nose);
+    return { bodyY: 0.45, lootPos: [0, 0.08, 0.36], cosmeticPos: [0, 0.26, 0.0], tailPivot, scarfPivot };
+  }
+
+  if (species === 'flamingo') {
+    bodyGroup.position.y = 0.56;
+    const pink = plushMat(0xf58ca0, 0.76);
+    const lightPink = plushMat(0xfdc2ce, 0.78);
+    const legPink = glossMat(0xe86e86, 0.32);
+    const beakTip = glossMat(0x24262e, 0.18);
+    [-0.14, 0.14].forEach((lx) => {
+      const lg = new THREE.Group();
+      lg.position.set(lx, -0.2, 0.0);
+      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.36, 8), legPink);
+      shin.position.y = -0.16;
+      const foot = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.08, 3), legPink);
+      foot.rotation.x = Math.PI / 2;
+      foot.position.set(0, -0.34, 0.06);
+      lg.add(shin, foot);
+      bodyGroup.add(lg);
+      legs.push(lg);
+    });
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.34, 20, 16), pink);
+    torso.scale.set(0.88, 0.9, 1.32);
+    torso.castShadow = true;
+    const tutu = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.22, 16), lightPink);
+    tutu.position.set(0, -0.06, -0.08);
+    bodyGroup.add(torso, tutu);
+    [-1, 1].forEach((side) => {
+      const wg = new THREE.Group();
+      wg.position.set(side * 0.28, 0.08, 0.02);
+      const wing = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), lightPink);
+      wing.scale.set(0.32, 0.85, 1.65);
+      wing.position.set(side * 0.08, -0.04, -0.1);
+      wing.castShadow = true;
+      wg.add(wing);
+      bodyGroup.add(wg);
+      extras.push(wg);
+    });
+    headGroup.position.set(0, 0.22, 0.34);
+    bodyGroup.add(headGroup);
+    const neckCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.26, -0.08), new THREE.Vector3(0, 0.56, 0.04), new THREE.Vector3(0, 0.72, 0.14)]);
+    const neck = new THREE.Mesh(new THREE.TubeGeometry(neckCurve, 14, 0.072, 10, false), pink);
+    neck.castShadow = true;
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 14), pink);
+    skull.position.set(0, 0.74, 0.16);
+    const beakBase = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.16, 10), lightPink);
+    beakBase.rotation.x = Math.PI / 2 + 0.35;
+    beakBase.position.set(0, 0.71, 0.32);
+    const beakHook = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.14, 8), beakTip);
+    beakHook.rotation.x = Math.PI - 0.15;
+    beakHook.position.set(0, 0.62, 0.39);
+    eyes.push(addSparkleEye(headGroup, -0.1, 0.77, 0.26, 0.03));
+    eyes.push(addSparkleEye(headGroup, 0.1, 0.77, 0.26, 0.03));
+    headGroup.add(neck, skull, beakBase, beakHook);
+    return { bodyY: 0.56, lootPos: [0, 0.65, 0.38], cosmeticPos: [0, 0.89, 0.16], tailPivot, scarfPivot };
+  }
+
+  if (species === 'polarbear') {
+    bodyGroup.position.y = 0.52;
+    const snowFur = plushMat(0xf4f8fc, 0.82);
+    const iceBlue = fabricMat(0x52a8dc);
+    for (const [lx, lz] of [[-0.27, 0.3], [0.27, 0.3], [-0.27, -0.32], [0.27, -0.32]] as [number, number][]) {
+      const lg = new THREE.Group();
+      lg.position.set(lx, -0.2, lz);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.19, 8, 12), snowFur);
+      leg.position.y = -0.12;
+      leg.castShadow = true;
+      lg.add(leg);
+      bodyGroup.add(lg);
+      legs.push(lg);
+    }
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.49, 24, 20), snowFur);
+    torso.scale.set(1.08, 0.96, 1.24);
+    torso.castShadow = true;
+    const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.075, 10, 22), iceBlue);
+    scarfRing.rotation.x = Math.PI / 2 + 0.25;
+    scarfRing.position.set(0, 0.18, 0.42);
+    scarfPivot = new THREE.Group();
+    scarfPivot.position.set(0, 0.26, 0.34);
+    const scarfEnd = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.045, 0.44, 2, 0.02), iceBlue);
+    scarfEnd.position.set(0.16, 0.1, -0.24);
+    scarfPivot.add(scarfEnd);
+    tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0.08, -0.6);
+    tailPivot.add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), snowFur));
+    bodyGroup.add(torso, scarfRing, scarfPivot, tailPivot);
+    headGroup.position.set(0, 0.32, 0.5);
+    bodyGroup.add(headGroup);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.31, 20, 16), snowFur);
+    skull.scale.set(1.06, 0.96, 1.06);
+    skull.castShadow = true;
+    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.145, 14, 12), snowFur);
+    muzzle.scale.set(1.05, 0.86, 1.25);
+    muzzle.position.set(0, -0.06, 0.26);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), eyeDarkMat);
+    nose.position.set(0, -0.01, 0.4);
+    eyes.push(addSparkleEye(headGroup, -0.13, 0.07, 0.26, 0.036));
+    eyes.push(addSparkleEye(headGroup, 0.13, 0.07, 0.26, 0.036));
+    addRosyCheek(headGroup, -0.19, -0.01, 0.23, 0.056, 0.035);
+    addRosyCheek(headGroup, 0.19, -0.01, 0.23, 0.056, 0.035);
+    [-1, 1].forEach((side) => {
+      const eg = new THREE.Group();
+      eg.position.set(side * 0.22, 0.23, -0.02);
+      eg.add(new THREE.Mesh(new THREE.SphereGeometry(0.092, 10, 8), snowFur));
+      headGroup.add(eg);
+      extras.push(eg);
+    });
+    headGroup.add(skull, muzzle, nose);
+    return { bodyY: 0.52, lootPos: [0, 0.16, 0.38], cosmeticPos: [0, 0.3, 0.0], tailPivot, scarfPivot };
+  }
+
+  if (species === 'squirrel') {
+    bodyGroup.position.y = 0.42;
+    const auburn = plushMat(0xc46432, 0.8);
+    const cream = plushMat(0xfdf2dc, 0.82);
+    const acornCap = matteMat(0x6c482c, 0.86);
+    const acornNut = glossMat(0x9c6838, 0.32);
+    for (const [lx, lz] of [[-0.16, 0.22], [0.16, 0.22], [-0.18, -0.22], [0.18, -0.22]] as [number, number][]) {
+      const lg = new THREE.Group();
+      lg.position.set(lx, -0.16, lz);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.13, 6, 10), auburn);
+      leg.position.y = -0.08;
+      lg.add(leg);
+      bodyGroup.add(lg);
+      legs.push(lg);
+    }
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 16), auburn);
+    torso.scale.set(0.92, 0.94, 1.18);
+    torso.castShadow = true;
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.25, 14, 12), cream);
+    belly.position.set(0, -0.04, 0.12);
+    tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0.06, -0.34);
+    const tCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.24, -0.22), new THREE.Vector3(0, 0.58, -0.12), new THREE.Vector3(0, 0.68, -0.34)]);
+    const bigTail = new THREE.Mesh(new THREE.TubeGeometry(tCurve, 16, 0.165, 10, false), auburn);
+    bigTail.castShadow = true;
+    const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), cream);
+    tailTip.position.set(0, 0.68, -0.34);
+    tailPivot.add(bigTail, tailTip);
+    const acorn = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), acornNut);
+    acorn.scale.set(1, 1.25, 1);
+    acorn.position.set(0, 0.26, 0.02);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), acornCap);
+    cap.position.set(0, 0.34, 0.02);
+    bodyGroup.add(torso, belly, tailPivot, acorn, cap);
+    headGroup.position.set(0, 0.26, 0.32);
+    bodyGroup.add(headGroup);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.23, 18, 14), auburn);
+    [-0.14, 0.14].forEach((cx) => {
+      const ch = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), cream);
+      ch.position.set(cx, -0.06, 0.14);
+      headGroup.add(ch);
+    });
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeDarkMat);
+    nose.position.set(0, -0.02, 0.24);
+    eyes.push(addSparkleEye(headGroup, -0.1, 0.05, 0.2, 0.036));
+    eyes.push(addSparkleEye(headGroup, 0.1, 0.05, 0.2, 0.036));
+    addRosyCheek(headGroup, -0.16, -0.03, 0.18, 0.048, 0.03);
+    addRosyCheek(headGroup, 0.16, -0.03, 0.18, 0.048, 0.03);
+    [-1, 1].forEach((side) => {
+      const eg = new THREE.Group();
+      eg.position.set(side * 0.14, 0.2, -0.02);
+      eg.add(new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.17, 8), auburn));
+      headGroup.add(eg);
+      extras.push(eg);
+    });
+    headGroup.add(skull, nose);
+    return { bodyY: 0.42, lootPos: [0, 0.1, 0.26], cosmeticPos: [0, 0.25, 0.0], tailPivot, scarfPivot };
+  }
+
+  if (species === 'hippo') {
+    bodyGroup.position.y = 0.5;
+    const skin = plushMat(0x9282a6, 0.78);
+    const snoutPink = plushMat(0xb69ebc, 0.8);
+    const toothMat = glossMat(0xfffdf8, 0.18);
+    const lilyMat = matteMat(0x52a656, 0.68);
+    for (const [lx, lz] of [[-0.28, 0.3], [0.28, 0.3], [-0.28, -0.32], [0.28, -0.32]] as [number, number][]) {
+      const lg = new THREE.Group();
+      lg.position.set(lx, -0.2, lz);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.14, 0.28, 12), skin);
+      leg.position.y = -0.14;
+      leg.castShadow = true;
+      lg.add(leg);
+      bodyGroup.add(lg);
+      legs.push(lg);
+    }
+    const barrel = new THREE.Mesh(new THREE.SphereGeometry(0.52, 24, 20), skin);
+    barrel.scale.set(1.12, 0.96, 1.24);
+    barrel.castShadow = true;
+    tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0.04, -0.62);
+    tailPivot.add(new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.22, 6), skin));
+    bodyGroup.add(barrel, tailPivot);
+    headGroup.position.set(0, 0.26, 0.52);
+    bodyGroup.add(headGroup);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 16), skin);
+    skull.scale.set(1.08, 0.94, 1.0);
+    const bigSnout = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.28, 0.34, 4, 0.12), snoutPink);
+    bigSnout.position.set(0, -0.07, 0.24);
+    bigSnout.castShadow = true;
+    [-0.12, 0.12].forEach((tx) => {
+      const tooth = new THREE.Mesh(new RoundedBoxGeometry(0.065, 0.09, 0.05, 2, 0.015), toothMat);
+      tooth.position.set(tx, -0.2, 0.36);
+      headGroup.add(tooth);
+    });
+    const lilyHat = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.25, 0.035, 16), lilyMat);
+    lilyHat.position.set(0, 0.3, -0.02);
+    lilyHat.rotation.z = -0.12;
+    eyes.push(addSparkleEye(headGroup, -0.15, 0.1, 0.24, 0.038));
+    eyes.push(addSparkleEye(headGroup, 0.15, 0.1, 0.24, 0.038));
+    addRosyCheek(headGroup, -0.22, 0.0, 0.22, 0.06, 0.036);
+    addRosyCheek(headGroup, 0.22, 0.0, 0.22, 0.06, 0.036);
+    [-1, 1].forEach((side) => {
+      const eg = new THREE.Group();
+      eg.position.set(side * 0.22, 0.24, -0.06);
+      eg.add(new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), snoutPink));
+      headGroup.add(eg);
+      extras.push(eg);
+    });
+    headGroup.add(skull, bigSnout, lilyHat);
+    return { bodyY: 0.5, lootPos: [0, 0.14, 0.4], cosmeticPos: [0, 0.32, 0.0], tailPivot, scarfPivot };
   }
 
   // 🐂 CHARGING MINI BULL — Muscular mahogany body, ivory golden-tipped horns, brass nose ring, fluttering red cape!

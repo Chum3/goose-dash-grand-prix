@@ -4570,16 +4570,16 @@ body,
 .rc-st-list {
   display: flex;
   flex-direction: column;
-  gap: 3.5px;
+  gap: 2.5px;
 }
 
 .rc-st-row {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 3.5px 6px 5.5px;
-  border-radius: 9px;
+  gap: 4.5px;
+  padding: 2.5px 5.5px 4px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.1);
   overflow: hidden;
@@ -4600,13 +4600,13 @@ body,
 
 .rc-st-pos {
   flex-shrink: 0;
-  width: 17px;
-  height: 17px;
-  border-radius: 6px;
+  width: 15px;
+  height: 15px;
+  border-radius: 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 900;
   font-style: italic;
   background: rgba(255, 255, 255, 0.16);
@@ -4631,14 +4631,14 @@ body,
 
 .rc-st-emo {
   flex-shrink: 0;
-  font-size: 13.5px;
+  font-size: 12px;
   line-height: 1;
 }
 
 .rc-st-name {
   flex: 1;
   min-width: 0;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
   color: #fffdf8;
   white-space: nowrap;
@@ -4771,339 +4771,6 @@ body,
   }
 }
 
-/* ==================== 6-DIM TERRAIN ADAPTABILITY BARS & FLAT TILED 15-ANIMAL GRID ==================== */
-.rc-terrain-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding-top: 2px;
-}
-
-.rc-terrain-head {
-  flex-shrink: 0;
-  font-size: 9.5px;
-  font-weight: 900;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: rgba(45, 62, 54, 0.1);
-  color: #364c42;
-  letter-spacing: 0.03em;
-  white-space: nowrap;
-}
-
-.rc-terrain-grid {
-  flex: 1;
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 5px;
-}
-
-.rc-ter-chip {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2.5px 6px;
-  border-radius: 8px;
-  background: rgba(45, 62, 54, 0.06);
-  border: 1px solid rgba(45, 62, 54, 0.09);
-  min-width: 0;
-}
-
-.rc-ter-lbl {
-  font-size: 9.5px;
-  font-weight: 800;
-  color: #3b4d45;
-  white-space: nowrap;
-}
-
-.rc-ter-bar {
-  flex: 1;
-  min-width: 18px;
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(36, 48, 42, 0.14);
-  overflow: hidden;
-  display: block;
-}
-
-.rc-ter-bar i {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  transition: width 0.24s cubic-bezier(0.22, 1.35, 0.36, 1);
-}
-
-.rc-ter-grade {
-  font-style: normal;
-  font-size: 9.5px;
-  font-weight: 900;
-  width: 13px;
-  text-align: center;
-  flex-shrink: 0;
-}
-
-.rc-ter-chip.grade-s {
-  background: linear-gradient(180deg, rgba(226, 250, 232, 0.92) 0%, rgba(198, 240, 212, 0.88) 100%);
-  border-color: rgba(54, 168, 96, 0.48);
-}
-.rc-ter-chip.grade-s .rc-ter-bar i {
-  background: linear-gradient(90deg, #34c769 0%, #f5b82e 100%);
-}
-.rc-ter-chip.grade-s .rc-ter-grade {
-  color: #157a3c;
-}
-
-.rc-ter-chip.grade-a {
-  background: rgba(232, 246, 254, 0.86);
-  border-color: rgba(56, 152, 212, 0.35);
-}
-.rc-ter-chip.grade-a .rc-ter-bar i {
-  background: linear-gradient(90deg, #4cb8eb 0%, #2a88c8 100%);
-}
-.rc-ter-chip.grade-a .rc-ter-grade {
-  color: #1c6ea4;
-}
-
-.rc-ter-chip.grade-b .rc-ter-bar i {
-  background: linear-gradient(90deg, #f2be54 0%, #e09638 100%);
-}
-.rc-ter-chip.grade-b .rc-ter-grade {
-  color: #9e6214;
-}
-
-.rc-ter-chip.grade-c {
-  opacity: 0.72;
-}
-.rc-ter-chip.grade-c .rc-ter-bar i {
-  background: #a4b0a8;
-}
-.rc-ter-chip.grade-c .rc-ter-grade {
-  color: #6c7a72;
-}
-
-/* Flat Multi-Row Tiled 15-Animal Grid (ALL 15 Animals Visible Simultaneously — ZERO Scrolling!) */
-.rc-racer-dock {
-  max-width: min(860px, calc(100vw - 262px)) !important;
-}
-
-.rc-carousel-shell {
-  max-width: 100% !important;
-  width: 100% !important;
-}
-
-.rc-animal-row.rc-animal-grid {
-  display: grid !important;
-  grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
-  gap: 6px !important;
-  padding: 6px 2px 4px !important;
-  overflow: visible !important;
-  align-items: stretch !important;
-  width: 100% !important;
-}
-
-.rc-animal-row.rc-animal-grid .rc-animal-btn {
-  width: 100% !important;
-  height: 62px !important;
-  border-radius: 14px !important;
-  border-width: 2.5px !important;
-  padding: 3px 2px 4px !important;
-  gap: 1px !important;
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.58),
-    0 3.5px 0 rgba(20, 28, 36, 0.3),
-    0 6px 12px rgba(18, 26, 34, 0.16) !important;
-}
-
-.rc-animal-row.rc-animal-grid .rc-avatar-svg {
-  width: 34px !important;
-  height: 34px !important;
-}
-
-.rc-animal-row.rc-animal-grid .rc-a-name {
-  font-size: 9.5px !important;
-  line-height: 1.05 !important;
-  padding: 1px 3px !important;
-}
-
-.rc-animal-row.rc-animal-grid .rc-animal-btn.active {
-  transform: translateY(-3px) scale(1.05) !important;
-  z-index: 3;
-}
-
-@media (max-width: 960px) {
-  .rc-terrain-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
-  }
-}
-
-@media (max-width: 640px) {
-  .rc-racer-dock {
-    max-width: none !important;
-    gap: 4px !important;
-    bottom: calc(68px + env(safe-area-inset-bottom)) !important;
-  }
-
-  .rc-terrain-head {
-    display: none;
-  }
-
-  .rc-terrain-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 3px;
-  }
-
-  .rc-ter-chip {
-    padding: 2px 4px;
-    gap: 3px;
-  }
-
-  .rc-ter-lbl {
-    font-size: 8.5px;
-  }
-
-  .rc-ter-bar {
-    min-width: 14px;
-    height: 5px;
-  }
-
-  .rc-ter-grade {
-    font-size: 8.5px;
-  }
-
-  .rc-animal-row.rc-animal-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-    gap: 5px !important;
-    padding: 4px 1px 2px !important;
-  }
-
-  .rc-animal-row.rc-animal-grid .rc-animal-btn {
-    height: 52px !important;
-    border-radius: 11px !important;
-    border-width: 2px !important;
-    padding: 2px 1px 3px !important;
-  }
-
-  .rc-animal-row.rc-animal-grid .rc-avatar-svg {
-    width: 28px !important;
-    height: 28px !important;
-  }
-
-  .rc-animal-row.rc-animal-grid .rc-a-name {
-    font-size: 8.5px !important;
-  }
-}
-
-@media (max-height: 500px) and (max-width: 960px) {
-  .rc-terrain-row {
-    display: none;
-  }
-
-  .rc-animal-row.rc-animal-grid {
-    grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
-    gap: 4px !important;
-  }
-
-  .rc-animal-row.rc-animal-grid .rc-animal-btn {
-    height: 46px !important;
-  }
-
-  .rc-animal-row.rc-animal-grid .rc-avatar-svg {
-    width: 24px !important;
-    height: 24px !important;
-  }
-}
-
-/* Dedicated Finish Modal Standings List (ZERO collision with fixed in-race .rc-standings!) */
-.rc-finish-standings {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.rc-fin-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 11px;
-  border-radius: 12px;
-  background: rgba(72, 88, 76, 0.08);
-  border: 1.5px solid rgba(72, 88, 76, 0.12);
-  color: #2c3531;
-  font-size: 13px;
-  font-weight: 800;
-}
-
-.rc-fin-row.me {
-  background: linear-gradient(90deg, rgba(255, 224, 130, 0.42), rgba(255, 245, 210, 0.65));
-  border-color: rgba(217, 146, 54, 0.55);
-}
-
-.rc-fin-rank {
-  min-width: 24px;
-  font-weight: 900;
-  color: #b4532a;
-}
-
-.rc-fin-avatar {
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.rc-fin-avatar svg {
-  width: 24px;
-  height: 24px;
-}
-
-.rc-fin-who {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rc-fin-time {
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  color: #5b6861;
-}
-
-@media (max-width: 720px) {
-  .rc-modal-backdrop {
-    padding: 10px;
-    align-items: flex-start;
-  }
-
-  .rc-finish-sheet {
-    max-height: calc(100dvh - 20px);
-    padding: 12px 12px 14px;
-    border-radius: 16px;
-    gap: 10px;
-  }
-
-  .rc-polaroid img {
-    max-height: 148px;
-    object-fit: cover;
-  }
-
-  .rc-fin-row {
-    padding: 5.5px 9px;
-    font-size: 12px;
-    gap: 7px;
-  }
-
-  .rc-finish-actions {
-    position: sticky;
-    bottom: 0;
-    padding-top: 6px;
-    background: linear-gradient(180deg, rgba(246, 239, 224, 0) 0%, #f6efe0 28%);
-  }
-}
 
 /* Mobile Landscape Live Standings: Tucked on Left Below Rank Ribbon */
 @media (max-height: 500px) and (max-width: 960px) {
@@ -5147,7 +4814,8 @@ body,
   }
 }
 
-/* ==================== 6-DIM TERRAIN ADAPTABILITY BARS & FLAT TILED 15-ANIMAL GRID ==================== */
+
+/* ==================== 6-DIM TERRAIN ADAPTABILITY BARS & FLAT TILED 25-ANIMAL GRID ==================== */
 .rc-terrain-row {
   display: flex;
   align-items: center;
@@ -5257,9 +4925,9 @@ body,
   color: #6c7a72;
 }
 
-/* Flat Multi-Row Tiled 15-Animal Grid (ALL 15 Animals Visible Simultaneously — ZERO Scrolling!) */
+/* Flat Multi-Row Tiled 25-Animal Grid (2 Ultra-Clean Rows on Desktop — 3D Hero 100% Unobstructed!) */
 .rc-racer-dock {
-  max-width: min(860px, calc(100vw - 262px)) !important;
+  max-width: min(990px, calc(100vw - 238px)) !important;
 }
 
 .rc-carousel-shell {
@@ -5269,9 +4937,9 @@ body,
 
 .rc-animal-row.rc-animal-grid {
   display: grid !important;
-  grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
-  gap: 6px !important;
-  padding: 6px 2px 4px !important;
+  grid-template-columns: repeat(13, minmax(0, 1fr)) !important;
+  gap: 4.5px !important;
+  padding: 4px 2px 2px !important;
   overflow: visible !important;
   align-items: stretch !important;
   width: 100% !important;
@@ -5279,30 +4947,36 @@ body,
 
 .rc-animal-row.rc-animal-grid .rc-animal-btn {
   width: 100% !important;
-  height: 62px !important;
-  border-radius: 14px !important;
-  border-width: 2.5px !important;
-  padding: 3px 2px 4px !important;
+  height: 48px !important;
+  border-radius: 11px !important;
+  border-width: 2px !important;
+  padding: 2px 1px 2.5px !important;
   gap: 1px !important;
   box-shadow:
     inset 0 2px 0 rgba(255, 255, 255, 0.58),
-    0 3.5px 0 rgba(20, 28, 36, 0.3),
-    0 6px 12px rgba(18, 26, 34, 0.16) !important;
+    0 3px 0 rgba(20, 28, 36, 0.28),
+    0 5px 10px rgba(18, 26, 34, 0.15) !important;
 }
 
 .rc-animal-row.rc-animal-grid .rc-avatar-svg {
-  width: 34px !important;
-  height: 34px !important;
+  width: 26px !important;
+  height: 26px !important;
 }
 
 .rc-animal-row.rc-animal-grid .rc-a-name {
-  font-size: 9.5px !important;
-  line-height: 1.05 !important;
-  padding: 1px 3px !important;
+  font-size: 8.2px !important;
+  line-height: 1.04 !important;
+  padding: 0.5px 1px !important;
+}
+
+@media (max-width: 1080px) and (min-width: 641px) {
+  .rc-animal-row.rc-animal-grid {
+    grid-template-columns: repeat(9, minmax(0, 1fr)) !important;
+  }
 }
 
 .rc-animal-row.rc-animal-grid .rc-animal-btn.active {
-  transform: translateY(-3px) scale(1.05) !important;
+  transform: translateY(-2.5px) scale(1.06) !important;
   z-index: 3;
 }
 
@@ -5349,24 +5023,27 @@ body,
 
   .rc-animal-row.rc-animal-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-    gap: 5px !important;
-    padding: 4px 1px 2px !important;
+    gap: 4px !important;
+    padding: 4px 2px 5px !important;
+    max-height: 152px !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
   }
 
   .rc-animal-row.rc-animal-grid .rc-animal-btn {
-    height: 52px !important;
-    border-radius: 11px !important;
+    height: 46px !important;
+    border-radius: 10px !important;
     border-width: 2px !important;
-    padding: 2px 1px 3px !important;
+    padding: 2px 1px 2px !important;
   }
 
   .rc-animal-row.rc-animal-grid .rc-avatar-svg {
-    width: 28px !important;
-    height: 28px !important;
+    width: 24px !important;
+    height: 24px !important;
   }
 
   .rc-animal-row.rc-animal-grid .rc-a-name {
-    font-size: 8.5px !important;
+    font-size: 8px !important;
   }
 }
 
@@ -5376,17 +5053,19 @@ body,
   }
 
   .rc-animal-row.rc-animal-grid {
-    grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(9, minmax(0, 1fr)) !important;
     gap: 4px !important;
+    max-height: 104px !important;
+    overflow-y: auto !important;
   }
 
   .rc-animal-row.rc-animal-grid .rc-animal-btn {
-    height: 46px !important;
+    height: 42px !important;
   }
 
   .rc-animal-row.rc-animal-grid .rc-avatar-svg {
-    width: 24px !important;
-    height: 24px !important;
+    width: 22px !important;
+    height: 22px !important;
   }
 }
 
@@ -5394,19 +5073,19 @@ body,
 .rc-finish-standings {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .rc-fin-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 11px;
+  padding: 6px 10px;
   border-radius: 12px;
   background: rgba(72, 88, 76, 0.08);
   border: 1.5px solid rgba(72, 88, 76, 0.12);
   color: #2c3531;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 800;
 }
 
@@ -5422,8 +5101,8 @@ body,
 }
 
 .rc-fin-avatar {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -5431,8 +5110,8 @@ body,
 }
 
 .rc-fin-avatar svg {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
 }
 
 .rc-fin-who {
@@ -5468,8 +5147,8 @@ body,
   }
 
   .rc-fin-row {
-    padding: 5.5px 9px;
-    font-size: 12px;
+    padding: 5px 8px;
+    font-size: 11.5px;
     gap: 7px;
   }
 

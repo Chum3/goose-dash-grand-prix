@@ -387,6 +387,163 @@ export function renderAnimalAvatarSvg(species: AnimalSpecies): string {
         <polygon points="22,29.5 26,29.5 24,34" fill="#e89428" />
       </svg>`;
 
+    case 'capybara':
+      return `<svg viewBox="0 0 48 48" class="rc-avatar-svg" aria-hidden="true">
+        <circle cx="24" cy="24" r="22" fill="#f7efe4" />
+        <circle cx="13" cy="17" r="3.6" fill="#704f35" />
+        <circle cx="35" cy="17" r="3.6" fill="#704f35" />
+        <rect x="11" y="16" width="26" height="21" rx="10" fill="#9e7450" />
+        <rect x="14" y="25" width="20" height="11" rx="5.5" fill="#7c573a" />
+        <line x1="15.5" y1="22.5" x2="20.5" y2="22.5" stroke="#221915" stroke-width="2" stroke-linecap="round" />
+        <line x1="27.5" y1="22.5" x2="32.5" y2="22.5" stroke="#221915" stroke-width="2" stroke-linecap="round" />
+        <ellipse cx="14.5" cy="26.5" rx="2.4" ry="1.4" fill="#f49aa2" opacity="0.72" />
+        <ellipse cx="33.5" cy="26.5" rx="2.4" ry="1.4" fill="#f49aa2" opacity="0.72" />
+        <circle cx="24" cy="12" r="5" fill="#f58426" />
+        <ellipse cx="27.5" cy="8.2" rx="3" ry="1.4" fill="#56a64b" transform="rotate(-24 27.5 8.2)" />
+      </svg>`;
+
+    case 'kangaroo':
+      return `<svg viewBox="0 0 48 48" class="rc-avatar-svg" aria-hidden="true">
+        <circle cx="24" cy="24" r="22" fill="#fcf0e0" />
+        <ellipse cx="14" cy="13" rx="4.2" ry="9.5" fill="#d69048" transform="rotate(-14 14 13)" />
+        <ellipse cx="34" cy="13" rx="4.2" ry="9.5" fill="#d69048" transform="rotate(14 34 13)" />
+        <ellipse cx="24" cy="26" rx="11.5" ry="11" fill="#d69048" />
+        <ellipse cx="24" cy="31" rx="7.5" ry="5" fill="#fbeed6" />
+        <circle cx="18.5" cy="24" r="2.2" fill="#1e1918" />
+        <circle cx="17.9" cy="23.3" r="0.8" fill="#ffffff" />
+        <circle cx="29.5" cy="24" r="2.2" fill="#1e1918" />
+        <circle cx="28.9" cy="23.3" r="0.8" fill="#ffffff" />
+        <ellipse cx="24" cy="29" rx="3" ry="2.2" fill="#2b201c" />
+        <circle cx="13" cy="38" r="4.6" fill="#dc382c" />
+        <circle cx="35" cy="38" r="4.6" fill="#dc382c" />
+      </svg>`;
+
+    case 'hedgehog':
+      return `<svg viewBox="0 0 48 48" class="rc-avatar-svg" aria-hidden="true">
+        <circle cx="24" cy="24" r="22" fill="#f5ede5" />
+        <polygon points="8,24 12,10 20,14 24,6 28,14 36,10 40,24 36,36 12,36" fill="#634535" />
+        <ellipse cx="24" cy="28" rx="11.5" ry="9.5" fill="#f8e9d2" />
+        <circle cx="18.5" cy="25.5" r="2.2" fill="#1e1918" />
+        <circle cx="17.9" cy="24.8" r="0.8" fill="#ffffff" />
+        <circle cx="29.5" cy="25.5" r="2.2" fill="#1e1918" />
+        <circle cx="28.9" cy="24.8" r="0.8" fill="#ffffff" />
+        <ellipse cx="24" cy="30" rx="2.8" ry="2" fill="#231c1a" />
+        <ellipse cx="15" cy="29.2" rx="2.3" ry="1.4" fill="#f49aa2" opacity="0.78" />
+        <ellipse cx="33" cy="29.2" rx="2.3" ry="1.4" fill="#f49aa2" opacity="0.78" />
+      </svg>`;
+
+    case 'alpaca':
+      return `<svg viewBox="0 0 48 48" class="rc-avatar-svg" aria-hidden="true">
+        <circle cx="24" cy="24" r="22" fill="#fbf3e8" />
+        <path d="M10 38 C15 33, 33 33, 38 38 L40 44 L8 44 Z" fill="#d64f42" />
+        <rect x="14" y="38.5" width="20" height="3" fill="#f0bd42" />
+        <ellipse cx="15" cy="13" rx="3.4" ry="8" fill="#fdf7eb" transform="rotate(-12 15 13)" />
+        <ellipse cx="33" cy="13" rx="3.4" ry="8" fill="#fdf7eb" transform="rotate(12 33 13)" />
+        <ellipse cx="24" cy="25" rx="11" ry="10.5" fill="#fdf7eb" />
+        <circle cx="20" cy="16" r="4.5" fill="#fdf7eb" />
+        <circle cx="26" cy="15.5" r="4.8" fill="#fdf7eb" />
+        <ellipse cx="24" cy="29.5" rx="6" ry="4.2" fill="#f2dcc8" />
+        <circle cx="19" cy="24" r="2.1" fill="#1f1a19" />
+        <circle cx="29" cy="24" r="2.1" fill="#1f1a19" />
+        <path d="M21.5 30 Q24 32 26.5 30" fill="none" stroke="#805e4c" stroke-width="1.4" stroke-linecap="round" />
+      </svg>`;
+
+    case 'koala':
+      return `<svg viewBox="0 0 48 48" class="rc-avatar-svg" aria-hidden="true">
+        <circle cx="24" cy="24" r="22" fill="#edf2f6" />
+        <circle cx="11" cy="22" r="7.5" fill="#969fa8" />
+        <circle cx="11.5" cy="22.5" r="4.5" fill="#f8f9fb" />
+        <circle cx="37" cy="22" r="7.5" fill="#969fa8" />
+        <circle cx="36.5" cy="22.5" r="4.5" fill="#f8f9fb" />
+        <ellipse cx="24" cy="26.5" rx="12" ry="11" fill="#969fa8" />
+        <ellipse cx="24" cy="28" rx="3.4" ry="5" fill="#282c34" />
+        <circle cx="17.8" cy="24.2" r="2.2" fill="#1c1817" />
+        <circle cx="17.1" cy="23.4" r="0.8" fill="#ffffff" />
+        <circle cx="30.2" cy="24.2" r="2.2" fill="#1c1817" />
+        <circle cx="29.5" cy="23.4" r="0.8" fill="#ffffff" />
+        <ellipse cx="14.5" cy="28.5" rx="2.3" ry="1.4" fill="#f49aa2" opacity="0.72" />
+        <ellipse cx="33.5" cy="28.5" rx="2.3" ry="1.4" fill="#f49aa2" opacity="0.72" />
+      </svg>`;
+
+    case 'raccoon':
+      return `<svg viewBox="0 0 48 48" class="rc-avatar-svg" aria-hidden="true">
+        <circle cx="24" cy="24" r="22" fill="#eef1f0" />
+        <polygon points="11,22 13,9 21,16" fill="#88847e" />
+        <polygon points="37,22 35,9 27,16" fill="#88847e" />
+        <path d="M13 38 L24 44 L35 38 Z" fill="#4a9b62" />
+        <ellipse cx="24" cy="26.5" rx="13" ry="10.8" fill="#88847e" />
+        <rect x="12" y="21.5" width="24" height="7" rx="3.5" fill="#32343a" />
+        <ellipse cx="24" cy="31.5" rx="7" ry="5" fill="#f5f2eb" />
+        <circle cx="18.2" cy="24.8" r="2.8" fill="#ffffff" />
+        <circle cx="18.4" cy="24.8" r="1.7" fill="#1a1a1c" />
+        <circle cx="29.8" cy="24.8" r="2.8" fill="#ffffff" />
+        <circle cx="29.6" cy="24.8" r="1.7" fill="#1a1a1c" />
+        <ellipse cx="24" cy="30.2" rx="2.8" ry="2" fill="#1f1c1b" />
+      </svg>`;
+
+    case 'flamingo':
+      return `<svg viewBox="0 0 48 48" class="rc-avatar-svg" aria-hidden="true">
+        <circle cx="24" cy="24" r="22" fill="#fdeef2" />
+        <path d="M19 42 C18 33, 18 24, 24 20 C30 24, 30 33, 29 42 Z" fill="#f58ca0" />
+        <ellipse cx="24" cy="21" rx="9.5" ry="9" fill="#f58ca0" />
+        <path d="M29 21 C35 21, 38 25, 36 31 C33 29, 32 26, 28 25 Z" fill="#fdc2ce" />
+        <path d="M35 25 C37 27, 37 29.5, 36 31 C33.5 29.5, 33 27.5, 33 26 Z" fill="#24262e" />
+        <circle cx="21.5" cy="20" r="2.2" fill="#1d1819" />
+        <circle cx="20.9" cy="19.3" r="0.8" fill="#ffffff" />
+        <ellipse cx="18.2" cy="23.5" rx="2.4" ry="1.4" fill="#ee6c86" opacity="0.72" />
+      </svg>`;
+
+    case 'polarbear':
+      return `<svg viewBox="0 0 48 48" class="rc-avatar-svg" aria-hidden="true">
+        <circle cx="24" cy="24" r="22" fill="#e6f4fc" />
+        <circle cx="13" cy="15" r="5" fill="#f4f8fc" />
+        <circle cx="35" cy="15" r="5" fill="#f4f8fc" />
+        <path d="M11 37 C16 33, 32 33, 37 37 L39 44 L9 44 Z" fill="#52a8dc" />
+        <ellipse cx="24" cy="25.5" rx="13" ry="11.5" fill="#f4f8fc" />
+        <ellipse cx="24" cy="29.8" rx="6.5" ry="4.6" fill="#ffffff" />
+        <ellipse cx="24" cy="28" rx="3.4" ry="2.4" fill="#232830" />
+        <circle cx="18" cy="23.5" r="2.2" fill="#1c2026" />
+        <circle cx="17.3" cy="22.8" r="0.8" fill="#ffffff" />
+        <circle cx="30" cy="23.5" r="2.2" fill="#1c2026" />
+        <circle cx="29.3" cy="22.8" r="0.8" fill="#ffffff" />
+        <ellipse cx="14.5" cy="27.4" rx="2.4" ry="1.4" fill="#f49aa2" opacity="0.65" />
+        <ellipse cx="33.5" cy="27.4" rx="2.4" ry="1.4" fill="#f49aa2" opacity="0.65" />
+      </svg>`;
+
+    case 'squirrel':
+      return `<svg viewBox="0 0 48 48" class="rc-avatar-svg" aria-hidden="true">
+        <circle cx="24" cy="24" r="22" fill="#fdf1e4" />
+        <polygon points="12,20 14,9 21,16" fill="#c46432" />
+        <polygon points="36,20 34,9 27,16" fill="#c46432" />
+        <ellipse cx="24" cy="26.5" rx="12" ry="11" fill="#c46432" />
+        <circle cx="15" cy="30" r="6" fill="#fdf2dc" />
+        <circle cx="33" cy="30" r="6" fill="#fdf2dc" />
+        <ellipse cx="24" cy="31.5" rx="8.5" ry="6" fill="#fdf2dc" />
+        <circle cx="18.2" cy="24.5" r="2.3" fill="#1e1817" />
+        <circle cx="17.5" cy="23.8" r="0.85" fill="#ffffff" />
+        <circle cx="29.8" cy="24.5" r="2.3" fill="#1e1817" />
+        <circle cx="29.1" cy="23.8" r="0.85" fill="#ffffff" />
+        <ellipse cx="24" cy="28.4" rx="2.2" ry="1.6" fill="#281d18" />
+      </svg>`;
+
+    case 'hippo':
+      return `<svg viewBox="0 0 48 48" class="rc-avatar-svg" aria-hidden="true">
+        <circle cx="24" cy="24" r="22" fill="#f2edf8" />
+        <circle cx="14" cy="15" r="4" fill="#9282a6" />
+        <circle cx="34" cy="15" r="4" fill="#9282a6" />
+        <ellipse cx="24" cy="24" rx="12" ry="10.5" fill="#9282a6" />
+        <ellipse cx="24" cy="13.5" rx="8.5" ry="2.6" fill="#52a656" transform="rotate(-8 24 13.5)" />
+        <rect x="11" y="25" width="26" height="13.5" rx="6.5" fill="#b69ebc" />
+        <rect x="16" y="36.5" width="4" height="4.5" rx="1.2" fill="#fffdf8" />
+        <rect x="28" y="36.5" width="4" height="4.5" rx="1.2" fill="#fffdf8" />
+        <circle cx="18" cy="21.5" r="2.2" fill="#1e1a22" />
+        <circle cx="17.4" cy="20.8" r="0.8" fill="#ffffff" />
+        <circle cx="30" cy="21.5" r="2.2" fill="#1e1a22" />
+        <circle cx="29.4" cy="20.8" r="0.8" fill="#ffffff" />
+        <circle cx="19.5" cy="30" r="1.8" fill="#5e4e72" />
+        <circle cx="28.5" cy="30" r="1.8" fill="#5e4e72" />
+      </svg>`;
+
     default:
       // 🐂 BULL — Curved ivory horns, furrowed comic brows, brass nose ring, crimson matador cape!
       return `<svg viewBox="0 0 48 48" class="rc-avatar-svg" aria-hidden="true">

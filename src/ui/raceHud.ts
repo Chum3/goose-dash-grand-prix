@@ -76,6 +76,16 @@ const ANIMAL_CARD_BG: Record<AnimalSpecies, string> = {
   shiba: 'linear-gradient(160deg, #ffbf75 0%, #cc6d29 100%)',
   owl: 'linear-gradient(160deg, #c9a788 0%, #7a573d 100%)',
   bull: 'linear-gradient(160deg, #f27466 0%, #a82822 100%)',
+  capybara: 'linear-gradient(160deg, #d9ae7e 0%, #8f633e 100%)',
+  kangaroo: 'linear-gradient(160deg, #f0b26c 0%, #b8682c 100%)',
+  hedgehog: 'linear-gradient(160deg, #a8826b 0%, #5c3f30 100%)',
+  alpaca: 'linear-gradient(160deg, #f09e7c 0%, #c45242 100%)',
+  koala: 'linear-gradient(160deg, #aebac6 0%, #6c7a88 100%)',
+  raccoon: 'linear-gradient(160deg, #98a29e 0%, #4b5458 100%)',
+  flamingo: 'linear-gradient(160deg, #fda4ba 0%, #dc6384 100%)',
+  polarbear: 'linear-gradient(160deg, #9ad6f5 0%, #4c94c8 100%)',
+  squirrel: 'linear-gradient(160deg, #e8965c 0%, #a84d22 100%)',
+  hippo: 'linear-gradient(160deg, #baa8d4 0%, #7a6494 100%)',
 };
 
 function renderStatBar(label: string, val: number, cls: string, tip: string): string {
@@ -385,7 +395,7 @@ export class RaceHud {
         <div class="rc-racer-dock">
           <div class="rc-wardrobe-row">
             <div class="rc-cat-row" id="rc-cat-row">
-              <button class="rc-cat-btn active" data-cat="all">全部 15</button>
+              <button class="rc-cat-btn active" data-cat="all">全部 25</button>
               <button class="rc-cat-btn" data-cat="air_water">🪽 飞翔涉水</button>
               <button class="rc-cat-btn" data-cat="agile">🐾 钻洞敏捷</button>
               <button class="rc-cat-btn" data-cat="power">💥 蛮力重装</button>
@@ -1587,7 +1597,7 @@ export class RaceHud {
     const headlineTitle =
       summary.playerCount === 2
         ? `🏆 胜者：${summary.winnerLabel}！`
-        : `第 ${summary.rank} 名 · ${['冠军！', '亚军！', '季军！', '第四名', '第五名'][summary.rank - 1] ?? ''}`;
+        : `第 ${summary.rank} 名 · ${['冠军！', '亚军！', '季军！', '第四名', '第五名', '第六名', '第七名', '第八名'][summary.rank - 1] ?? ''}`;
 
     const rows = summary.standings
       .map(
