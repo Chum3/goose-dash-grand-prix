@@ -182,6 +182,8 @@ export class RaceHud {
   private eventPill!: HTMLElement;
   private statusTray!: HTMLElement;
   private lastStatusTrayKey = '';
+  private finishStandingsEl: HTMLElement | null = null;
+  private lastFinishStandingsKey = '';
   private bountyPill!: HTMLElement;
   private lootBadge!: HTMLElement;
   private whisperEl!: HTMLElement;
@@ -1024,6 +1026,29 @@ export class RaceHud {
     this.race1pLayer.classList.toggle('hidden', isSelect || isFinished || snap.playerCount === 2);
     this.race2pLayer.classList.toggle('hidden', isSelect || isFinished || snap.playerCount === 1);
 
+    // Live-update Finish Modal leaderboard as remaining AI / online pets continue racing & cross the finish line!
+    if (isFinished && this.finishStandingsEl && !this.finishModal.classList.contains('hidden')) {
+      const finKey = snap.standings
+        .map((s) => `${s.rank}:${s.species}:${s.finished ? (s.finishTime ?? 0).toFixed(1) : `run:${Math.round(s.progressPct)}`}`)
+        .join('|');
+      if (finKey !== this.lastFinishStandingsKey) {
+        this.lastFinishStandingsKey = finKey;
+        this.finishStandingsEl.innerHTML = snap.standings
+          .map(
+            (s) => `
+        <div class="rc-fin-row ${s.playerSlot > 0 ? 'me' : ''}">
+          <span class="rc-fin-rank">#${s.rank}</span>
+          <span class="rc-fin-avatar">${renderAnimalAvatarSvg(s.species)}</span>
+          <span class="rc-fin-who">${s.name}${s.playerSlot === 1 ? ' (P1)' : s.playerSlot === 2 ? ' (P2)' : ''} ${s.lootEmoji ?? ''}</span>
+          <span class="rc-fin-time">${s.finished && s.finishTime !== null ? formatTime(s.finishTime) : `冲刺中 ${Math.round(s.progressPct)}%`}</span>
+        </div>
+      `,
+          )
+          .join('');
+      }
+      return;
+    }
+
     if (isSelect) {
       this.speedLinesEl.style.opacity = '0';
       this.edgeAuraEl.className = 'rc-edge-aura';
@@ -1676,7 +1701,7 @@ export class RaceHud {
                 </div>
               </div>
             </div>
-            <div class="rc-finish-standings">${rows}</div>
+            <div class="rc-finish-standings" id="rc-finish-standings">${rows}</div>
             <div class="rc-finish-actions">
               <button class="rc-start-btn" id="rc-again-btn">${UI_ICONS.flag}<span>再跑一局</span></button>
               <button class="rc-sec-btn" id="rc-switch-btn">${UI_ICONS.home}<span>换赛道 / 换动物</span></button>
@@ -1686,12 +1711,16 @@ export class RaceHud {
       </div>
     `;
 
+    this.finishStandingsEl = this.finishModal.querySelector('#rc-finish-standings');
+    this.lastFinishStandingsKey = '';
     this.finishModal.classList.remove('hidden');
     this.finishModal.querySelector('#rc-again-btn')!.addEventListener('click', () => {
+      this.finishStandingsEl = null;
       this.finishModal.classList.add('hidden');
       this.cb.onStartRace();
     });
     this.finishModal.querySelector('#rc-switch-btn')!.addEventListener('click', () => {
+      this.finishStandingsEl = null;
       this.finishModal.classList.add('hidden');
       this.cb.onReturnToSelect();
     });

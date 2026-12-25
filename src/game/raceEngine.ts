@@ -178,6 +178,7 @@ export interface LiveStandingEntry {
   gapMeters: number;
   finished: boolean;
   finishTime: number | null;
+  lootEmoji?: string;
 }
 
 export interface RaceHudSnapshot {
@@ -1800,6 +1801,10 @@ export class RaceEngine {
         Boolean(p1 && (p1.lap === this.totalLaps || p1.chiliTimer > 0 || p1.feverTimer > 0 || p1.boostTimer > 0)),
       );
     } else if (this.phase === 'finished') {
+      // Keep raceTime ticking until ALL remaining AI / online racers cross the finish line so every pet records its real finishTime!
+      if (this.racers.some((r) => !r.finished)) {
+        this.raceTime += dt;
+      }
       this.updateRacers(dt);
       this.updateHazards(dt);
     }
@@ -2330,12 +2335,12 @@ export class RaceEngine {
       let ds = r.trackS - r.lastTrackS;
       if (ds < -this.track.totalLength * 0.5) {
         ds += this.track.totalLength;
-        if (this.phase === 'racing' && r.totalProgress > this.track.totalLength * 0.45) {
+        if ((this.phase === 'racing' || this.phase === 'finished') && !r.finished && r.totalProgress > this.track.totalLength * 0.45) {
           r.lap++;
-          if (r.playerSlot > 0 && r.lap === this.totalLaps) {
+          if (this.phase === 'racing' && r.playerSlot > 0 && r.lap === this.totalLaps) {
             audio.playCountdownTone(true);
             this.cb.onWhisper(`🔥 最后一圈！全速冲线！`);
-          } else if (r.playerSlot > 0 && r.lap < this.totalLaps) {
+          } else if (this.phase === 'racing' && r.playerSlot > 0 && r.lap < this.totalLaps) {
             audio.playCountdownTone(true);
           }
           if (r.lap > this.totalLaps && !r.finished) {
@@ -2353,6 +2358,9 @@ export class RaceEngine {
                 // In 2P split-screen, finish race when first human crosses the line!
                 this.finishPlayerRace(r);
               }
+            } else {
+              // Immediately push updated standings to Finish Modal the exact moment another pet crosses the line!
+              this.emitHud();
             }
             ds = 0;
           }
@@ -7538,6 +7546,7 @@ export class RaceEngine {
       gapMeters: idx === 0 ? 0 : Math.max(0, Math.round(leaderProg - r.totalProgress)),
       finished: r.finished,
       finishTime: r.finishTime,
+      lootEmoji: r.stolenLoot ? LOOT_METAS[r.stolenLoot].emoji : undefined,
     }));
     this.cb.onHudUpdate({
       phase: this.phase,
