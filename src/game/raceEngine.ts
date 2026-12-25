@@ -2770,7 +2770,7 @@ export class RaceEngine {
         else if (shibaNitroActive) topSpd += 8.0 + Math.abs(r.steerSmooth) * 2.8;
         else if (sheepShieldActive) topSpd += 7.8;
         else if (r.spec.id === 'raccoon' && r.skillActiveTimer > 0) topSpd += 8.0;
-        else if (r.spec.id === 'alpaca' && r.skillActiveTimer > 0) topSpd += 8.0;
+        else if (r.spec.id === 'alpaca' && r.skillActiveTimer > 0) topSpd += 8.8;
         else if (hamsterBallActive) topSpd += 7.4;
         else if (r.spec.id === 'squirrel' && r.skillActiveTimer > 0) topSpd += 7.2;
         else if (r.spec.id === 'kangaroo' && r.skillActiveTimer > 0) topSpd += 6.8;
@@ -5465,19 +5465,25 @@ export class RaceEngine {
       this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 'sparkles', 18);
       if (r.playerSlot > 0) audio.playBoostChime();
     } else if (r.spec.id === 'alpaca') {
-      r.skillActiveTimer = 2.75;
-      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.52);
+      r.skillActiveTimer = 3.0;
+      r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.55);
       r.staminaHealFlash = 0.85;
-      r.speed = Math.max(r.speed, r.spec.topSpeed + 8.0);
+      r.speed = Math.max(r.speed, r.spec.topSpeed + 8.8);
       const sorted = [...this.racers].sort((a, b) => b.totalProgress - a.totalProgress);
-      const leader = sorted.find((o) => o !== r && !o.finished) ?? null;
-      this.setThought(r, '🦙🎯', '#e0f2fe', 1.8);
+      const trueLeader = sorted.find((o) => !o.finished) ?? null;
+      const leader = trueLeader && trueLeader !== r ? trueLeader : null;
+      // Also splash the nearest rival right ahead of Alpaca within 20m so Alpaca climbs consistently from mid-pack!
+      const aheadNearest =
+        this.racers
+          .filter((o) => o !== r && o !== leader && !o.finished && o.totalProgress - r.totalProgress > 1.5 && o.totalProgress - r.totalProgress < 20.0)
+          .sort((a, b) => a.totalProgress - b.totalProgress)[0] ?? null;
+      this.setThought(r, '🦙🎯', '#e0f2fe', 2.0);
       if (leader) {
         this.spawnFxRing(leader.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 0x38bdf8, 1.0, 18, 0.65);
         this.particles.emitBurst(leader.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 'splash', 24);
-        if (leader.ghostTimer <= 0) {
-          leader.speed *= 0.42;
-          this.applyStun(leader, 1.1, 7.6, '🦙 遭头名制裁');
+        if (!this.isShielded(leader)) {
+          leader.speed *= 0.55;
+          this.applyStun(leader, 0.85, 6.8, '🦙 遭头名制裁');
           if (leader.heldItem) leader.heldItem = null;
           if (leader.playerSlot > 0) {
             this.cb.onWhisper(`⚠️ 中了【${r.spec.name}】全图制裁：遭口水云震晕并打掉道具！`);
@@ -5487,6 +5493,12 @@ export class RaceEngine {
         audio.playAnimalVoice(leader.spec.id);
         if (r.playerSlot === 1) this.advanceBounty('hit_rivals');
         if (r.playerSlot > 0) this.cb.onWhisper(`💦 跨全图制裁领跑者【${leader.spec.name}】！`);
+      }
+      if (aheadNearest && !this.isShielded(aheadNearest)) {
+        this.particles.emitBurst(aheadNearest.pos.clone().add(new THREE.Vector3(0, 1.1, 0)), 'splash', 16);
+        aheadNearest.speed *= 0.62;
+        this.applyStun(aheadNearest, 0.75, 5.8, '🦙 彩虹口水');
+        if (aheadNearest.playerSlot > 0) this.cb.onWhisper(`⚠️ 被【${r.spec.name}】顺手一口彩虹口水溅晕！`);
       }
     } else if (r.spec.id === 'koala') {
       r.skillActiveTimer = 3.0;
