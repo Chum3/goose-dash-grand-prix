@@ -49,8 +49,9 @@ export interface RemotePosePacket {
 
 export interface RemoteEventPacket {
   from: string;
-  kind: 'item' | 'skill' | 'honk' | 'smash' | 'whoopee';
+  kind: 'item' | 'skill' | 'honk' | 'smash' | 'whoopee' | 'emote';
   itemKind?: string;
+  emoteId?: string;
   gateId?: number;
   x?: number;
   y?: number;

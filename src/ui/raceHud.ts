@@ -5,8 +5,12 @@ import {
   AnimalCategory,
   AnimalSpec,
   AnimalSpecies,
+  BOOST_TRAILS,
+  BoostTrailId,
   COSMETIC_HATS,
   CosmeticHatId,
+  EMOTE_LIST,
+  EmoteId,
   getAnimalTerrainRatings,
 } from '../game/raceArt';
 import { LiveStandingEntry, PlayerHudUnit, RaceFinishSummary, RaceHudSnapshot } from '../game/raceEngine';
@@ -18,6 +22,8 @@ export interface RaceHudCallbacks {
   onSetPlayerCount: (count: 1 | 2) => void;
   onSelectAnimal: (species: AnimalSpecies, slot: 1 | 2) => void;
   onSelectHat: (hat: CosmeticHatId) => void;
+  onSelectTrail: (trail: BoostTrailId) => void;
+  onTriggerEmote: (emote: EmoteId) => void;
   onSetLaps: (laps: number) => void;
   onStartRace: () => void;
   onStartGrandPrixCup: () => void;
@@ -332,7 +338,19 @@ export class RaceHud {
 
     const hatBtns = COSMETIC_HATS.map(
       (h) => `
-      <button class="rc-hat-btn ${h.id === 'none' ? 'active' : ''}" data-hat="${h.id}">${h.emoji} ${h.name}</button>
+      <button class="rc-hat-btn ${h.id === 'none' ? 'active' : ''}" data-hat="${h.id}" title="${h.unlockHint ?? h.name}">${h.emoji} ${h.name}</button>
+    `,
+    ).join('');
+
+    const trailBtns = BOOST_TRAILS.map(
+      (t) => `
+      <button class="rc-trail-btn ${t.id === 'classic' ? 'active' : ''}" data-trail="${t.id}" title="${t.unlockHint ?? t.name}">${t.emoji} ${t.name}</button>
+    `,
+    ).join('');
+
+    const emoteBtns = EMOTE_LIST.map(
+      (em) => `
+      <button class="rc-emote-btn" type="button" data-emote="${em.id}" title="快捷表情 [${em.key}] ${em.label}">${em.emoji}</button>
     `,
     ).join('');
 
@@ -387,6 +405,7 @@ export class RaceHud {
                 <button class="rc-online-btn leave" id="rc-room-leave" type="button">退出</button>
               </div>
               <div class="rc-online-roster" id="rc-online-roster"></div>
+              <div class="rc-online-emotes" title="联机大厅斗图表情（好友实时可见！）">${emoteBtns}</div>
               <div class="rc-online-status" id="rc-online-status">连接中…</div>
             </div>
           </div>
@@ -417,6 +436,10 @@ export class RaceHud {
             <div class="rc-hat-row" id="rc-hat-row">
               <span class="rc-hat-tag">3D头饰</span>
               <div class="rc-hat-list">${hatBtns}</div>
+            </div>
+            <div class="rc-hat-row rc-trail-row" id="rc-trail-row">
+              <span class="rc-hat-tag">冲刺拖尾</span>
+              <div class="rc-hat-list">${trailBtns}</div>
             </div>
             <div class="rc-p2-row hidden" id="rc-p2-row">
               <span class="rc-p2-tag">P2 右屏</span>
@@ -488,8 +511,9 @@ export class RaceHud {
         </button>
         <div class="rc-status-tray hidden" id="rc-status-tray"></div>
 
-        <!-- Top-Right: Crisp White-Ringed Arcade Utility Circles -->
+        <!-- Top-Right: Crisp White-Ringed Arcade Utility Circles + Compact Quick-Emote Strip -->
         <div class="rc-top-right">
+          <div class="rc-race-emotes" title="按 1-6 发送 3D 搞笑表情气泡">${emoteBtns}</div>
           <button class="rc-pill-btn" id="rc-quality-btn" title="切换画质：高 / 中 / 低"><b class="rc-q-tag" id="rc-q-tag">高</b><span>·60</span></button>
           <button class="rc-pill-btn" id="rc-autorun-btn" title="自动前进开关 (T)">${UI_ICONS.bolt}<span>手动</span></button>
           <button class="rc-pill-btn" id="rc-cam-btn" title="切换视角 (V)">${UI_ICONS.camera}<span>近景</span></button>
@@ -872,6 +896,12 @@ export class RaceHud {
     this.root.querySelectorAll<HTMLButtonElement>('.rc-hat-btn').forEach((btn) => {
       btn.addEventListener('click', () => this.cb.onSelectHat(btn.dataset.hat as CosmeticHatId));
     });
+    this.root.querySelectorAll<HTMLButtonElement>('.rc-trail-btn').forEach((btn) => {
+      btn.addEventListener('click', () => this.cb.onSelectTrail(btn.dataset.trail as BoostTrailId));
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('.rc-emote-btn').forEach((btn) => {
+      btn.addEventListener('click', () => this.cb.onTriggerEmote(btn.dataset.emote as EmoteId));
+    });
     this.root.querySelectorAll<HTMLButtonElement>('.rc-lap-btn').forEach((btn) => {
       btn.addEventListener('click', () => this.cb.onSetLaps(Number(btn.dataset.laps) || 2));
     });
@@ -1145,7 +1175,16 @@ export class RaceHud {
         b.classList.toggle('active', b.dataset.species === snap.selectedSpecies);
       });
       this.root.querySelectorAll<HTMLButtonElement>('.rc-hat-btn').forEach((b) => {
-        b.classList.toggle('active', b.dataset.hat === snap.selectedHat);
+        const id = b.dataset.hat as CosmeticHatId;
+        const unlocked = snap.unlockedHats.includes(id);
+        b.classList.toggle('active', id === snap.selectedHat);
+        b.classList.toggle('locked', !unlocked);
+      });
+      this.root.querySelectorAll<HTMLButtonElement>('.rc-trail-btn').forEach((b) => {
+        const id = b.dataset.trail as BoostTrailId;
+        const unlocked = snap.unlockedTrails.includes(id);
+        b.classList.toggle('active', id === snap.selectedTrail);
+        b.classList.toggle('locked', !unlocked);
       });
       this.p2PickRow.classList.toggle('hidden', snap.playerCount !== 2);
       this.root.querySelectorAll<HTMLButtonElement>('.rc-p2-btn').forEach((b) => {
@@ -1220,7 +1259,8 @@ export class RaceHud {
     this.standingsTitleEl.textContent = this.standingsCollapsed ? `🏆 第${p1.rank}名` : '🏆 实时排行';
     this.rankMedalEl.className =
       'rc-rank-sculpt ' + (p1.rank === 1 ? 'first' : p1.rank === 2 ? 'second' : p1.rank === 3 ? 'third' : 'pack');
-    this.lapVal.textContent = `LAP ${p1.lap}/${snap.totalLaps}`;
+    this.lapVal.textContent = snap.finalLapActive ? `🔥 FINAL ${p1.lap}/${snap.totalLaps}` : `LAP ${p1.lap}/${snap.totalLaps}`;
+    this.lapVal.parentElement?.classList.toggle('final-lap', snap.finalLapActive);
     this.timeVal.textContent = formatTime(snap.raceTime);
     this.trackChip.textContent = `${snap.themeEmoji} ${snap.themeName} · ${snap.themeTag}`;
 
@@ -1702,6 +1742,16 @@ export class RaceHud {
       `
       : '';
 
+    const unlockBannerHtml =
+      summary.newlyUnlocked && summary.newlyUnlocked.length > 0
+        ? `
+        <div class="rc-unlock-banner">
+          <span>🎉 生涯新解锁：</span>
+          ${summary.newlyUnlocked.map((u) => `<b class="rc-unlock-chip">${u}</b>`).join('')}
+        </div>
+      `
+        : '';
+
     const cupBannerHtml = summary.cupInfo
       ? `
         <div class="rc-cup-summary-bar">
@@ -1758,6 +1808,7 @@ export class RaceHud {
                 </div>
               </div>
             </div>
+            ${unlockBannerHtml}
             ${cupBannerHtml}
             <div class="rc-finish-standings" id="rc-finish-standings">${rows}</div>
             <div class="rc-finish-actions">

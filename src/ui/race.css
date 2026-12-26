@@ -2521,32 +2521,34 @@ body,
 /* ==================== CLEAN UNOBSTRUCTED LOBBY STAGE (NEVER COVERS THE 3D ANIMAL!) ==================== */
 .rc-racer-dock {
   gap: 5px !important;
-  max-width: min(820px, calc(100vw - 260px)) !important;
+  max-width: min(960px, calc(100vw - 275px)) !important;
 }
 
 .rc-wardrobe-row {
   display: flex !important;
-  flex-wrap: nowrap !important;
+  flex-wrap: wrap !important;
   align-items: center !important;
-  gap: 6px !important;
-  overflow-x: auto !important;
-  scrollbar-width: none;
+  gap: 5px 6px !important;
+  overflow-x: visible !important;
   max-width: 100%;
-}
-
-.rc-wardrobe-row::-webkit-scrollbar {
-  display: none;
 }
 
 .rc-cat-row,
 .rc-hat-row {
   flex-shrink: 0;
   flex-wrap: nowrap !important;
-  padding: 3px 6px !important;
+  padding: 2px 6px !important;
 }
 
 .rc-hat-list {
-  flex-wrap: nowrap !important;
+  flex-wrap: wrap !important;
+  gap: 3px !important;
+}
+
+.rc-hat-btn,
+.rc-trail-btn {
+  padding: 3px 7px !important;
+  font-size: 11px !important;
 }
 
 .rc-bio-ribbon {
@@ -5474,5 +5476,123 @@ body,
     white-space: nowrap;
     font-size: 11px;
     padding: 4px 7px;
+  }
+}
+
+/* ==================== UNLOCKABLE TRAILS, 3D EMOTES & FINAL LAP OVERDRIVE ==================== */
+.rc-trail-btn {
+  border: none;
+  background: rgba(255, 255, 255, 0.72);
+  color: #3d352e;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+.rc-trail-btn:hover {
+  background: #fff;
+  transform: translateY(-1px);
+}
+.rc-trail-btn.active {
+  background: linear-gradient(135deg, #a855f7, #ec4899);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(168, 85, 247, 0.35);
+}
+.rc-hat-btn.locked,
+.rc-trail-btn.locked {
+  opacity: 0.56;
+  filter: grayscale(0.45);
+}
+.rc-hat-btn.locked::after,
+.rc-trail-btn.locked::after {
+  content: ' 🔒';
+  font-size: 10px;
+}
+
+.rc-race-emotes,
+.rc-online-emotes {
+  pointer-events: auto !important;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(255, 252, 245, 0.9);
+  border: 2px solid rgba(255, 255, 255, 0.94);
+  border-radius: 999px;
+  padding: 2px 5px;
+  box-shadow: 0 4px 12px rgba(24, 32, 42, 0.16);
+}
+.rc-online-emotes {
+  justify-content: center;
+  margin-top: 4px;
+}
+.rc-emote-btn {
+  pointer-events: auto !important;
+  border: none;
+  background: transparent;
+  font-size: 15px;
+  line-height: 1;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+.rc-emote-btn:hover {
+  background: rgba(251, 191, 36, 0.28);
+  transform: scale(1.18);
+}
+.rc-emote-btn:active {
+  transform: scale(0.92);
+}
+
+.rc-lap-ribbon.final-lap {
+  background: linear-gradient(135deg, #e11d48 0%, #f59e0b 100%) !important;
+  color: #fffdf5 !important;
+  box-shadow: 0 0 18px rgba(244, 63, 94, 0.55);
+  animation: rcFinalLapPulse 0.85s ease-in-out infinite alternate;
+}
+.rc-lap-ribbon.final-lap .rc-lap-text,
+.rc-lap-ribbon.final-lap .rc-time-text {
+  color: #fffdf5 !important;
+}
+@keyframes rcFinalLapPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.045); }
+}
+
+.rc-unlock-banner {
+  background: linear-gradient(135deg, #fef08a, #fde047);
+  border: 2px solid #eab308;
+  border-radius: 12px;
+  padding: 7px 11px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #713f12;
+}
+.rc-unlock-chip {
+  background: #fffbeb;
+  color: #92400e;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 119, 6, 0.35);
+}
+
+@media (max-width: 960px) {
+  .rc-race-emotes {
+    display: none !important;
+  }
+  .rc-trail-row {
+    display: none !important;
   }
 }

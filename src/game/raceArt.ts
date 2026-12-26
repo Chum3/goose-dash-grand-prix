@@ -1234,12 +1234,13 @@ export const LOOT_METAS: Record<LootKind, LootMeta> = {
   trophy: { kind: 'trophy', name: '村长金奖杯', emoji: '🏆', perk: '叼着冲线解锁隐藏头版头条！' },
 };
 
-export type CosmeticHatId = 'none' | 'crown' | 'shades' | 'mushroom' | 'ribbon';
+export type CosmeticHatId = 'none' | 'crown' | 'shades' | 'mushroom' | 'ribbon' | 'halo' | 'viking' | 'trophy_hat';
 
 export interface CosmeticHatMeta {
   id: CosmeticHatId;
   name: string;
   emoji: string;
+  unlockHint?: string;
 }
 
 export const COSMETIC_HATS: CosmeticHatMeta[] = [
@@ -1248,6 +1249,46 @@ export const COSMETIC_HATS: CosmeticHatMeta[] = [
   { id: 'shades', name: '墨镜大佬', emoji: '🕶️' },
   { id: 'mushroom', name: '红蘑菇帽', emoji: '🍄' },
   { id: 'ribbon', name: '蝴蝶结', emoji: '🎀' },
+  { id: 'halo', name: '圣光天使环', emoji: '😇', unlockHint: '完赛 1 场解锁' },
+  { id: 'viking', name: '维京牛角盔', emoji: '🪖', unlockHint: '撞飞 3 名对手解锁' },
+  { id: 'trophy_hat', name: '冠军金杯冠', emoji: '🏆', unlockHint: '夺冠 1 次解锁' },
+];
+
+export type BoostTrailId = 'classic' | 'rainbow' | 'sakura' | 'lightning' | 'gold_star';
+
+export interface BoostTrailMeta {
+  id: BoostTrailId;
+  name: string;
+  emoji: string;
+  colors: [number, number, number];
+  unlockHint?: string;
+}
+
+export const BOOST_TRAILS: BoostTrailMeta[] = [
+  { id: 'classic', name: '经典流光', emoji: '💨', colors: [0xfff6d4, 0xffd27a, 0xffe4a8] },
+  { id: 'rainbow', name: '彩虹糖果', emoji: '🌈', colors: [0xff6b9d, 0xffe066, 0x4fd1ff], unlockHint: '完赛 1 场解锁' },
+  { id: 'sakura', name: '樱吹雪', emoji: '🌸', colors: [0xffb7d5, 0xffe0ee, 0xf779a8], unlockHint: '吃满 12 颗苹果解锁' },
+  { id: 'lightning', name: '紫电漂移', emoji: '⚡', colors: [0xc084fc, 0x7c3aed, 0x67e8f9], unlockHint: '漂移小喷 3 次解锁' },
+  { id: 'gold_star', name: '冠军星河', emoji: '🌟', colors: [0xfde047, 0xf59e0b, 0xfffbeb], unlockHint: '夺冠 1 次解锁' },
+];
+
+export type EmoteId = 'laugh' | 'taunt' | 'crown' | 'panic' | 'fire' | 'clap';
+
+export interface EmoteMeta {
+  id: EmoteId;
+  key: string;
+  emoji: string;
+  label: string;
+  bubbleBg: string;
+}
+
+export const EMOTE_LIST: EmoteMeta[] = [
+  { id: 'laugh', key: '1', emoji: '😂', label: '哈哈', bubbleBg: '#fef9c3' },
+  { id: 'taunt', key: '2', emoji: '😤', label: '吃尾气', bubbleBg: '#ffedd5' },
+  { id: 'crown', key: '3', emoji: '👑', label: '承让', bubbleBg: '#fef3c7' },
+  { id: 'panic', key: '4', emoji: '😱', label: '救命', bubbleBg: '#fee2e2' },
+  { id: 'fire', key: '5', emoji: '🔥', label: '冲鸭', bubbleBg: '#fce7f3' },
+  { id: 'clap', key: '6', emoji: '👏', label: '666', bubbleBg: '#dcfce7' },
 ];
 
 export interface RacerRig {
@@ -2828,6 +2869,58 @@ export function createCosmeticHatMesh(hatId: CosmeticHatId): THREE.Group {
     const knot = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), knotMat);
     knot.position.set(0, 0.1, 0.03);
     g.add(knot);
+  } else if (hatId === 'halo') {
+    const glowGold = new THREE.MeshStandardMaterial({
+      color: 0xffe985,
+      emissive: 0xf5b82e,
+      emissiveIntensity: 0.7,
+      roughness: 0.18,
+      metalness: 0.72,
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.032, 12, 26), glowGold);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.28;
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), glowGold);
+    star.position.set(0, 0.28, 0.21);
+    g.add(ring, star);
+  } else if (hatId === 'viking') {
+    const steel = metalMat(0x8a95a6, 0.34, 0.72);
+    const goldBand = metalMat(0xe5b84b, 0.26, 0.8);
+    const hornMat = matteMat(0xf5edd6, 0.65);
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      steel,
+    );
+    dome.position.y = 0.01;
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.05, 18), goldBand);
+    band.position.y = 0.035;
+    g.add(dome, band);
+    [-1, 1].forEach((side) => {
+      const horn1 = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.24, 10), hornMat);
+      horn1.position.set(side * 0.25, 0.15, 0.0);
+      horn1.rotation.z = -side * 0.68;
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.13, 8), hornMat);
+      tip.position.set(side * 0.35, 0.28, 0.0);
+      tip.rotation.z = -side * 0.22;
+      g.add(horn1, tip);
+    });
+  } else if (hatId === 'trophy_hat') {
+    const gold = metalMat(0xffd24d, 0.16, 0.92);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 0.06, 16), metalMat(0x523620, 0.5, 0.2));
+    base.position.y = 0.04;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.065, 0.11, 12), gold);
+    stem.position.y = 0.12;
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.075, 0.17, 16), gold);
+    cup.position.y = 0.24;
+    [-1, 1].forEach((side) => {
+      const ear = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.018, 8, 14, Math.PI * 1.2), gold);
+      ear.position.set(side * 0.15, 0.25, 0);
+      ear.rotation.z = side > 0 ? -Math.PI * 0.6 : Math.PI * 0.6;
+      g.add(ear);
+    });
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), glossMat(0x38bdf8, 0.08));
+    gem.position.set(0, 0.35, 0);
+    g.add(base, stem, cup, gem);
   }
   return g;
 }

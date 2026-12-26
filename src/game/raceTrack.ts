@@ -521,6 +521,8 @@ export interface RaceTrack {
   hoseRadius: number;
   startLanterns: THREE.Mesh[];
   windmillTurbo: boolean;
+  finalLapOverdrive: boolean;
+  setFinalLapOverdrive: (active: boolean) => void;
   triggerSmashGate: (gate: SmashGate, impactDir: THREE.Vector3) => void;
   sampleAt: (s: number) => TrackFrame;
   projectToShortcut: (x: number, z: number) => ShortcutProjection | null;
@@ -7897,6 +7899,196 @@ export function buildRaceTrack(
     grassMeshRef = grassMesh;
   }
 
+  // ==================== GRAND SCENIC OVERPASS LANDMARK (7-BIOME SIGNATURE BRIDGE!) ====================
+  // Placed on a clean open mid-track span, with massive grounded piers extending deep into groundY - 6
+  // and >= 7.6m overhead clearance so racers NEVER clip and pillars NEVER float!
+  const finalLapGlowMats: THREE.MeshStandardMaterial[] = [];
+  const finalLapBannerMeshes: THREE.Mesh[] = [];
+  {
+    const bridgeFrac =
+      themeId === 'akina_pass'
+        ? 0.44
+        : themeId === 'seaside_harbor'
+          ? 0.56
+          : themeId === 'sakura_sky'
+            ? 0.52
+            : 0.48;
+    const bf = sampleAt(totalLength * bridgeFrac);
+    const bridgeG = new THREE.Group();
+    bridgeG.position.copy(bf.point);
+    bridgeG.rotation.y = Math.atan2(bf.tangent.x, bf.tangent.z);
+
+    const spanW = halfWidth * 2 + 5.8;
+    const deckH = 7.8;
+    const pierDepth = Math.max(8, bf.y - groundY + 7);
+    const pierMat =
+      themeId === 'village' || themeId === 'autumn_farm'
+        ? matteMat(0xa86446, 0.88)
+        : themeId === 'seaside_harbor'
+          ? matteMat(0xd45242, 0.62)
+          : themeId === 'snow_onsen' || themeId === 'sakura_sky'
+            ? matteMat(0xc93b32, 0.66)
+            : themeId === 'desert_canyon'
+              ? matteMat(0xba6b44, 0.9)
+              : metalMat(0x526174, 0.45, 0.62);
+    const trimMat =
+      themeId === 'akina_pass'
+        ? metalMat(0xe5b84b, 0.35, 0.68)
+        : themeId === 'sakura_sky' || themeId === 'snow_onsen'
+          ? matteMat(0x2a2422, 0.72)
+          : matteMat(0xf4ead5, 0.78);
+
+    // Grounded left & right twin bridge piers (sunk deep past groundY so zero floating on cliffs!)
+    for (const side of [-1, 1]) {
+      const px = side * (halfWidth + 2.35);
+      const pier = new THREE.Mesh(
+        new THREE.BoxGeometry(2.1, pierDepth + deckH, 2.5),
+        pierMat,
+      );
+      pier.position.set(px, (deckH - pierDepth) * 0.5, 0);
+      pier.castShadow = true;
+      pier.receiveShadow = true;
+      bridgeG.add(pier);
+
+      // Stone plinth collar right at road level for solid architectural weight
+      const collar = new THREE.Mesh(new THREE.BoxGeometry(2.65, 1.35, 3.05), trimMat);
+      collar.position.set(px, 0.45, 0);
+      bridgeG.add(collar);
+    }
+
+    // Overhead bridge deck / arch beam with biome personality
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(spanW, 1.35, 3.4), pierMat);
+    deck.position.set(0, deckH, 0);
+    deck.castShadow = true;
+    bridgeG.add(deck);
+
+    // Decorative parapet railings / roof eaves / truss rails
+    for (const rz of [-1.45, 1.45]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(spanW + 0.5, 0.48, 0.28), trimMat);
+      rail.position.set(0, deckH + 0.85, rz);
+      bridgeG.add(rail);
+    }
+
+    if (themeId === 'sakura_sky' || themeId === 'snow_onsen') {
+      // Swept Torii top beam!
+      const kasagi = new THREE.Mesh(new THREE.BoxGeometry(spanW + 3.6, 0.62, 1.6), trimMat);
+      kasagi.position.set(0, deckH + 1.45, 0);
+      bridgeG.add(kasagi);
+    } else if (themeId === 'seaside_harbor') {
+      // Suspension towers + bright cables
+      for (const side of [-1, 1]) {
+        const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, 6.4, 10), pierMat);
+        tower.position.set(side * (halfWidth + 2.35), deckH + 3.4, 0);
+        bridgeG.add(tower);
+      }
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, spanW, 8), trimMat);
+      cable.rotation.z = Math.PI / 2;
+      cable.position.set(0, deckH + 5.6, 0);
+      bridgeG.add(cable);
+    } else if (themeId === 'village') {
+      // Flowing aqua-duct water ribbon atop the brick viaduct!
+      const aqua = new THREE.Mesh(
+        new THREE.BoxGeometry(spanW - 1.2, 0.24, 2.2),
+        new THREE.MeshStandardMaterial({ color: 0x4fb8d8, roughness: 0.14, metalness: 0.18 }),
+      );
+      aqua.position.set(0, deckH + 0.68, 0);
+      bridgeG.add(aqua);
+    }
+
+    // Dynamic Final-Lap Neon/Festival Beacon Strips along bridge underside (ignites bright gold-magenta on Final Lap!)
+    const ledMat = new THREE.MeshStandardMaterial({
+      color: 0xffd566,
+      emissive: 0xff9b26,
+      emissiveIntensity: 0.28,
+      roughness: 0.25,
+    });
+    finalLapGlowMats.push(ledMat);
+    for (let i = -3; i <= 3; i++) {
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), ledMat);
+      lamp.position.set(i * (spanW * 0.12), deckH - 0.8, 1.65);
+      bridgeG.add(lamp);
+      const lampBack = lamp.clone();
+      lampBack.position.z = -1.65;
+      bridgeG.add(lampBack);
+    }
+
+    // Final-Lap holographic overdrive ribbon banner on the overpass (hidden until Final Lap!)
+    const bc = document.createElement('canvas');
+    bc.width = 512;
+    bc.height = 96;
+    const bctx = bc.getContext('2d')!;
+    const bgGrad = bctx.createLinearGradient(0, 0, 512, 0);
+    bgGrad.addColorStop(0, '#c026d3');
+    bgGrad.addColorStop(0.5, '#f43f5e');
+    bgGrad.addColorStop(1, '#f59e0b');
+    bctx.fillStyle = bgGrad;
+    bctx.fillRect(0, 0, 512, 96);
+    bctx.strokeStyle = '#fff8d6';
+    bctx.lineWidth = 6;
+    bctx.strokeRect(5, 5, 502, 86);
+    bctx.fillStyle = '#fffdf4';
+    bctx.font = 'bold 34px "Segoe UI", "Microsoft YaHei", sans-serif';
+    bctx.textAlign = 'center';
+    bctx.textBaseline = 'middle';
+    bctx.fillText('🔥 FINAL LAP · 决胜超频开启!!', 256, 50);
+    const bannerTex = new THREE.CanvasTexture(bc);
+    bannerTex.colorSpace = THREE.SRGBColorSpace;
+    const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex, side: THREE.DoubleSide, transparent: true });
+    const bannerMesh = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(12.5, spanW * 0.62), 2.1), bannerMat);
+    bannerMesh.position.set(0, deckH + 2.35, 0);
+    bannerMesh.visible = false;
+    bridgeG.add(bannerMesh);
+    finalLapBannerMeshes.push(bannerMesh);
+
+    root.add(bridgeG);
+  }
+
+  // Track-level boost pad emissive meshes so Final Lap Overdrive lights them up vivid violet-gold!
+  const boostPadMats: THREE.MeshStandardMaterial[] = [];
+  for (const bp of boostPads) {
+    bp.mesh.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        const mat = (o as THREE.Mesh).material;
+        if (mat instanceof THREE.MeshStandardMaterial) {
+          boostPadMats.push(mat);
+        }
+      }
+    });
+  }
+
+  let finalLapOverdrive = false;
+  const setFinalLapOverdrive = (active: boolean) => {
+    finalLapOverdrive = active;
+    trackObj.finalLapOverdrive = active;
+    for (const bm of finalLapBannerMeshes) bm.visible = active;
+    for (const gm of finalLapGlowMats) {
+      gm.emissive.setHex(active ? 0xff2e88 : 0xff9b26);
+      gm.emissiveIntensity = active ? 1.55 : 0.28;
+    }
+    for (const bpm of boostPadMats) {
+      if (active) {
+        bpm.emissive.setHex(0xc026d3);
+        bpm.emissiveIntensity = Math.max(bpm.emissiveIntensity, 0.95);
+      } else {
+        bpm.emissiveIntensity = 0.25;
+      }
+    }
+    if (active) {
+      // Supercharge dynamic world actors on the Final Lap!
+      trackObj.windmillTurbo = true;
+      for (const cw of cheeseWheels) {
+        cw.speed = Math.sign(cw.speed || 1) * Math.max(Math.abs(cw.speed), 15.5);
+      }
+      for (const sb of sweeperBars) {
+        sb.angSpeed = Math.sign(sb.angSpeed || 1) * Math.max(Math.abs(sb.angSpeed), 2.35);
+      }
+      for (const ap of apples) {
+        ap.respawnTimer = 0;
+        ap.mesh.visible = true;
+      }
+    }
+  };
+
   const trackObj: RaceTrack = {
     theme,
     mutator,
@@ -7931,6 +8123,8 @@ export function buildRaceTrack(
     hoseRadius,
     startLanterns,
     windmillTurbo: false,
+    finalLapOverdrive: false,
+    setFinalLapOverdrive,
     triggerSmashGate,
     sampleAt,
     projectToTrack,
@@ -8092,6 +8286,14 @@ export function buildRaceTrack(
       }
 
       if (windmillBlades) windmillBlades.rotation.z -= dt * (trackObj.windmillTurbo ? 2.6 : 0.65);
+
+      if (finalLapOverdrive) {
+        const pulse = 1.0 + Math.sin(time * 8.5) * 0.45;
+        for (const gm of finalLapGlowMats) gm.emissiveIntensity = 1.25 * pulse;
+        for (const bm of finalLapBannerMeshes) {
+          bm.scale.setScalar(1.0 + Math.sin(time * 5.2) * 0.05);
+        }
+      }
 
       for (const fl of floaters) {
         fl.obj.position.y = fl.baseY + Math.sin(time * 1.1 + fl.phase) * fl.amp;

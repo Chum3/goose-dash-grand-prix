@@ -17,7 +17,10 @@ import {
   ANIMAL_SPECS,
   AnimalSpec,
   AnimalSpecies,
+  BOOST_TRAILS,
+  BoostTrailId,
   canAnimalPassShortcut,
+  COSMETIC_HATS,
   CosmeticHatId,
   createBananaPeelMesh,
   createBeeSwarmMesh,
@@ -32,6 +35,8 @@ import {
   createTornadoItemMesh,
   createVillageLootMesh,
   EcoAffinity,
+  EMOTE_LIST,
+  EmoteId,
   getAnimalShortcutAffinity,
   LOOT_METAS,
   LootKind,
@@ -122,6 +127,14 @@ export interface CupSummaryInfo {
   cupStandings: { species: AnimalSpecies; emoji: string; name: string; points: number; isPlayer: boolean }[];
 }
 
+export interface CareerProfile {
+  races: number;
+  wins: number;
+  knockFlies: number;
+  apples: number;
+  drifts: number;
+}
+
 export interface RaceFinishSummary {
   playerCount: 1 | 2;
   winnerLabel: string;
@@ -141,6 +154,7 @@ export interface RaceFinishSummary {
   subline: string;
   themeName: string;
   cupInfo: CupSummaryInfo | null;
+  newlyUnlocked: string[];
 }
 
 export interface PlayerHudUnit {
@@ -208,6 +222,11 @@ export interface RaceHudSnapshot {
   bestTimeSec: number | null;
   selectedSpecies: AnimalSpecies;
   selectedHat: CosmeticHatId;
+  selectedTrail: BoostTrailId;
+  unlockedHats: CosmeticHatId[];
+  unlockedTrails: BoostTrailId[];
+  career: CareerProfile;
+  finalLapActive: boolean;
   p2Species: AnimalSpecies;
   totalLaps: number;
   countdownNum: number;
@@ -343,6 +362,11 @@ interface RacerState {
   inWater: boolean;
   launchedTimer: number;
   launchedSplatDone: boolean;
+  jiggleX: number;
+  jiggleVelX: number;
+  jiggleZ: number;
+  jiggleVelZ: number;
+  ragdollBounceDone: boolean;
   thoughtTimer: number;
   walkPhase: number;
   // AI personality
@@ -467,6 +491,12 @@ export class RaceEngine {
   private themeId: TrackThemeId = 'village';
   private selectedSpecies: AnimalSpecies = 'goose';
   private selectedHat: CosmeticHatId = 'none';
+  private selectedTrail: BoostTrailId = 'classic';
+  private career: CareerProfile = { races: 0, wins: 0, knockFlies: 0, apples: 0, drifts: 0 };
+  private finalLapTriggered = false;
+  private raceKnockFlies = 0;
+  private raceDrifts = 0;
+  private raceApples = 0;
   private p2Species: AnimalSpecies = 'corgi';
   private totalLaps = 2;
   private camMode: ChaseCamMode = 'close';
@@ -716,6 +746,7 @@ export class RaceEngine {
       },
     });
 
+    this.loadCareerProfile();
     this.loadTheme(this.themeId);
     this.setupGrid();
     this.renderer.compile(this.scene, this.cam1.cam);
@@ -1173,8 +1204,117 @@ export class RaceEngine {
     this.emitHud();
   }
 
+  private loadCareerProfile(): void {
+    try {
+      const raw = localStorage.getItem('goose_dash_career_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<CareerProfile>;
+        this.career = {
+          races: Number(parsed.races) || 0,
+          wins: Number(parsed.wins) || 0,
+          knockFlies: Number(parsed.knockFlies) || 0,
+          apples: Number(parsed.apples) || 0,
+          drifts: Number(parsed.drifts) || 0,
+        };
+      }
+      const savedTrail = localStorage.getItem('goose_dash_trail_v1') as BoostTrailId | null;
+      if (savedTrail && BOOST_TRAILS.some((t) => t.id === savedTrail) && this.getUnlockedTrails().includes(savedTrail)) {
+        this.selectedTrail = savedTrail;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  private saveCareerProfile(): void {
+    try {
+      localStorage.setItem('goose_dash_career_v1', JSON.stringify(this.career));
+    } catch {
+      // ignore
+    }
+  }
+
+  private getUnlockedHats(): CosmeticHatId[] {
+    const list: CosmeticHatId[] = ['none', 'crown', 'shades', 'mushroom', 'ribbon'];
+    if (this.career.races >= 1) list.push('halo');
+    if (this.career.knockFlies >= 3) list.push('viking');
+    if (this.career.wins >= 1 || this.cupTrophies >= 1) list.push('trophy_hat');
+    return list;
+  }
+
+  private getUnlockedTrails(): BoostTrailId[] {
+    const list: BoostTrailId[] = ['classic'];
+    if (this.career.races >= 1) list.push('rainbow');
+    if (this.career.apples >= 12) list.push('sakura');
+    if (this.career.drifts >= 3) list.push('lightning');
+    if (this.career.wins >= 1 || this.cupTrophies >= 1) list.push('gold_star');
+    return list;
+  }
+
+  private applyBoostTrailColors(rig: RacerRig, trailId: BoostTrailId): void {
+    const meta = BOOST_TRAILS.find((t) => t.id === trailId) ?? BOOST_TRAILS[0];
+    let idx = 0;
+    rig.boostTrail.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && m.material && 'color' in m.material) {
+        const hex = meta.colors[idx % meta.colors.length];
+        (m.material as THREE.MeshBasicMaterial).color.setHex(hex);
+        idx++;
+      }
+    });
+  }
+
+  public selectTrail(trailId: BoostTrailId): void {
+    audio.unlock();
+    if (!this.getUnlockedTrails().includes(trailId)) {
+      const meta = BOOST_TRAILS.find((t) => t.id === trailId);
+      this.cb.onWhisper(`🔒 【${meta?.name ?? trailId}】尚未解锁：${meta?.unlockHint ?? '继续比赛解锁'}`);
+      return;
+    }
+    this.selectedTrail = trailId;
+    try {
+      localStorage.setItem('goose_dash_trail_v1', trailId);
+    } catch {
+      // ignore
+    }
+    audio.playPickup();
+    const p1 = this.getPlayer(1);
+    if (p1) {
+      this.applyBoostTrailColors(p1.rig, trailId);
+      p1.boostTimer = Math.max(p1.boostTimer, 0.75);
+      p1.vy = 3.8;
+      this.particles.emitBurst(p1.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 'sparkles', 10);
+    }
+    this.emitHud();
+  }
+
+  public triggerEmote(emoteId: EmoteId): void {
+    audio.unlock();
+    const p1 = this.getPlayer(1);
+    if (!p1) return;
+    const meta = EMOTE_LIST.find((e) => e.id === emoteId) ?? EMOTE_LIST[0];
+    this.setThought(p1, `${meta.emoji} ${meta.label}`, meta.bubbleBg, 2.2);
+    p1.honkAnim = 0.45;
+    p1.jiggleVelZ += 9.5;
+    p1.jiggleVelX += (Math.random() < 0.5 ? -1 : 1) * 7.0;
+    if (p1.yOffset <= 0.05) {
+      p1.vy = Math.max(p1.vy, 4.4);
+      p1.squashY = 1.24;
+    }
+    audio.playEmoteChirp(meta.id);
+    this.particles.emitBurst(p1.pos.clone().add(new THREE.Vector3(0, 1.25, 0)), 'sparkles', 6);
+    if (this.onlineClient.isConnected()) {
+      this.onlineClient.sendEvent({ kind: 'emote', emoteId: meta.id });
+    }
+  }
+
   public selectHat(hatId: CosmeticHatId): void {
     audio.unlock();
+    if (!this.getUnlockedHats().includes(hatId)) {
+      const meta = COSMETIC_HATS.find((h) => h.id === hatId);
+      this.cb.onWhisper(`🔒 【${meta?.name ?? hatId}】尚未解锁：${meta?.unlockHint ?? '继续比赛解锁'}`);
+      return;
+    }
     this.selectedHat = hatId;
     if (this.onlineClient.isConnected()) {
       this.onlineClient.sendProfile({ name: this.playerName, species: this.selectedSpecies, hat: this.selectedHat });
@@ -1577,6 +1717,11 @@ export class RaceEngine {
     this.activeTongues = [];
     this.fxEffects = [];
 
+    this.finalLapTriggered = false;
+    this.raceKnockFlies = 0;
+    this.raceDrifts = 0;
+    this.raceApples = 0;
+    this.track.setFinalLapOverdrive(false);
     for (const box of this.track.itemBoxes) {
       box.respawnTimer = 0;
       box.mesh.visible = true;
@@ -1825,6 +1970,11 @@ export class RaceEngine {
         inWater: false,
         launchedTimer: 0,
         launchedSplatDone: false,
+        jiggleX: 0,
+        jiggleVelX: 0,
+        jiggleZ: 0,
+        jiggleVelZ: 0,
+        ragdollBounceDone: false,
         thoughtTimer: 0,
         walkPhase: idx * 1.1,
         aiLane: lat * 0.65,
@@ -1837,6 +1987,7 @@ export class RaceEngine {
     const p1 = this.getPlayer(1);
     const p2 = this.getPlayer(2);
     if (p1) {
+      this.applyBoostTrailColors(p1.rig, this.selectedTrail);
       this.cam1.yawSmooth = p1.yaw;
       this.cam1.rollSmooth = 0;
     }
@@ -2028,6 +2179,11 @@ export class RaceEngine {
     } else if (e.code === 'KeyU' || e.code === 'KeyH') {
       e.preventDefault();
       this.triggerPlayerTaunt(1);
+    } else if (e.code.startsWith('Digit')) {
+      const idx = Number(e.code.slice(5)) - 1;
+      if (idx >= 0 && idx < EMOTE_LIST.length) {
+        this.triggerEmote(EMOTE_LIST[idx].id);
+      }
     }
   };
 
@@ -2128,7 +2284,9 @@ export class RaceEngine {
       const p1 = this.getPlayer(1);
       audio.tickRaceBgm(
         dt,
-        Boolean(p1 && (p1.lap === this.totalLaps || p1.chiliTimer > 0 || p1.feverTimer > 0 || p1.boostTimer > 0)),
+        Boolean(p1 && (p1.chiliTimer > 0 || p1.feverTimer > 0 || p1.boostTimer > 0)),
+        this.themeId,
+        this.finalLapTriggered,
       );
     } else if (this.phase === 'finished') {
       // Keep raceTime ticking until ALL remaining AI / online racers cross the finish line so every pet records its real finishTime!
@@ -2731,8 +2889,15 @@ export class RaceEngine {
         if ((this.phase === 'racing' || this.phase === 'finished') && !r.finished && r.totalProgress > this.track.totalLength * 0.45) {
           r.lap++;
           if (this.phase === 'racing' && r.playerSlot > 0 && r.lap === this.totalLaps) {
-            audio.playCountdownTone(true);
-            this.cb.onWhisper(`🔥 最后一圈！全速冲线！`);
+            if (!this.finalLapTriggered) {
+              this.finalLapTriggered = true;
+              this.track.setFinalLapOverdrive(true);
+              audio.playFinalLapFanfare();
+              this.activeEventLabel = '🔥 FINAL LAP · 决胜超频（加速带强化 + 全图苹果刷新！）';
+              this.cb.onWhisper('🔥 FINAL LAP 最后一圈！配乐提速变调 · 跨桥霓虹开启 · 紫金加速带超频!!');
+            } else {
+              audio.playCountdownTone(true);
+            }
           } else if (this.phase === 'racing' && r.playerSlot > 0 && r.lap < this.totalLaps) {
             audio.playCountdownTone(true);
           }
@@ -3007,6 +3172,10 @@ export class RaceEngine {
             r.carveSfxTimer = 0.28;
             audio.playWingFlap();
           }
+          if (r.playerSlot === 1 && r.carveTier >= 1) {
+            const surf = this.themeId === 'akina_pass' ? 'asphalt' : this.themeId === 'snow_onsen' ? 'snow' : 'dirt';
+            audio.tickDriftScreech(dt, r.carveTier, surf);
+          }
           if (Math.random() < dt * (16 + r.carveTier * 6)) {
             const sparkPreset =
               r.carveTier >= 3
@@ -3041,7 +3210,9 @@ export class RaceEngine {
             const burstPreset = r.carveTier >= 3 ? 'drift_purple' : r.carveTier === 2 ? 'drift_orange' : 'drift_blue';
             this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.35, 0)), burstPreset, 8 + r.carveTier * 3);
             if (r.playerSlot > 0) {
+              if (r.playerSlot === 1) this.raceDrifts++;
               audio.playBoostChime();
+              r.jiggleVelZ -= 10.5;
               if (r.carveTier >= 2) this.screenShake = Math.max(this.screenShake, r.carveTier === 3 ? 0.16 : 0.09);
               if (r.carveTier === 3) {
                 this.hitStopTimer = Math.max(this.hitStopTimer, 0.036);
@@ -3807,15 +3978,30 @@ export class RaceEngine {
           r.doubleJumpReady = r.spec.canDoubleJump;
           if (wasAirborne && preImpactVy > 3.2) {
             if (r.launchedTimer > 0 && !r.launchedSplatDone) {
-              // Comical cartoon pancake splat upon crashing back to earth after being knocked flying!
-              r.launchedSplatDone = true;
-              r.squashY = 0.54;
-              r.squashVel = -3.2;
-              audio.playBonk();
-              this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.16, 0)), 'crumbs', 12);
-              this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), 'slip_stars', 8);
+              // Comical Party-Animals double-bounce cartoon splat upon crashing back to earth!
+              if (!r.ragdollBounceDone && preImpactVy > 6.4) {
+                r.ragdollBounceDone = true;
+                r.vy = 3.8;
+                r.yOffset = 0.08;
+                r.squashY = 0.56;
+                r.squashVel = 4.6;
+                r.jiggleVelX += (Math.random() < 0.5 ? -1 : 1) * 14;
+                r.jiggleVelZ += 12;
+                audio.playSoftImpact(1.25);
+                this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.2, 0)), 'slip_stars', 8);
+              } else {
+                r.launchedSplatDone = true;
+                r.ragdollBounceDone = false;
+                r.squashY = 0.54;
+                r.squashVel = -3.2;
+                r.jiggleVelZ += 10;
+                audio.playSoftImpact(1.0);
+                this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.16, 0)), 'crumbs', 12);
+                this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), 'slip_stars', 8);
+              }
             } else {
               r.squashY = Math.max(0.68, 1.0 - preImpactVy * 0.026);
+              r.jiggleVelZ += preImpactVy * 0.72;
               if (r.playerSlot === 1) {
                 audio.playTerrainStep(r.inWater ? 'water' : this.themeId === 'snow_onsen' ? 'snow' : 'dirt', 0.095);
               }
@@ -4137,21 +4323,26 @@ export class RaceEngine {
               victim.bumpCd = 0.85;
               victim.launchedTimer = 1.35;
               victim.launchedSplatDone = false;
+              victim.ragdollBounceDone = false;
+              victim.jiggleVelX += sidePush * 16;
+              victim.jiggleVelZ += 12;
               victim.lateralVel += sidePush * (10.8 + Math.min(5.2, diff * 1.45));
               this.applyStun(victim, 1.05, 8.2 + Math.min(3.8, diff * 0.95), '💫😵');
               attacker.squashY = 1.18;
+              attacker.jiggleVelZ -= 9.0;
               attacker.speed = Math.max(attacker.speed, attacker.spec.topSpeed + 1.4);
 
               const mid = a.pos.clone().add(b.pos).multiplyScalar(0.5);
               mid.y += 0.65;
               this.particles.emitBurst(mid, 'slip_stars', 14);
               this.particles.emitBurst(mid, 'cream', 8);
-              audio.playBonk();
+              audio.playSoftImpact(1.25);
               audio.playAnimalVoice(victim.spec.id);
               if (attacker.playerSlot > 0 || victim.playerSlot > 0) {
                 this.hitStopTimer = Math.max(this.hitStopTimer, 0.048);
                 this.screenShake = Math.max(this.screenShake, 0.26);
                 if (attacker.playerSlot === 1) {
+                  this.raceKnockFlies++;
                   this.advanceBounty('hit_rivals');
                 } else if (victim.playerSlot === 1) {
                   this.cb.onWhisper(`⚠️ 被大力选手【${attacker.spec.name}】一记铁山靠撞飞上天！`);
@@ -4247,6 +4438,7 @@ export class RaceEngine {
     ap.respawnTimer = 8.5;
     ap.mesh.visible = false;
     r.apples++;
+    if (r.playerSlot === 1) this.raceApples++;
     r.boostTimer = Math.max(r.boostTimer, 0.34);
 
     // 🐹 Hamster Quantum Ball Apple-Chain Snowball: every vacuumed apple extends duration +0.38s & surges speed!
@@ -4596,16 +4788,21 @@ export class RaceEngine {
       }
     }
 
-    // 3. Turbo Boost Pads (3D World-Y check!)
+    // 3. Turbo Boost Pads (3D World-Y check + Final Lap Overdrive +18% Surge!)
     for (const bp of this.track.boostPads) {
       if (Math.abs(rWorldY - bp.pos.y) < 0.75 && Math.hypot(r.pos.x - bp.pos.x, r.pos.z - bp.pos.z) < bp.radius + rRad * 0.3) {
         if (r.boostTimer < 0.5) {
-          r.boostTimer = 1.2;
-          r.speed = Math.max(r.speed, r.spec.topSpeed + 5.6);
+          const overdrive = this.track.finalLapOverdrive;
+          r.boostTimer = overdrive ? 1.55 : 1.2;
+          r.speed = Math.max(r.speed, r.spec.topSpeed + (overdrive ? 8.2 : 5.6));
+          r.jiggleVelZ -= overdrive ? 11.5 : 7.5;
           if (r.playerSlot > 0) {
             if (r.playerSlot === 1) this.playerBoostCount++;
             audio.playBoostChime();
-            this.setThought(r, '⚡', '#fef3c7', 0.9);
+            this.setThought(r, overdrive ? '🔥⚡ 超频!' : '⚡', overdrive ? '#f3e8ff' : '#fef3c7', 0.95);
+            if (overdrive) {
+              this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 'drift_purple', 10);
+            }
           }
         }
       }
@@ -5090,6 +5287,18 @@ export class RaceEngine {
     }
     if (pkt.kind === 'skill') {
       this.activateAnimalSkill(r, false);
+      return;
+    }
+    if (pkt.kind === 'emote' && typeof pkt.emoteId === 'string') {
+      const meta = EMOTE_LIST.find((e) => e.id === pkt.emoteId) ?? EMOTE_LIST[0];
+      this.setThought(r, `${meta.emoji} ${meta.label}`, meta.bubbleBg, 2.2);
+      r.honkAnim = 0.45;
+      r.jiggleVelZ += 9.0;
+      if (r.yOffset <= 0.05) {
+        r.vy = Math.max(r.vy, 4.0);
+        r.squashY = 1.22;
+      }
+      audio.playEmoteChirp(meta.id);
     }
   }
 
@@ -7150,6 +7359,16 @@ export class RaceEngine {
     const isLaunchedAir = r.launchedTimer > 0 && r.yOffset > 0.22;
     const isLaunchedSplat = r.launchedTimer > 0 && r.yOffset <= 0.22;
 
+    // Soft-Body Second-Order Spring Jiggle (Party-Animals style plush inertia wobble on steer, boost & impacts!)
+    const targetJiggleX = THREE.MathUtils.clamp(-steer * 0.18 * Math.min(1.2, Math.abs(r.speed) / 14), -0.26, 0.26);
+    const targetJiggleZ = r.boostTimer > 0 || r.sprinting ? -0.11 : 0;
+    const jForceX = (targetJiggleX - r.jiggleX) * 145 - r.jiggleVelX * 11.5;
+    const jForceZ = (targetJiggleZ - r.jiggleZ) * 145 - r.jiggleVelZ * 11.5;
+    r.jiggleVelX += jForceX * dt;
+    r.jiggleVelZ += jForceZ * dt;
+    r.jiggleX = THREE.MathUtils.clamp(r.jiggleX + r.jiggleVelX * dt, -0.45, 0.45);
+    r.jiggleZ = THREE.MathUtils.clamp(r.jiggleZ + r.jiggleVelZ * dt, -0.42, 0.42);
+
     // 1. Expressive Body Pitch (Front/Back Roll, Barrel Tricks, Knocked-Flying Cartwheel, Pancake Splat, Belly Slide, Turbo Lean!)
     if (isLaunchedAir) {
       // Hilarious cartoon knocked-flying head-over-heels tumble!
@@ -7238,6 +7457,12 @@ export class RaceEngine {
                         Math.sin(r.walkPhase) * runProf.headBobAmp * spdRatio +
                         munchBob;
     rig.headGroup.rotation.x += (targetHeadPitch - rig.headGroup.rotation.x) * Math.min(1, dt * 16);
+    // Secondary-motion delayed head plush wobble (lags 1 beat behind body jiggle!)
+    rig.headGroup.rotation.z = THREE.MathUtils.clamp(rig.headGroup.rotation.z + r.jiggleX * 0.42, -0.58, 0.58);
+    rig.headGroup.rotation.x = THREE.MathUtils.clamp(rig.headGroup.rotation.x + r.jiggleZ * 0.36, -0.95, 0.95);
+    if (!isLaunchedAir && !isLaunchedSplat && r.flipTimer <= 0) {
+      rig.bodyGroup.rotation.z += r.jiggleX * 0.24;
+    }
 
     const targetHeadYaw =
       r.spinTimer > 0
@@ -7555,12 +7780,34 @@ export class RaceEngine {
   private finishPlayerRace(finisher: RacerState): void {
     this.phase = 'finished';
     this.hitStopTimer = 0.42;
-    audio.playEscapeSuccess();
-    audio.playShutter(false, false);
-
     const standings = this.computeStandings();
     const p1Standing = standings.find((s) => s.playerSlot === 1)!;
     const p2Standing = standings.find((s) => s.playerSlot === 2) ?? null;
+    audio.playFinishFanfare(p1Standing.rank);
+    audio.playShutter(false, false);
+
+    // Progression & Cosmetic Unlock Evaluation!
+    const prevHats = new Set(this.getUnlockedHats());
+    const prevTrails = new Set(this.getUnlockedTrails());
+    this.career.races += 1;
+    if (p1Standing.rank === 1) this.career.wins += 1;
+    this.career.knockFlies += this.raceKnockFlies;
+    this.career.apples += this.raceApples;
+    this.career.drifts += this.raceDrifts;
+    this.saveCareerProfile();
+    const newlyUnlocked: string[] = [];
+    for (const h of this.getUnlockedHats()) {
+      if (!prevHats.has(h)) {
+        const meta = COSMETIC_HATS.find((m) => m.id === h);
+        if (meta) newlyUnlocked.push(`3D头饰 ${meta.emoji} ${meta.name}`);
+      }
+    }
+    for (const tr of this.getUnlockedTrails()) {
+      if (!prevTrails.has(tr)) {
+        const meta = BOOST_TRAILS.find((m) => m.id === tr);
+        if (meta) newlyUnlocked.push(`冲刺拖尾 ${meta.emoji} ${meta.name}`);
+      }
+    }
 
     let prevBest: number | null = null;
     try {
@@ -7701,6 +7948,7 @@ export class RaceEngine {
       subline,
       themeName: this.track.theme.name,
       cupInfo,
+      newlyUnlocked,
     });
     this.emitHud();
   }
@@ -8365,6 +8613,11 @@ export class RaceEngine {
       bestTimeSec: this.cachedBestTimeSec,
       selectedSpecies: this.selectedSpecies,
       selectedHat: this.selectedHat,
+      selectedTrail: this.selectedTrail,
+      unlockedHats: this.getUnlockedHats(),
+      unlockedTrails: this.getUnlockedTrails(),
+      career: { ...this.career },
+      finalLapActive: this.finalLapTriggered,
       p2Species: this.p2Species,
       totalLaps: this.totalLaps,
       countdownNum: this.phase === 'countdown' ? Math.max(0, Math.ceil(this.countdownTimer)) : 0,

@@ -19,6 +19,8 @@ function bootstrap(): void {
     onSetPlayerCount: (count) => engine.setPlayerCount(count),
     onSelectAnimal: (species, slot) => engine.selectAnimal(species, slot),
     onSelectHat: (hat) => engine.selectHat(hat),
+    onSelectTrail: (trail) => engine.selectTrail(trail),
+    onTriggerEmote: (emoteId) => engine.triggerEmote(emoteId),
     onSetLaps: (laps) => engine.setTotalLaps(laps),
     onStartRace: () => engine.startRace(),
     onStartGrandPrixCup: () => engine.startGrandPrixCup(),

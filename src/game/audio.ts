@@ -1573,57 +1573,410 @@ class ProceduralAudio {
   }
 
   /**
-   * Jaunty sunlit English-village acoustic piano + bouncy upright bass race music!
+   * 7-Biome Signature Multi-Track Procedural Race Music!
+   * Lead melody + chord arpeggio + rhythmic bass + brushed percussion,
+   * shifting +18% tempo & +1 semitone key on Final Lap!
    */
   private raceBgmTimer = 0;
   private raceBgmStep = 0;
-  tickRaceBgm(dt: number, fast: boolean): void {
+  private driftScreechTimer = 0;
+  tickRaceBgm(dt: number, fast: boolean, themeId = 'village', finalLap = false): void {
     if (this.muted) return;
     this.raceBgmTimer -= dt;
     if (this.raceBgmTimer > 0) return;
-    this.raceBgmTimer = fast ? 0.15 : 0.185;
+
+    const baseTempo =
+      themeId === 'akina_pass'
+        ? 0.132
+        : themeId === 'desert_canyon'
+          ? 0.158
+          : themeId === 'seaside_harbor'
+            ? 0.168
+            : themeId === 'snow_onsen'
+              ? 0.188
+              : 0.172;
+    this.raceBgmTimer = baseTempo * (finalLap ? 0.84 : fast ? 0.91 : 1.0);
 
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const idx = this.raceBgmStep % 16;
+    const idx = this.raceBgmStep % 32;
     this.raceBgmStep++;
+    const pitchShift = finalLap ? 1.05946 : 1.0; // Mario Kart +1 semitone Final Lap key raise!
 
-    // Cheerful G-major countryside ragtime melody
-    const melody = [
-      392.0, 493.88, 587.33, 659.25, 587.33, 493.88, 440.0, 493.88,
-      523.25, 659.25, 783.99, 659.25, 587.33, 493.88, 440.0, 392.0,
-    ];
-    const bass = [
-      196.0, 0, 293.66, 0, 196.0, 0, 293.66, 0,
-      261.63, 0, 196.0, 0, 293.66, 0, 220.0, 0,
-    ];
+    type TrackScore = {
+      leadType: OscillatorType;
+      bassType: OscillatorType;
+      melody: number[];
+      harmony: number[];
+      bass: number[];
+      hatEvery: number;
+    };
 
-    const m = melody[idx];
+    const SCORES: Record<string, TrackScore> = {
+      // Sunlit G-major Ghibli countryside ragtime
+      village: {
+        leadType: 'triangle',
+        bassType: 'sine',
+        melody: [
+          392, 493.88, 587.33, 659.25, 587.33, 493.88, 440, 493.88,
+          523.25, 659.25, 783.99, 659.25, 587.33, 493.88, 440, 392,
+          392, 587.33, 659.25, 783.99, 880, 783.99, 659.25, 587.33,
+          523.25, 587.33, 659.25, 587.33, 493.88, 440, 392, 0,
+        ],
+        harmony: [293.66, 0, 392, 0, 293.66, 0, 329.63, 0, 329.63, 0, 392, 0, 293.66, 0, 246.94, 0],
+        bass: [196, 0, 293.66, 0, 196, 0, 293.66, 0, 261.63, 0, 196, 0, 293.66, 0, 220, 0],
+        hatEvery: 2,
+      },
+      // Bright C-major Caribbean steel-drum harbor calypso
+      seaside_harbor: {
+        leadType: 'sine',
+        bassType: 'triangle',
+        melody: [
+          523.25, 0, 659.25, 783.99, 0, 659.25, 880, 783.99,
+          698.46, 0, 880, 783.99, 659.25, 0, 587.33, 523.25,
+          523.25, 659.25, 783.99, 1046.5, 0, 880, 783.99, 659.25,
+          587.33, 698.46, 783.99, 659.25, 523.25, 0, 392, 0,
+        ],
+        harmony: [392, 0, 0, 523.25, 0, 440, 0, 392, 349.23, 0, 0, 440, 392, 0, 329.63, 0],
+        bass: [130.81, 0, 0, 196, 0, 164.81, 196, 0, 174.61, 0, 0, 220, 196, 0, 146.83, 0],
+        hatEvery: 2,
+      },
+      // Lively D-major harvest banjo hoedown
+      autumn_farm: {
+        leadType: 'triangle',
+        bassType: 'triangle',
+        melody: [
+          587.33, 659.25, 739.99, 880, 739.99, 659.25, 587.33, 440,
+          493.88, 587.33, 659.25, 739.99, 659.25, 587.33, 493.88, 440,
+          587.33, 739.99, 880, 987.77, 880, 739.99, 659.25, 587.33,
+          659.25, 739.99, 880, 739.99, 587.33, 493.88, 587.33, 0,
+        ],
+        harmony: [369.99, 0, 440, 0, 369.99, 0, 293.66, 0, 329.63, 0, 440, 0, 369.99, 0, 293.66, 0],
+        bass: [146.83, 0, 220, 0, 146.83, 0, 220, 0, 196, 0, 220, 0, 146.83, 0, 220, 0],
+        hatEvery: 2,
+      },
+      // Sparkling F-major winter glockenspiel & cozy onsen bells
+      snow_onsen: {
+        leadType: 'sine',
+        bassType: 'sine',
+        melody: [
+          698.46, 0, 880, 1046.5, 932.33, 880, 783.99, 0,
+          698.46, 783.99, 880, 1046.5, 1174.66, 1046.5, 880, 0,
+          1046.5, 0, 932.33, 880, 783.99, 698.46, 587.33, 698.46,
+          783.99, 880, 783.99, 698.46, 587.33, 0, 523.25, 0,
+        ],
+        harmony: [349.23, 440, 523.25, 0, 466.16, 440, 392, 0, 349.23, 440, 523.25, 0, 587.33, 523.25, 440, 0],
+        bass: [174.61, 0, 261.63, 0, 233.08, 0, 196, 0, 174.61, 0, 261.63, 0, 196, 0, 261.63, 0],
+        hatEvery: 4,
+      },
+      // Energetic E-Phrygian canyon western gallop
+      desert_canyon: {
+        leadType: 'sawtooth',
+        bassType: 'triangle',
+        melody: [
+          329.63, 349.23, 415.3, 493.88, 0, 493.88, 415.3, 349.23,
+          329.63, 0, 415.3, 493.88, 523.25, 493.88, 415.3, 329.63,
+          493.88, 523.25, 659.25, 523.25, 493.88, 415.3, 349.23, 329.63,
+          349.23, 415.3, 493.88, 415.3, 349.23, 329.63, 246.94, 0,
+        ],
+        harmony: [246.94, 0, 261.63, 0, 246.94, 0, 207.65, 0, 246.94, 0, 329.63, 0, 261.63, 0, 246.94, 0],
+        bass: [164.81, 164.81, 0, 174.61, 164.81, 0, 123.47, 164.81, 164.81, 164.81, 0, 196, 174.61, 0, 164.81, 0],
+        hatEvery: 2,
+      },
+      // Airy D-pentatonic Japanese koto & sky wind-chimes
+      sakura_sky: {
+        leadType: 'sine',
+        bassType: 'sine',
+        melody: [
+          587.33, 659.25, 880, 987.77, 1174.66, 0, 987.77, 880,
+          739.99, 659.25, 587.33, 0, 659.25, 739.99, 880, 0,
+          1174.66, 987.77, 880, 739.99, 880, 987.77, 1174.66, 1318.5,
+          1174.66, 987.77, 880, 739.99, 659.25, 587.33, 0, 0,
+        ],
+        harmony: [440, 0, 587.33, 0, 493.88, 0, 440, 0, 369.99, 0, 440, 0, 493.88, 0, 587.33, 0],
+        bass: [146.83, 0, 220, 0, 196, 0, 220, 0, 146.83, 0, 220, 0, 164.81, 0, 220, 0],
+        hatEvery: 4,
+      },
+      // High-octane Akina Pass Eurobeat Synth Touge!
+      akina_pass: {
+        leadType: 'sawtooth',
+        bassType: 'sawtooth',
+        melody: [
+          440, 523.25, 659.25, 523.25, 440, 659.25, 783.99, 659.25,
+          698.46, 659.25, 587.33, 523.25, 587.33, 659.25, 783.99, 0,
+          880, 783.99, 659.25, 783.99, 880, 1046.5, 987.77, 783.99,
+          698.46, 783.99, 880, 783.99, 659.25, 587.33, 659.25, 440,
+        ],
+        harmony: [329.63, 0, 440, 0, 349.23, 0, 440, 0, 392, 0, 493.88, 0, 329.63, 0, 392, 0],
+        bass: [110, 220, 110, 220, 87.31, 174.61, 87.31, 174.61, 98, 196, 98, 196, 110, 220, 130.81, 196],
+        hatEvery: 1,
+      },
+    };
+
+    const sc = SCORES[themeId] ?? SCORES.village;
+    const m = sc.melody[idx] * pitchShift;
+    if (m > 0) {
+      const osc = ctx.createOscillator();
+      const flt = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = sc.leadType;
+      osc.frequency.value = m;
+      flt.type = 'lowpass';
+      flt.frequency.value = sc.leadType === 'sawtooth' ? (finalLap ? 2400 : 1750) : 3400;
+      const peak = sc.leadType === 'sawtooth' ? 0.032 : 0.044;
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(peak, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + (themeId === 'snow_onsen' || themeId === 'sakura_sky' ? 0.24 : 0.15));
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    }
+
+    // Soft harmony shimmer layer
+    const h = sc.harmony[idx % sc.harmony.length] * pitchShift;
+    if (h > 0) {
+      const hOsc = ctx.createOscillator();
+      const hG = ctx.createGain();
+      hOsc.type = 'sine';
+      hOsc.frequency.value = h;
+      hG.gain.setValueAtTime(0.001, now);
+      hG.gain.linearRampToValueAtTime(0.02, now + 0.012);
+      hG.gain.exponentialRampToValueAtTime(0.0008, now + 0.18);
+      hOsc.connect(hG);
+      hG.connect(ctx.destination);
+      hOsc.start(now);
+      hOsc.stop(now + 0.2);
+    }
+
+    // Rhythmic driving bass
+    const b = sc.bass[idx % sc.bass.length] * pitchShift;
+    if (b > 0) {
+      const bOsc = ctx.createOscillator();
+      const bFlt = ctx.createBiquadFilter();
+      const bG = ctx.createGain();
+      bOsc.type = sc.bassType;
+      bOsc.frequency.value = b;
+      bFlt.type = 'lowpass';
+      bFlt.frequency.value = sc.bassType === 'sawtooth' ? 520 : 420;
+      bG.gain.setValueAtTime(sc.bassType === 'sawtooth' ? 0.045 : 0.056, now);
+      bG.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      bOsc.connect(bFlt);
+      bFlt.connect(bG);
+      bG.connect(ctx.destination);
+      bOsc.start(now);
+      bOsc.stop(now + 0.14);
+    }
+
+    // Punchy Kick on beats 0, 4, 8, 12 (stronger on Akina / Final Lap)
+    if (idx % 4 === 0) {
+      const kick = ctx.createOscillator();
+      const kG = ctx.createGain();
+      kick.type = 'sine';
+      kick.frequency.setValueAtTime(themeId === 'akina_pass' ? 140 : 112, now);
+      kick.frequency.exponentialRampToValueAtTime(42, now + 0.085);
+      kG.gain.setValueAtTime(themeId === 'akina_pass' || finalLap ? 0.068 : 0.042, now);
+      kG.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+      kick.connect(kG);
+      kG.connect(ctx.destination);
+      kick.start(now);
+      kick.stop(now + 0.1);
+    }
+
+    // Crisp hi-hat tick for forward racing groove
+    if (this.noiseBuffer && idx % sc.hatEvery === 1) {
+      const hat = ctx.createBufferSource();
+      hat.buffer = this.noiseBuffer;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 6800;
+      const hG = ctx.createGain();
+      hG.gain.setValueAtTime(finalLap || themeId === 'akina_pass' ? 0.024 : 0.015, now);
+      hG.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+      hat.connect(hp);
+      hp.connect(hG);
+      hG.connect(ctx.destination);
+      hat.start(now);
+      hat.stop(now + 0.04);
+    }
+  }
+
+  /** Dramatic Mario-Kart Final Lap Brass Fanfare + Cymbal Wash! */
+  playFinalLapFanfare(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [
+      [523.25, 0.0, 0.11],
+      [659.25, 0.09, 0.11],
+      [783.99, 0.18, 0.11],
+      [1046.5, 0.28, 0.36],
+      [1318.5, 0.36, 0.42],
+    ];
+    for (const [f, off, dur] of notes) {
+      const osc = ctx.createOscillator();
+      const flt = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now + off);
+      flt.type = 'lowpass';
+      flt.frequency.value = 2600;
+      g.gain.setValueAtTime(0.001, now + off);
+      g.gain.linearRampToValueAtTime(0.11, now + off + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.001, now + off + dur);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + off);
+      osc.stop(now + off + dur + 0.02);
+    }
+    if (this.noiseBuffer) {
+      const cym = ctx.createBufferSource();
+      cym.buffer = this.noiseBuffer;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 4600;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.08, now + 0.28);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+      cym.connect(hp);
+      hp.connect(g);
+      g.connect(ctx.destination);
+      cym.start(now + 0.28);
+      cym.stop(now + 0.75);
+    }
+  }
+
+  /** Celebratory Podium Finish Fanfare + Cheering Crowd Wash! */
+  playFinishFanfare(rank: number): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const isPodium = rank <= 3;
+    const notes = isPodium
+      ? [
+          [523.25, 0.0, 0.12],
+          [659.25, 0.1, 0.12],
+          [783.99, 0.2, 0.14],
+          [1046.5, 0.34, 0.24],
+          [987.77, 0.56, 0.12],
+          [1046.5, 0.68, 0.48],
+        ]
+      : [
+          [440, 0.0, 0.14],
+          [392, 0.14, 0.14],
+          [349.23, 0.28, 0.16],
+          [329.63, 0.44, 0.32],
+        ];
+    for (const [f, off, dur] of notes) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = isPodium ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f, now + off);
+      g.gain.setValueAtTime(0.001, now + off);
+      g.gain.linearRampToValueAtTime(0.14, now + off + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + off + dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + off);
+      osc.stop(now + off + dur + 0.03);
+    }
+    if (isPodium && this.noiseBuffer) {
+      const cheer = ctx.createBufferSource();
+      cheer.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1400, now + 0.2);
+      bp.frequency.linearRampToValueAtTime(2100, now + 0.85);
+      bp.Q.value = 1.2;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now + 0.18);
+      g.gain.linearRampToValueAtTime(0.095, now + 0.42);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
+      cheer.connect(bp);
+      bp.connect(g);
+      g.connect(ctx.destination);
+      cheer.start(now + 0.18);
+      cheer.stop(now + 1.35);
+    }
+  }
+
+  /** Soft rubbery Party-Animals style elastic splat-boing on knock-up impacts! */
+  playSoftImpact(intensity = 1): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.value = m;
-    g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.048, now + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(135 + intensity * 35, now);
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.055);
+    osc.frequency.exponentialRampToValueAtTime(72, now + 0.22);
+    g.gain.setValueAtTime(Math.min(0.24, 0.14 + intensity * 0.08), now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
     osc.connect(g);
     g.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.18);
+    osc.stop(now + 0.25);
+  }
 
-    const b = bass[idx];
-    if (b > 0) {
-      const bOsc = ctx.createOscillator();
-      const bG = ctx.createGain();
-      bOsc.type = 'sine';
-      bOsc.frequency.value = b * 0.75;
-      bG.gain.setValueAtTime(0.06, now);
-      bG.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-      bOsc.connect(bG);
-      bG.connect(ctx.destination);
-      bOsc.start(now);
-      bOsc.stop(now + 0.16);
+  /** Subtle tactile drift friction scrub while carving hard around corners! */
+  tickDriftScreech(dt: number, tier: number, surface: 'asphalt' | 'dirt' | 'snow'): void {
+    if (this.muted) return;
+    this.driftScreechTimer -= dt;
+    if (this.driftScreechTimer > 0) return;
+    this.driftScreechTimer = 0.095;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value =
+      (surface === 'asphalt' ? 1900 : surface === 'snow' ? 2400 : 880) + tier * 240;
+    bp.Q.value = surface === 'asphalt' ? 4.2 : 1.9;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.022 + tier * 0.008, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + 0.09);
+  }
+
+  /** Playful comedy emote chirp tailored to each quick-chat sticker! */
+  playEmoteChirp(emoteId: string): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const map: Record<string, number[][]> = {
+      laugh: [[620, 780, 0.06], [700, 880, 0.06], [640, 820, 0.08]],
+      taunt: [[340, 260, 0.09], [390, 290, 0.11]],
+      crown: [[784, 1046.5, 0.08], [1046.5, 1318.5, 0.14]],
+      panic: [[480, 940, 0.12], [720, 1120, 0.12]],
+      fire: [[440, 660, 0.07], [660, 990, 0.12]],
+      clap: [[587, 740, 0.06], [740, 880, 0.09]],
+    };
+    const seq = map[emoteId] ?? map.laugh;
+    let off = 0;
+    for (const [f0, f1, dur] of seq) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = emoteId === 'taunt' ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(f0, now + off);
+      osc.frequency.exponentialRampToValueAtTime(f1, now + off + dur);
+      g.gain.setValueAtTime(0.001, now + off);
+      g.gain.linearRampToValueAtTime(0.11, now + off + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, now + off + dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + off);
+      osc.stop(now + off + dur + 0.015);
+      off += dur * 0.88;
     }
   }
 
