@@ -3532,6 +3532,29 @@ export function buildRaceTrack(
     },
   ];
 
+  // Biome-Curated Signature Shortcuts: each circuit showcases ONLY 3-4 theme-authentic wonders evenly spaced around the track!
+  // Eliminates cluttered off-theme shortcuts (e.g. no glacier ice pipes or tropical bamboo on Akina Pass!) and makes counter-picking animals meaningful!
+  const BIOME_SIGNATURE_SHORTCUTS: Record<TrackThemeId, ShortcutCorridorKind[]> = {
+    village: ['river_dive', 'bamboo_climb', 'burrow_warren', 'mud_geyser'],
+    seaside_harbor: ['river_dive', 'sky_thermal', 'boulder_smash', 'alpine_ridge'],
+    autumn_farm: ['burrow_warren', 'boulder_smash', 'mud_geyser', 'alpine_ridge'],
+    snow_onsen: ['glacier_slide', 'mud_geyser', 'sky_thermal', 'alpine_ridge'],
+    desert_canyon: ['boulder_smash', 'sky_thermal', 'river_dive', 'alpine_ridge'],
+    sakura_sky: ['sky_thermal', 'bamboo_climb', 'glacier_slide'],
+    akina_pass: ['river_dive', 'boulder_smash', 'alpine_ridge'],
+  };
+  const allowedKinds = BIOME_SIGNATURE_SHORTCUTS[themeId] ?? BIOME_SIGNATURE_SHORTCUTS.village;
+  const activeBlueprints = allowedKinds
+    .map((k) => corridorBlueprint.find((b) => b.kind === k))
+    .filter((b): b is (typeof corridorBlueprint)[number] => Boolean(b))
+    .map((bp, i, arr) => {
+      // Spread selected 3-4 signature shortcuts generously around [0.10 .. 0.94] so landmarks & rockfall galleries breathe cleanly!
+      const slotSpan = 0.84 / arr.length;
+      const uMin = 0.10 + i * slotSpan + 0.015;
+      const uMax = Math.min(0.955, uMin + Math.max(0.115, slotSpan - 0.035));
+      return { ...bp, uMin, uMax };
+    });
+
   const shortcutSpanU = 0.088; // Cuts across ~88-95m of main road & swings 32-40m off-road (~115-140m eco adventure!)
   const minDistToOtherRoad = (px: number, pz: number, sA: number, sB: number): number => {
     let bestSq = Infinity;
@@ -3556,7 +3579,7 @@ export function buildRaceTrack(
     return Math.sqrt(bestSq);
   };
 
-  corridorBlueprint.forEach((bp, idx) => {
+  activeBlueprints.forEach((bp, idx) => {
     let bestU = bp.uMin;
     let bestRatio = 999;
     const steps = 8;

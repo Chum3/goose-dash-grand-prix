@@ -20,6 +20,8 @@ export interface RaceHudCallbacks {
   onSelectHat: (hat: CosmeticHatId) => void;
   onSetLaps: (laps: number) => void;
   onStartRace: () => void;
+  onStartGrandPrixCup: () => void;
+  onAdvanceCupRace: () => void;
   onReturnToSelect: () => void;
   onToggleCamera: () => void;
   onCycleQuality: () => void;
@@ -355,6 +357,7 @@ export class RaceHud {
           <div class="rc-quick-switches">
             <div class="rc-arcade-seg" id="rc-mode-toggle">
               <button class="rc-mode-btn active" data-players="1">单人</button>
+              <button class="rc-mode-btn" data-mode="cup" id="rc-mode-cup">🏆 杯赛</button>
               <button class="rc-mode-btn" data-players="2">双人分屏</button>
               <button class="rc-mode-btn" data-mode="online" id="rc-mode-online">🌐 联机</button>
             </div>
@@ -752,6 +755,12 @@ export class RaceHud {
     });
     this.root.querySelectorAll<HTMLButtonElement>('.rc-mode-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (btn.dataset.mode === 'cup') {
+          this.onlineDrawerOpen = false;
+          this.onlineCard.classList.add('hidden');
+          this.cb.onStartGrandPrixCup();
+          return;
+        }
         if (btn.dataset.mode === 'online') {
           this.onlineDrawerOpen = !this.onlineDrawerOpen;
           this.onlineCard.classList.toggle('hidden', !this.onlineDrawerOpen);
@@ -1693,6 +1702,32 @@ export class RaceHud {
       `
       : '';
 
+    const cupBannerHtml = summary.cupInfo
+      ? `
+        <div class="rc-cup-summary-bar">
+          <div class="rc-cup-sum-head">
+            <span>🏆 ${summary.cupInfo.cupName} · 第 ${summary.cupInfo.round}/${summary.cupInfo.totalRounds} 站</span>
+            <b>${summary.cupInfo.cupFinished ? summary.cupInfo.cupMedal : `累计 ${summary.cupInfo.playerPoints} 分 · 总排第 ${summary.cupInfo.cupRank} 名`}</b>
+          </div>
+          <div class="rc-cup-sum-top3">
+            ${summary.cupInfo.cupStandings
+              .slice(0, 3)
+              .map(
+                (c, i) =>
+                  `<span class="rc-cup-chip ${c.isPlayer ? 'me' : ''}">${['🥇', '🥈', '🥉'][i]} ${c.emoji} ${c.name} <b>${c.points}分</b></span>`,
+              )
+              .join('')}
+          </div>
+        </div>
+      `
+      : '';
+
+    const primaryBtnLabel = summary.cupInfo
+      ? summary.cupInfo.cupFinished
+        ? '🏆 再战三连杯'
+        : `➡️ 第 ${summary.cupInfo.round + 1}/3 站：${summary.cupInfo.nextTrackName}`
+      : '再跑一局';
+
     this.finishModal.innerHTML = `
       <div class="rc-finish-sheet">
         <div class="rc-gazette-masthead">
@@ -1719,13 +1754,14 @@ export class RaceHud {
                 <h2>${headlineTitle} ${summary.bounty?.done ? '<span class="rc-bounty-medal">🏅 最佳整活王</span>' : ''}</h2>
                 <div class="rc-time-summary">
                   ${summary.themeName} · 用时 <b>${formatTime(summary.finishTime)}</b>
-                  ${summary.isNewBest ? '<span class="rc-new-best">✨ 新纪录</span>' : summary.bestTime ? ` · 最佳 ${formatTime(summary.bestTime)}` : ''}
+                  ${summary.isNewBest ? '<span class="rc-new-best">✨ 新纪录（幽灵车已保存）</span>' : summary.bestTime ? ` · 最佳 ${formatTime(summary.bestTime)}` : ''}
                 </div>
               </div>
             </div>
+            ${cupBannerHtml}
             <div class="rc-finish-standings" id="rc-finish-standings">${rows}</div>
             <div class="rc-finish-actions">
-              <button class="rc-start-btn" id="rc-again-btn">${UI_ICONS.flag}<span>再跑一局</span></button>
+              <button class="rc-start-btn" id="rc-again-btn">${UI_ICONS.flag}<span>${primaryBtnLabel}</span></button>
               <button class="rc-sec-btn" id="rc-switch-btn">${UI_ICONS.home}<span>换赛道 / 换动物</span></button>
             </div>
           </div>
@@ -1739,7 +1775,8 @@ export class RaceHud {
     this.finishModal.querySelector('#rc-again-btn')!.addEventListener('click', () => {
       this.finishStandingsEl = null;
       this.finishModal.classList.add('hidden');
-      this.cb.onStartRace();
+      if (summary.cupInfo) this.cb.onAdvanceCupRace();
+      else this.cb.onStartRace();
     });
     this.finishModal.querySelector('#rc-switch-btn')!.addEventListener('click', () => {
       this.finishStandingsEl = null;

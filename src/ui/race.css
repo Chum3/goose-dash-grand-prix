@@ -5431,3 +5431,48 @@ body,
     border-width: 1.5px;
   }
 }
+
+/* ==================== GRAND PRIX 3-RACE CUP SUMMARY BAR ==================== */
+.rc-cup-summary-bar {
+  background: linear-gradient(135deg, rgba(254, 243, 199, 0.96), rgba(253, 230, 138, 0.88));
+  border: 2px solid rgba(217, 119, 6, 0.42);
+  border-radius: 14px;
+  padding: 9px 12px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rc-cup-sum-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #78350f;
+}
+.rc-cup-sum-top3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rc-cup-chip {
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #451a03;
+}
+.rc-cup-chip.me {
+  background: #f59e0b;
+  color: #fff;
+}
+
+@media (max-width: 540px) {
+  .rc-mode-btn,
+  .rc-lap-btn {
+    white-space: nowrap;
+    font-size: 11px;
+    padding: 4px 7px;
+  }
+}

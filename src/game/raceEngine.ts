@@ -109,6 +109,19 @@ export interface CandidMoment {
   caption: string;
 }
 
+export interface CupSummaryInfo {
+  cupName: string;
+  round: number;
+  totalRounds: number;
+  playerPoints: number;
+  cupFinished: boolean;
+  cupRank: number;
+  cupMedal: '🥇 金杯冠军' | '🥈 银杯亚军' | '🥉 铜杯季军' | '🏅 完赛纪念';
+  unlockedTrophies: number;
+  nextTrackName: string | null;
+  cupStandings: { species: AnimalSpecies; emoji: string; name: string; points: number; isPlayer: boolean }[];
+}
+
 export interface RaceFinishSummary {
   playerCount: 1 | 2;
   winnerLabel: string;
@@ -127,6 +140,7 @@ export interface RaceFinishSummary {
   headline: string;
   subline: string;
   themeName: string;
+  cupInfo: CupSummaryInfo | null;
 }
 
 export interface PlayerHudUnit {
@@ -207,6 +221,11 @@ export interface RaceHudSnapshot {
   bounty: RaceBounty | null;
   online: OnlineRoomSnapshot;
   playerName: string;
+  cupActive: boolean;
+  cupRound: number;
+  cupTotalRounds: number;
+  cupTrophies: number;
+  hasGhost: boolean;
   p1: PlayerHudUnit;
   p2: PlayerHudUnit | null;
   standings: LiveStandingEntry[];
@@ -231,6 +250,9 @@ interface RacerState {
   netTargetPos: THREE.Vector3 | null;
   netTargetYaw: number;
   netTargetYOff: number;
+  netVelX: number;
+  netVelZ: number;
+  netLastRx: number;
   rig: RacerRig;
   pos: THREE.Vector3;
   yOffset: number;
@@ -503,6 +525,17 @@ export class RaceEngine {
   private podiumOrigin = new THREE.Vector3();
   private podiumConfettiTimer = 0;
   private podiumSlots = new Map<RacerState, { pos: THREE.Vector3; yaw: number }>();
+
+  // Pillar 4: Personal-Best Ghost Replay + 3-Race Grand Prix Cup Championship!
+  private ghostSamples: [number, number, number, number, number][] = [];
+  private ghostRecordBuf: [number, number, number, number, number][] = [];
+  private ghostRecordTimer = 0;
+  private ghostMesh: THREE.Group | null = null;
+  private cupActive = false;
+  private cupTracks: TrackThemeId[] = [];
+  private cupRoundIdx = 0;
+  private cupScores = new Map<AnimalSpecies, number>();
+  private cupTrophies = 0;
 
   // Dynamic Mid-Race Weather & Village Events
   private playerBoostCount = 0;
@@ -1179,15 +1212,70 @@ export class RaceEngine {
         this.cb.onWhisper('👑 等待房主发车开赛！你可以先换好最强的动物和帽子！');
         return;
       }
+      this.cupActive = false;
       const rolledMutator = TRACK_MUTATORS[Math.floor(Math.random() * TRACK_MUTATORS.length)];
       const seed = Math.floor(Math.random() * 1_000_000) + 1;
       this.onlineClient.sendStartRace(seed, rolledMutator.id, this.themeId, this.totalLaps);
       return;
     }
+    this.cupActive = false;
+    this.cupTracks = [];
+    this.cupRoundIdx = 0;
+    this.cupScores.clear();
     const rolledMutator = TRACK_MUTATORS[Math.floor(Math.random() * TRACK_MUTATORS.length)];
     const seed = Math.floor(Math.random() * 1_000_000) + 1;
     this.onlinePlayersInRace = [];
     this.beginRaceInternal(this.themeId, this.totalLaps, rolledMutator.id, seed);
+  }
+
+  /** Launches a 3-Track Grand Prix Cup Championship starting from the currently selected track! */
+  public startGrandPrixCup(): void {
+    audio.unlock();
+    if (this.onlineClient.isConnected()) {
+      this.onlineClient.disconnect();
+      this.onlinePlayersInRace = [];
+    }
+    this.playerCount = 1;
+    const allOrder: TrackThemeId[] = [
+      'village',
+      'autumn_farm',
+      'akina_pass',
+      'snow_onsen',
+      'seaside_harbor',
+      'desert_canyon',
+      'sakura_sky',
+    ];
+    const startIdx = Math.max(0, allOrder.indexOf(this.themeId));
+    this.cupTracks = [
+      allOrder[startIdx],
+      allOrder[(startIdx + 1) % allOrder.length],
+      allOrder[(startIdx + 2) % allOrder.length],
+    ];
+    this.cupActive = true;
+    this.cupRoundIdx = 0;
+    this.cupScores.clear();
+    this.loadCupTrophies();
+    const rolledMutator = TRACK_MUTATORS[Math.floor(Math.random() * TRACK_MUTATORS.length)];
+    const seed = Math.floor(Math.random() * 1_000_000) + 1;
+    this.onlinePlayersInRace = [];
+    this.beginRaceInternal(this.cupTracks[0], this.totalLaps, rolledMutator.id, seed);
+    this.cb.onWhisper(`🏆 乡间大奖赛三连杯开跑！第 1/3 站：${TRACK_THEMES[this.cupTracks[0]].name}`);
+  }
+
+  /** Advances to the next circuit in an active 3-Race Grand Prix Cup! */
+  public advanceCupRace(): void {
+    if (!this.cupActive || this.cupRoundIdx >= this.cupTracks.length - 1) {
+      this.startGrandPrixCup();
+      return;
+    }
+    this.cupRoundIdx++;
+    const nextTheme = this.cupTracks[this.cupRoundIdx];
+    this.themeId = nextTheme;
+    const rolledMutator = TRACK_MUTATORS[Math.floor(Math.random() * TRACK_MUTATORS.length)];
+    const seed = Math.floor(Math.random() * 1_000_000) + 1;
+    this.onlinePlayersInRace = [];
+    this.beginRaceInternal(nextTheme, this.totalLaps, rolledMutator.id, seed);
+    this.cb.onWhisper(`🏆 大奖赛第 ${this.cupRoundIdx + 1}/3 站：${TRACK_THEMES[nextTheme].name}！`);
   }
 
   private startOnlineRaceFromPacket(pkt: OnlineStartPacket): void {
@@ -1214,6 +1302,7 @@ export class RaceEngine {
     this.lastCountdownShown = 4;
     this.startRevCharge = 0;
     this.clearWinnerPodium();
+    this.setupGhostReplay(themeId, totalLaps);
     this.raceTime = 0;
     this.playerBoostCount = 0;
     this.playerTrickCount = 0;
@@ -1241,6 +1330,9 @@ export class RaceEngine {
 
   public returnToSelect(broadcastOnline = true): void {
     this.clearWinnerPodium();
+    this.clearGhostReplay();
+    this.cupActive = false;
+    this.loadCupTrophies();
     const snap = this.onlineClient.getSnapshot();
     if (broadcastOnline && snap.status === 'connected' && snap.isHost) {
       this.onlineClient.sendBackLobby();
@@ -1643,6 +1735,9 @@ export class RaceEngine {
         netTargetPos: remotePeerId || (useOnlineRoster && !onlineSnap.isHost && slot === 0) ? pos.clone() : null,
         netTargetYaw: yaw,
         netTargetYOff: 0,
+        netVelX: 0,
+        netVelZ: 0,
+        netLastRx: 0,
         rig,
         pos,
         yOffset: 0,
@@ -2027,6 +2122,7 @@ export class RaceEngine {
       this.raceTime += dt;
       this.candidCooldown = Math.max(0, this.candidCooldown - dt);
       this.updateRacers(dt);
+      this.updateGhostReplay(dt);
       this.updateHazards(dt);
       this.maybeTriggerVillageEvent();
       const p1 = this.getPlayer(1);
@@ -2040,6 +2136,7 @@ export class RaceEngine {
         this.raceTime += dt;
       }
       this.updateRacers(dt);
+      this.updateGhostReplay(dt);
       this.updateHazards(dt);
     }
 
@@ -2531,12 +2628,18 @@ export class RaceEngine {
       }
 
       // Remote Online Friend OR Host-Authoritative AI Bot (on non-host clients):
-      // Smooth velocity-assisted dead-reckoning interpolation so EVERY player sees 100% identical rankings!
+      // Velocity-Extrapolated 80ms Jitter-Buffer Smoothing so EVERY peer glides silky-smooth over Wi-Fi/mobile jitter!
       const isHostSyncedBot = isNonHostOnline && r.playerSlot === 0 && !r.remotePeerId;
       if ((r.remotePeerId || isHostSyncedBot) && r.netTargetPos) {
-        // Gentle velocity extrapolation between 15-20Hz packets prevents choppy micro-stutter
-        const lerpAlpha = Math.min(1, dt * 15);
-        r.pos.lerp(r.netTargetPos, lerpAlpha);
+        const dtSinceRx = Math.min(0.085, Math.max(0, this.elapsed - r.netLastRx));
+        const extX = r.netTargetPos.x + r.netVelX * dtSinceRx;
+        const extY = r.netTargetPos.y;
+        const extZ = r.netTargetPos.z + r.netVelZ * dtSinceRx;
+        const distJump = Math.hypot(extX - r.pos.x, extZ - r.pos.z);
+        const lerpAlpha = distJump > 18 ? 1 : Math.min(1, dt * 15);
+        r.pos.x += (extX - r.pos.x) * lerpAlpha;
+        r.pos.y += (extY - r.pos.y) * lerpAlpha;
+        r.pos.z += (extZ - r.pos.z) * lerpAlpha;
         r.yaw = this.lerpAngle(r.yaw, r.netTargetYaw, Math.min(1, dt * 16));
         r.yOffset += (r.netTargetYOff - r.yOffset) * Math.min(1, dt * 16);
         r.rig.bubbleShell.visible = r.bubbleTimer > 0;
@@ -2919,13 +3022,22 @@ export class RaceEngine {
           }
         } else if (r.carveCharge > 0) {
           if (r.carveTier >= 1 && r.speed > 6.5) {
-            // Release accumulated drift sparks into Tier 1 / 2 / 3 Mini-Turbo!
+            // Release accumulated drift sparks into Tier 1 / 2 / 3 Mini-Turbo + Unified Energy Loop (refills stamina & shaves Ult cooldown!)
             const specBonus = r.spec.carveTurbo ? (r.spec.id === 'shiba' ? 1.4 : 0.8) : 0;
             const boostAdd = (r.carveTier === 3 ? 6.4 : r.carveTier === 2 ? 4.6 : 3.0) + specBonus;
             const boostDur = r.carveTier === 3 ? 1.55 : r.carveTier === 2 ? 1.05 : 0.68;
             r.boostTimer = Math.max(r.boostTimer, boostDur);
             r.speed = Math.max(r.speed, r.spec.topSpeed + boostAdd);
             r.squashY = 1.18 + r.carveTier * 0.06;
+            if (r.frostLockTimer <= 0) {
+              const stamRefund = r.carveTier === 3 ? 0.75 : r.carveTier === 2 ? 0.48 : 0.28;
+              r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * stamRefund);
+              r.pantTimer = 0;
+            }
+            if (r.zenSilenceTimer <= 0) {
+              const cdCut = r.carveTier === 3 ? 4.5 : r.carveTier === 2 ? 2.8 : 1.5;
+              r.skillCd = Math.max(0, r.skillCd - cdCut);
+            }
             const burstPreset = r.carveTier >= 3 ? 'drift_purple' : r.carveTier === 2 ? 'drift_orange' : 'drift_blue';
             this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.35, 0)), burstPreset, 8 + r.carveTier * 3);
             if (r.playerSlot > 0) {
@@ -3321,7 +3433,10 @@ export class RaceEngine {
             r.speed = Math.min(topSpd + 3.0, r.speed + 9.5 * dt);
             r.lateralVel *= Math.max(0.55, 1 - dt * 5.2);
             if (r.frostLockTimer <= 0) {
-              r.stamina = Math.min(r.spec.maxStamina, r.stamina + 14 * dt);
+              r.stamina = Math.min(r.spec.maxStamina, r.stamina + 18 * dt);
+            }
+            if (r.zenSilenceTimer <= 0) {
+              r.skillCd = Math.max(0, r.skillCd - 0.65 * dt);
             }
             if (Math.random() < dt * (r.playerSlot > 0 ? 18 : 6)) {
               this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.16, 0)), 'sparkles', 1);
@@ -3718,7 +3833,8 @@ export class RaceEngine {
             r.boostTimer = Math.max(r.boostTimer, r.spec.id === 'bunny' ? 1.65 : 1.45);
             r.speed = Math.max(r.speed, r.spec.topSpeed + 6.5);
             r.squashY = 0.78;
-            r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.25);
+            r.stamina = Math.min(r.spec.maxStamina, r.stamina + r.spec.maxStamina * 0.50);
+            if (r.zenSilenceTimer <= 0) r.skillCd = Math.max(0, r.skillCd - 3.0);
             if (r.spec.id === 'bunny' || r.spec.id === 'frog') {
               const rad = r.skillActiveTimer > 0 ? 6.5 : 4.2;
               r.honkAnim = 0.45;
@@ -4139,10 +4255,11 @@ export class RaceEngine {
       r.speed = Math.min(r.spec.topSpeed + 12.5, r.speed + 2.4);
     }
 
-    // Eating crisp red apples restores 38% stamina (min +34) & instantly cures panting!
+    // Eating crisp red apples restores 38% stamina (min +34), cures panting & shaves -1.5s off Ult cooldown!
     const prevStam = r.stamina;
     const staminaGain = Math.max(34, r.spec.maxStamina * 0.38);
     r.stamina = Math.min(r.spec.maxStamina, r.stamina + staminaGain);
+    if (r.zenSilenceTimer <= 0) r.skillCd = Math.max(0, r.skillCd - 1.5);
     r.pantTimer = 0;
     r.staminaHealFlash = 0.72;
 
@@ -4207,8 +4324,9 @@ export class RaceEngine {
         if (dEntry < -this.track.totalLength * 0.5) dEntry += this.track.totalLength;
         if (dEntry > this.track.totalLength * 0.5) dEntry -= this.track.totalLength;
         const aff = getAnimalShortcutAffinity(r.spec, cor.kind);
-        const wantsCor = aff === 'master' || (aff === 'adapt' && (cor.id + r.spec.id.length) % 2 === 0);
-        if (wantsCor && dEntry > -4 && dEntry < 26) {
+        // Smart Species-Routing AI: master specialists eagerly commit to their signature shortcuts; adapt species enter opportunistically!
+        const wantsCor = aff === 'master' || (aff === 'adapt' && (cor.id + r.spec.id.length) % 3 !== 0);
+        if (wantsCor && dEntry > -5 && dEntry < 34) {
           overrideTargetPt = cor.frames[Math.min(5, cor.frames.length - 1)].point.clone();
           break;
         }
@@ -4802,44 +4920,60 @@ export class RaceEngine {
     }
   }
 
+  /** Mario Kart 8 Style Rank-Weighted Item Roulette: Leaders get defense/traps, comeback pack gets explosive catch-up items! */
   private rollComedyItem(r: RacerState): RaceItemKind {
     const rank = this.getRankOf(r);
-    const pool: RaceItemKind[] =
-      rank === 1
-        ? ['banana', 'honk', 'mega_spring', 'apple_shower', 'ghost_cloak', 'ice_bomb', 'magnet', 'chili']
-        : rank >= 4
+    const weighted: [RaceItemKind, number][] =
+      rank <= 1
+        ? [
+            ['banana', 30],
+            ['honk', 22],
+            ['apple_shower', 18],
+            ['ice_bomb', 14],
+            ['ghost_cloak', 10],
+            ['mega_spring', 6],
+          ]
+        : rank <= 3
           ? [
-              'firework_rocket',
-              'thunder_cloud',
-              'swap_ray',
-              'bees',
-              'feather_tornado',
-              'ice_bomb',
-              'chili',
-              'ghost_cloak',
-              'bubble',
-              'pumpkin',
-              'mega_spring',
-              'magnet',
+              ['banana', 14],
+              ['ice_bomb', 14],
+              ['bees', 14],
+              ['chili', 14],
+              ['magnet', 12],
+              ['bubble', 10],
+              ['pumpkin', 10],
+              ['mega_spring', 6],
+              ['ghost_cloak', 6],
             ]
-          : [
-              'firework_rocket',
-              'thunder_cloud',
-              'swap_ray',
-              'ice_bomb',
-              'mega_spring',
-              'ghost_cloak',
-              'bubble',
-              'bees',
-              'feather_tornado',
-              'apple_shower',
-              'chili',
-              'pumpkin',
-              'banana',
-              'honk',
-              'magnet',
-            ];
-    return pool[Math.floor(Math.random() * pool.length)];
+          : rank <= 5
+            ? [
+                ['chili', 18],
+                ['feather_tornado', 15],
+                ['bees', 14],
+                ['firework_rocket', 12],
+                ['ice_bomb', 10],
+                ['magnet', 10],
+                ['bubble', 8],
+                ['pumpkin', 7],
+                ['swap_ray', 6],
+              ]
+            : [
+                // Comeback Pack (6th - 8th): high-drama Rockets, Thunder Clouds, Swap Rays & Tornados!
+                ['firework_rocket', 26],
+                ['thunder_cloud', 20],
+                ['swap_ray', 18],
+                ['feather_tornado', 14],
+                ['chili', 12],
+                ['magnet', 10],
+              ];
+    let totalW = 0;
+    for (const [, w] of weighted) totalW += w;
+    let roll = Math.random() * totalW;
+    for (const [kind, w] of weighted) {
+      roll -= w;
+      if (roll <= 0) return kind;
+    }
+    return weighted[0][0];
   }
 
   // ==================== ITEMS, ANIMAL SKILLS & HAZARDS ====================
@@ -4879,6 +5013,9 @@ export class RaceEngine {
     else r.netTargetPos.set(pkt.x, pkt.y, pkt.z);
     r.netTargetYaw = pkt.yaw;
     r.netTargetYOff = pkt.yOff;
+    r.netVelX = Math.sin(pkt.yaw) * pkt.spd;
+    r.netVelZ = Math.cos(pkt.yaw) * pkt.spd;
+    r.netLastRx = this.elapsed;
     r.speed = pkt.spd;
     r.steerSmooth = pkt.st;
     r.squashY = pkt.sq || 1;
@@ -4914,6 +5051,9 @@ export class RaceEngine {
       else r.netTargetPos.set(bp.x, bp.y, bp.z);
       r.netTargetYaw = bp.yaw;
       r.netTargetYOff = bp.yOff;
+      r.netVelX = Math.sin(bp.yaw) * bp.spd;
+      r.netVelZ = Math.cos(bp.yaw) * bp.spd;
+      r.netLastRx = this.elapsed;
       r.speed = bp.spd;
       r.lap = bp.lap;
       r.totalProgress = bp.prog;
@@ -7438,6 +7578,9 @@ export class RaceEngine {
       } catch {
         // ignore
       }
+      if (this.playerCount === 1 && this.ghostRecordBuf.length >= 6) {
+        this.saveGhostReplay(this.themeId, this.totalLaps, this.ghostRecordBuf);
+      }
     }
 
     const w = this.container.clientWidth || window.innerWidth;
@@ -7494,6 +7637,51 @@ export class RaceEngine {
     this.particles.emitBurst(finisher.pos.clone().add(new THREE.Vector3(0, 1.8, 0)), 'confetti', 28);
     this.spawnWinnerPodium(standings);
 
+    // Pillar 4: Tally 3-Race Grand Prix Cup Championship Points!
+    let cupInfo: CupSummaryInfo | null = null;
+    if (this.cupActive && this.cupTracks.length > 0) {
+      const ptsTable = [15, 12, 10, 8, 6, 4, 2, 1];
+      standings.forEach((st, idx) => {
+        const pts = ptsTable[idx] ?? 1;
+        this.cupScores.set(st.species, (this.cupScores.get(st.species) ?? 0) + pts);
+      });
+      const cupStandings = standings
+        .map((st) => ({
+          species: st.species,
+          emoji: st.emoji,
+          name: st.name,
+          points: this.cupScores.get(st.species) ?? 0,
+          isPlayer: st.playerSlot === 1,
+        }))
+        .sort((a, b) => b.points - a.points);
+      const pIdx = Math.max(0, cupStandings.findIndex((c) => c.isPlayer));
+      const cupRank = pIdx + 1;
+      const cupFinished = this.cupRoundIdx >= this.cupTracks.length - 1;
+      const cupMedal: CupSummaryInfo['cupMedal'] =
+        cupRank === 1 ? '🥇 金杯冠军' : cupRank === 2 ? '🥈 银杯亚军' : cupRank === 3 ? '🥉 铜杯季军' : '🏅 完赛纪念';
+      if (cupFinished && cupRank === 1) {
+        this.loadCupTrophies();
+        this.cupTrophies++;
+        try {
+          localStorage.setItem('goose_dash_cup_trophies_v1', String(this.cupTrophies));
+        } catch {
+          // ignore
+        }
+      }
+      cupInfo = {
+        cupName: '乡间大奖赛三连杯',
+        round: this.cupRoundIdx + 1,
+        totalRounds: this.cupTracks.length,
+        playerPoints: cupStandings[pIdx]?.points ?? 0,
+        cupFinished,
+        cupRank,
+        cupMedal,
+        unlockedTrophies: this.cupTrophies,
+        nextTrackName: !cupFinished ? TRACK_THEMES[this.cupTracks[this.cupRoundIdx + 1]].name : null,
+        cupStandings,
+      };
+    }
+
     this.cb.onFinish({
       playerCount: this.playerCount,
       winnerLabel: winnerTag,
@@ -7512,6 +7700,7 @@ export class RaceEngine {
       headline,
       subline,
       themeName: this.track.theme.name,
+      cupInfo,
     });
     this.emitHud();
   }
@@ -7803,6 +7992,119 @@ export class RaceEngine {
     rig.cam.rotateZ(rig.rollSmooth);
   }
 
+  private loadCupTrophies(): void {
+    try {
+      const raw = localStorage.getItem('goose_dash_cup_trophies_v1');
+      this.cupTrophies = raw ? Math.max(0, parseInt(raw, 10) || 0) : 0;
+    } catch {
+      this.cupTrophies = 0;
+    }
+  }
+
+  private clearGhostReplay(): void {
+    this.ghostSamples = [];
+    this.ghostRecordBuf = [];
+    this.ghostRecordTimer = 0;
+    if (this.ghostMesh) {
+      this.scene.remove(this.ghostMesh);
+      this.disposeObjectGeometries(this.ghostMesh);
+      this.ghostMesh = null;
+    }
+  }
+
+  private saveGhostReplay(themeId: TrackThemeId, laps: number, samples: [number, number, number, number, number][]): void {
+    try {
+      const compact = samples.slice(0, 750).map(([t, x, y, z, yaw]) => [
+        Math.round(t * 100) / 100,
+        Math.round(x * 10) / 10,
+        Math.round(y * 10) / 10,
+        Math.round(z * 10) / 10,
+        Math.round(yaw * 100) / 100,
+      ]);
+      localStorage.setItem(`goose_dash_ghost_v1_${themeId}_${laps}`, JSON.stringify(compact));
+    } catch {
+      // ignore quota
+    }
+  }
+
+  private setupGhostReplay(themeId: TrackThemeId, laps: number): void {
+    this.clearGhostReplay();
+    if (this.playerCount !== 1 || this.onlineClient.isConnected()) return;
+    try {
+      const raw = localStorage.getItem(`goose_dash_ghost_v1_${themeId}_${laps}`);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed) || parsed.length < 4) return;
+      this.ghostSamples = parsed as [number, number, number, number, number][];
+      // Build a luminous translucent cyan-pearl 3D Ghost Silhouette racing alongside you!
+      const g = new THREE.Group();
+      const ghostMat = new THREE.MeshStandardMaterial({
+        color: 0x99f6e4,
+        emissive: 0x22d3ee,
+        emissiveIntensity: 0.55,
+        transparent: true,
+        opacity: 0.42,
+        roughness: 0.2,
+        depthWrite: false,
+      });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), ghostMat);
+      body.scale.set(0.95, 1.05, 1.25);
+      body.position.y = 0.65;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 10), ghostMat);
+      head.position.set(0, 1.28, 0.32);
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.62, 0.85, 20),
+        new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthWrite: false }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.08;
+      g.add(body, head, ring);
+      const first = this.ghostSamples[0];
+      g.position.set(first[1], first[2], first[3]);
+      g.rotation.y = first[4];
+      this.scene.add(g);
+      this.ghostMesh = g;
+    } catch {
+      // ignore corrupted storage
+    }
+  }
+
+  private updateGhostReplay(dt: number): void {
+    const p1 = this.getPlayer(1);
+    if (p1 && this.playerCount === 1 && !p1.finished) {
+      this.ghostRecordTimer += dt;
+      if (this.ghostRecordTimer >= 0.18 && this.ghostRecordBuf.length < 750) {
+        this.ghostRecordTimer = 0;
+        this.ghostRecordBuf.push([this.raceTime, p1.pos.x, p1.pos.y + p1.yOffset, p1.pos.z, p1.yaw]);
+      }
+    }
+    if (!this.ghostMesh || this.ghostSamples.length < 2) return;
+    const t = this.raceTime;
+    const arr = this.ghostSamples;
+    if (t >= arr[arr.length - 1][0]) {
+      this.ghostMesh.visible = false;
+      return;
+    }
+    this.ghostMesh.visible = true;
+    let lo = 0;
+    let hi = arr.length - 1;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (arr[mid][0] <= t) lo = mid;
+      else hi = mid;
+    }
+    const a = arr[lo];
+    const b = arr[hi];
+    const span = Math.max(0.001, b[0] - a[0]);
+    const frac = THREE.MathUtils.clamp((t - a[0]) / span, 0, 1);
+    this.ghostMesh.position.set(
+      THREE.MathUtils.lerp(a[1], b[1], frac),
+      THREE.MathUtils.lerp(a[2], b[2], frac) + Math.sin(this.elapsed * 6.5) * 0.08,
+      THREE.MathUtils.lerp(a[3], b[3], frac),
+    );
+    this.ghostMesh.rotation.y = this.lerpAngle(a[4], b[4], frac);
+  }
+
   private clearWinnerPodium(): void {
     this.podiumSlots.clear();
     if (this.podiumGroup) {
@@ -8076,6 +8378,11 @@ export class RaceEngine {
       bounty: this.bounty ? { ...this.bounty } : null,
       online: this.onlineClient.getSnapshot(),
       playerName: this.playerName,
+      cupActive: this.cupActive,
+      cupRound: this.cupRoundIdx + 1,
+      cupTotalRounds: this.cupTracks.length || 3,
+      cupTrophies: this.cupTrophies,
+      hasGhost: this.ghostSamples.length >= 4,
       p1: this.buildHudUnit(p1, 1),
       p2: p2 ? this.buildHudUnit(p2, 2) : null,
       standings,

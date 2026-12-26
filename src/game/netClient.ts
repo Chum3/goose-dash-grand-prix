@@ -146,9 +146,21 @@ export class OnlineClient {
   private lastProfile = { name: '鹅骑士', species: 'goose' as AnimalSpecies, hat: 'none' as CosmeticHatId };
   private lastPoseSendMs = 0;
   private lastBotSendMs = 0;
+  private manualDisconnect = false;
+  private reconnectAttempts = 0;
+  private reconnectTimer: number | null = null;
+  private activeRoomCode: string | null = null;
 
   constructor(callbacks: OnlineClientCallbacks) {
     this.cb = callbacks;
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && !this.manualDisconnect && this.activeRoomCode && !this.isConnected()) {
+          this.reconnectAttempts = 0;
+          this.connectSocket(this.activeRoomCode);
+        }
+      });
+    }
   }
 
   public getSnapshot(): OnlineRoomSnapshot {
@@ -165,6 +177,9 @@ export class OnlineClient {
   ): void {
     this.disconnect();
     const code = rawCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || generateRoomCode();
+    this.manualDisconnect = false;
+    this.reconnectAttempts = 0;
+    this.activeRoomCode = code;
     this.lastProfile = { ...profile };
     this.snap = {
       status: 'connecting',
@@ -179,6 +194,19 @@ export class OnlineClient {
       players: [],
     };
     this.cb.onRoomUpdate(this.getSnapshot());
+    this.connectSocket(code);
+  }
+
+  private connectSocket(code: string): void {
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    const old = this.ws;
+    if (old) {
+      this.ws = null;
+      try { old.close(); } catch {}
+    }
 
     const wsUrl = `${resolveWsBaseUrl()}/ws/room/${encodeURIComponent(code)}`;
     try {
@@ -187,6 +215,7 @@ export class OnlineClient {
 
       ws.addEventListener('open', () => {
         if (this.ws !== ws) return;
+        this.reconnectAttempts = 0;
         this.sendRaw({
           t: 'join',
           name: this.lastProfile.name,
@@ -258,7 +287,18 @@ export class OnlineClient {
 
       ws.addEventListener('close', () => {
         if (this.ws !== ws) return;
-        if (this.snap.status !== 'idle') {
+        if (!this.manualDisconnect && this.activeRoomCode && this.reconnectAttempts < 4) {
+          this.reconnectAttempts++;
+          const delayMs = Math.min(4000, 1000 * Math.pow(1.6, this.reconnectAttempts - 1));
+          this.snap.status = 'connecting';
+          this.snap.errorMsg = `连接波动，正在自动重连 (${this.reconnectAttempts}/4)…`;
+          this.cb.onRoomUpdate(this.getSnapshot());
+          this.reconnectTimer = window.setTimeout(() => {
+            if (!this.manualDisconnect && this.activeRoomCode) {
+              this.connectSocket(this.activeRoomCode);
+            }
+          }, delayMs);
+        } else if (this.snap.status !== 'idle') {
           this.snap.status = 'error';
           this.snap.errorMsg = '已断开房间连接';
           this.cb.onRoomUpdate(this.getSnapshot());
@@ -272,6 +312,13 @@ export class OnlineClient {
   }
 
   public disconnect(): void {
+    this.manualDisconnect = true;
+    this.activeRoomCode = null;
+    this.reconnectAttempts = 0;
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     const old = this.ws;
     this.ws = null;
     if (old) {

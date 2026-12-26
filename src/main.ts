@@ -21,6 +21,8 @@ function bootstrap(): void {
     onSelectHat: (hat) => engine.selectHat(hat),
     onSetLaps: (laps) => engine.setTotalLaps(laps),
     onStartRace: () => engine.startRace(),
+    onStartGrandPrixCup: () => engine.startGrandPrixCup(),
+    onAdvanceCupRace: () => engine.advanceCupRace(),
     onReturnToSelect: () => engine.returnToSelect(),
     onToggleCamera: () => engine.toggleCameraMode(),
     onCycleQuality: () => engine.cycleGraphicsQuality(),
