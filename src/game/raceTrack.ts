@@ -100,8 +100,8 @@ export const TRACK_THEMES: Record<TrackThemeId, TrackThemeMeta> = {
     groundHex: 0x7ea664,
     hillHexA: 0x85ab6e,
     hillHexB: 0x72985e,
-    roadHex: 0xdfd3be,
-    curbHex: 0xcc7660, // Warm matte Cotswold terracotta brick!
+    roadHex: 0xe6dac4,
+    curbHex: 0xd6c8ac, // Weathered Cotswold honey-limestone kerb edging (organic storybook, zero F1 candy stripes!)
     waterHex: 0x56a4b4,
     fenceHex: 0xf7f2e7,
     slippery: false,
@@ -3172,6 +3172,44 @@ export function buildRaceTrack(
       mMesh.position.set(worldCx + Math.cos(a) * dist, -34, worldCz + Math.sin(a) * dist);
       root.add(mMesh);
     }
+  } else if (themeId === 'village') {
+    // 3-Layer Miyazaki / A Short Hike Painterly Atmospheric Horizon!
+    // Layer 2: Soft Atmospheric Mid Cotswold Ridges (cool teal-sage melting into morning breeze)
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + (i % 2) * 0.06;
+      const mH = 38 + (i % 4) * 11;
+      const mR = 54 + (i % 4) * 14;
+      const dist = Math.max(410, trackOuterR + mR * 1.75 + 24) + (i % 3) * 36;
+      const mMesh = createRidgedMountain(
+        mR,
+        mH,
+        0x5e8a78, // Soft cool shaded valley base
+        i % 3 === 0 ? 0x7aa47c : 0x6f9a84, // Muted English Cotswold sage-teal mid slope
+        0x9cc0a4, // Sunlit misty ridge crest
+        i * 2.1 + 0.5,
+        false,
+      );
+      mMesh.position.set(worldCx + Math.cos(a) * dist, -4.0, worldCz + Math.sin(a) * dist);
+      root.add(mMesh);
+    }
+    // Layer 3: Dreamy Far Powder-Blue-Lavender Mountain Silhouettes (true 3-plane atmospheric depth!)
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + 0.14;
+      const mH = 68 + (i % 4) * 16;
+      const mR = 76 + (i % 3) * 18;
+      const dist = Math.max(545, trackOuterR + mR * 1.9 + 95) + (i % 2) * 42;
+      const mMesh = createRidgedMountain(
+        mR,
+        mH,
+        0x7eaac4,
+        0x9bc0d8,
+        0xc4dced,
+        i * 3.1 + 1.2,
+        false,
+      );
+      mMesh.position.set(worldCx + Math.cos(a) * dist, -6.0, worldCz + Math.sin(a) * dist);
+      root.add(mMesh);
+    }
   } else {
     const mBaseHex = new THREE.Color(theme.skyHex).lerp(new THREE.Color(theme.hillHexB), 0.56).getHex();
     const mMidHex =
@@ -3884,12 +3922,14 @@ export function buildRaceTrack(
   const stoneCurbPbr = getWeatheredStonePbr();
   buildRibbon(-halfWidth, halfWidth, 0.05, theme.roadHex, false, roadPbr, 0.22);
   // Textured carved stone kerbs that OPEN CLEANLY at every ecological shortcut entry & exit!
+  // On Village, render calm weathered Cotswold honey-limestone kerbs (ZERO F1 red-white candy stripes!)
+  const useStripedCurb = themeId !== 'village';
   buildRibbon(
-    -halfWidth - 0.75,
+    -halfWidth - 0.72,
     -halfWidth,
-    0.075,
+    0.072,
     theme.curbHex,
-    true,
+    useStripedCurb,
     {
       map: stoneCurbPbr.map,
       normalMap: stoneCurbPbr.normalMap,
@@ -3901,10 +3941,10 @@ export function buildRaceTrack(
   );
   buildRibbon(
     halfWidth,
-    halfWidth + 0.75,
-    0.075,
+    halfWidth + 0.72,
+    0.072,
     theme.curbHex,
-    true,
+    useStripedCurb,
     {
       map: stoneCurbPbr.map,
       normalMap: stoneCurbPbr.normalMap,
@@ -3914,25 +3954,44 @@ export function buildRaceTrack(
     false,
     1,
   );
-  // Crisp warm-cream racing centerline dashes across country lanes for clear apex sightlines!
-  if (themeId !== 'seaside_harbor') {
+  // Crisp warm-cream racing centerline dashes on paved racing biomes (omitted on Seaside & Village organic country lane!)
+  if (themeId !== 'seaside_harbor' && themeId !== 'village') {
     buildRibbon(-0.13, 0.13, 0.082, 0xfffaf0, false, undefined, 0.22, true);
   }
 
-  // Fence rails + harbor wooden dock pilings — AUTOMATICALLY OPENS WIDE GATE GAPS FOR ALL OFF-ROAD SHORTCUTS!!
+  // Fence rails / Cotswold stone walls / Flowering hedges — AUTOMATICALLY OPENS WIDE GATE GAPS FOR ALL OFF-ROAD SHORTCUTS!!
   const isFenceOpening = (sampleS: number, sideSign: number, worldPt?: THREE.Vector3): boolean =>
     isShortcutOpening(sampleS, sideSign, 16.0, worldPt);
   const postGeo = new RoundedBoxGeometry(0.24, 0.98, 0.24, 2, 0.03);
   const postMat = themeId === 'akina_pass'
     ? metalMat(0x8894a0, 0.42, 0.56)
-    : themeId === 'autumn_farm' || themeId === 'desert_canyon'
-      ? woodPbrMat(0xebd2b0)
+    : themeId === 'autumn_farm' || themeId === 'desert_canyon' || themeId === 'village'
+      ? woodPbrMat(0xdbb992)
       : matteMat(theme.fenceHex, 0.72);
   const akinaBeamMat = themeId === 'akina_pass' ? metalMat(0xd6dee6, 0.32, 0.6) : postMat;
   const akinaReflectorMat = themeId === 'akina_pass'
     ? new THREE.MeshStandardMaterial({ color: 0xffc83b, emissive: 0xffa012, emissiveIntensity: 0.75, roughness: 0.25 })
     : postMat;
   const pilingMat = woodPbrMat(0xb68a62);
+
+  // Village Storybook Architectural Border Materials (Alternating Cotswold Stone Wall / Flowering Hedge / Rustic Oak Fence!)
+  const cotswoldWallMat = stonePbrMat(0xd6c9b0);
+  const cotswoldCapMat = stonePbrMat(0xe5dbc4);
+  const hedgeMats = [foliagePbrMat(0x568848), foliagePbrMat(0x699c54), foliagePbrMat(0x4b7a42)];
+  const blossomMats = [matteMat(0xfff6d4, 0.75), matteMat(0xf7d264, 0.72), matteMat(0xc4a2e8, 0.78), matteMat(0xf08c84, 0.72)];
+  const lanternGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff4cf,
+    emissive: 0xffc857,
+    emissiveIntensity: 1.45,
+    roughness: 0.2,
+  });
+  const bushGeoA = new THREE.DodecahedronGeometry(0.72, 1);
+  const bushGeoB = new THREE.DodecahedronGeometry(0.56, 1);
+  const flowerDotGeo = new THREE.SphereGeometry(0.11, 6, 5);
+  const lanternPillarGeo = new RoundedBoxGeometry(0.52, 1.15, 0.52, 2, 0.05);
+  const lanternCapGeo = new THREE.ConeGeometry(0.42, 0.32, 4);
+  const lanternBulbGeo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
+
   for (let i = 0; i < N; i += 4) {
     const f = samples[i];
     const fNext = samples[(i + 4) % N];
@@ -3941,6 +4000,98 @@ export function buildRaceTrack(
       const p0 = f.point.clone().addScaledVector(f.right, side);
       const p1 = fNext.point.clone().addScaledVector(fNext.right, side);
       if (isFenceOpening(f.s, sSign, p0)) return;
+
+      if (themeId === 'village') {
+        // Organic alternating English countryside framing (breaks all repetitive corridor feel!)
+        const zone = Math.floor((i + (sSign > 0 ? 12 : 0)) / 24) % 3;
+        const segLen = p0.distanceTo(p1);
+        const midX = (p0.x + p1.x) * 0.5;
+        const midY = (f.y + fNext.y) * 0.5;
+        const midZ = (p0.z + p1.z) * 0.5;
+
+        if (zone === 0 && !isFenceOpening(fNext.s, sSign, p1)) {
+          // ZONE 0: Dry-Stacked Cotswold Honey-Limestone Low Stone Wall + Beveled Capstones + Warm Garden Lantern Pillars!
+          const wall = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.78, segLen + 0.12), cotswoldWallMat);
+          wall.position.set(midX, midY + 0.36, midZ);
+          wall.lookAt(p1.x, fNext.y + 0.36, p1.z);
+          wall.castShadow = true;
+          wall.receiveShadow = true;
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.14, segLen + 0.16), cotswoldCapMat);
+          cap.position.set(midX, midY + 0.80, midZ);
+          cap.lookAt(p1.x, fNext.y + 0.80, p1.z);
+          cap.receiveShadow = true;
+          root.add(wall, cap);
+
+          if (i % 12 === 0) {
+            const pillar = new THREE.Mesh(lanternPillarGeo, cotswoldWallMat);
+            pillar.position.set(p0.x, f.y + 0.55, p0.z);
+            pillar.castShadow = true;
+            pillar.receiveShadow = true;
+            const bulb = new THREE.Mesh(lanternBulbGeo, lanternGlowMat);
+            bulb.position.set(p0.x, f.y + 1.24, p0.z);
+            const roof = new THREE.Mesh(lanternCapGeo, cotswoldCapMat);
+            roof.position.set(p0.x, f.y + 1.50, p0.z);
+            roof.rotation.y = Math.PI * 0.25;
+            root.add(pillar, bulb, roof);
+          }
+        } else if (zone === 1 && !isFenceOpening(fNext.s, sSign, p1)) {
+          // ZONE 1: Lush Layered Flowering English Hedgerow (sculpted organic bush mounds + cream daisies & buttercups!)
+          const hMatA = hedgeMats[(i / 4) % 3];
+          const hMatB = hedgeMats[(i / 4 + 1) % 3];
+          const moundA = new THREE.Mesh(bushGeoA, hMatA);
+          moundA.position.set(p0.x, f.y + 0.44, p0.z);
+          moundA.scale.set(1.05, 0.86 + ((i * 7) % 3) * 0.1, 1.18);
+          moundA.rotation.y = i * 0.7;
+          moundA.castShadow = true;
+          moundA.receiveShadow = true;
+          const moundB = new THREE.Mesh(bushGeoB, hMatB);
+          moundB.position.set(midX, midY + 0.36, midZ);
+          moundB.scale.set(1.12, 0.82 + ((i * 13) % 3) * 0.12, 1.25);
+          moundB.rotation.y = i * 1.1;
+          moundB.receiveShadow = true;
+          root.add(moundA, moundB);
+
+          // Tiny storybook blossoms perched on hedge crown!
+          for (let fl = 0; fl < 3; fl++) {
+            const fMesh = new THREE.Mesh(flowerDotGeo, blossomMats[(i / 4 + fl) % blossomMats.length]);
+            const ang = (i * 0.9 + fl * 2.1);
+            fMesh.position.set(
+              midX + Math.cos(ang) * 0.46,
+              midY + 0.64 + (fl % 2) * 0.14,
+              midZ + Math.sin(ang) * 0.46,
+            );
+            root.add(fMesh);
+          }
+        } else {
+          // ZONE 2: Hand-Hewn Warm Oak Split-Rail Country Fence + Wildflower Footing Tufts!
+          const post = new THREE.Mesh(postGeo, postMat);
+          post.position.set(p0.x, f.y + 0.49, p0.z);
+          post.castShadow = true;
+          post.receiveShadow = true;
+          root.add(post);
+
+          if (!isFenceOpening(fNext.s, sSign, p1)) {
+            const railTop = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, segLen), postMat);
+            railTop.position.set(midX, midY + 0.76, midZ);
+            railTop.lookAt(p1.x, fNext.y + 0.76, p1.z);
+            railTop.receiveShadow = true;
+            const railBot = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, segLen), postMat);
+            railBot.position.set(midX, midY + 0.38, midZ);
+            railBot.lookAt(p1.x, fNext.y + 0.38, p1.z);
+            railBot.receiveShadow = true;
+            root.add(railTop, railBot);
+          }
+          if (i % 8 === 0) {
+            const tuft = new THREE.Mesh(bushGeoB, hedgeMats[(i / 8) % 3]);
+            tuft.scale.set(0.68, 0.48, 0.68);
+            tuft.position.set(p0.x + f.right.x * sSign * 0.32, f.y + 0.22, p0.z + f.right.z * sSign * 0.32);
+            tuft.receiveShadow = true;
+            root.add(tuft);
+          }
+        }
+        return;
+      }
+
       const post = new THREE.Mesh(postGeo, postMat);
       post.position.set(p0.x, f.y + 0.49, p0.z);
       post.castShadow = true;
@@ -4318,21 +4469,131 @@ export function buildRaceTrack(
       registerCollider(-98, 0.2, 90, 3.8, 12.0, 'building');
     }
     windmillBlades = wm.blades;
-    // Populate lush mid-ground English countryside infield vignettes (haystacks, meadow groves, cottages & flower hedges)
-    // so the mid-distance valley feels rich, alive & storybook instead of an empty green field!
-    for (let k = 0; k < 44; k++) {
-      const u = (k + 0.5) / 44;
-      const side = k % 2 === 0 ? 15.8 : -15.8;
-      placeBeside(u, side, createTree(1.25 + (k % 3) * 0.22, [0x6f9e59, 0x84b468, 0x5d8d4e][k % 3], 'round'), false, 0, 1.3, 'tree');
+    // Populate DENSE, art-directed English countryside vignettes (varied oak + cypress silhouettes, wildflower beds,
+    // terracotta planters, oak cider barrels, mossy fieldstones & golden haystacks) for authentic storybook framing!
+    const barrelGeo = new THREE.CylinderGeometry(0.42, 0.38, 0.92, 10);
+    const barrelBandGeo = new THREE.TorusGeometry(0.42, 0.035, 6, 12);
+    const barrelWood = woodPbrMat(0xb27e52);
+    const barrelIron = metalMat(0x4c545c, 0.48, 0.72);
+    const potMat = matteMat(0xc46b48, 0.78);
+    const potGeo = new THREE.CylinderGeometry(0.42, 0.28, 0.52, 10);
+
+    for (let k = 0; k < 56; k++) {
+      const u = (k + 0.5) / 56;
+      const sideSign = k % 2 === 0 ? 1 : -1;
+      const treeDist = sideSign * (13.6 + (k % 3) * 2.2);
+      // Mix lush round oaks, slender English cypress spires & warm golden-olive orchard trees!
+      const isCypress = k % 4 === 1;
+      const tCol = isCypress
+        ? [0x4c7a4e, 0x568654][k % 2]
+        : [0x679852, 0x7eaa5e, 0x588a4a, 0x92b458][k % 4];
+      placeBeside(
+        u,
+        treeDist,
+        createTree(1.22 + (k % 3) * 0.24, tCol, isCypress ? 'cedar' : 'round'),
+        false,
+        0,
+        1.3,
+        'tree',
+      );
+
+      // Rich foreground roadside garden dressing tucked cleanly outside walls/hedges (halfWidth + 2.3..3.4)!
+      const vf = sampleAt(u * totalLength);
+      const vergeLat = sideSign * (halfWidth + 2.35 + (k % 3) * 0.45);
+      const vp = vf.point.clone().addScaledVector(vf.right, vergeLat);
+      if (!isFenceOpening(vf.s, sideSign, vp) && isClearOfRoad(vp.x, vp.z, 1.4)) {
+        const vigKind = k % 4;
+        if (vigKind === 0) {
+          // Layered Wildflower & Botanical Bush Vignette
+          const g = new THREE.Group();
+          const b1 = new THREE.Mesh(bushGeoA, hedgeMats[k % 3]);
+          b1.scale.set(1.15, 0.72, 1.15);
+          b1.position.y = 0.36;
+          b1.castShadow = true;
+          b1.receiveShadow = true;
+          const b2 = new THREE.Mesh(bushGeoB, hedgeMats[(k + 1) % 3]);
+          b2.scale.set(0.85, 0.62, 0.85);
+          b2.position.set(0.62, 0.28, 0.32);
+          b2.receiveShadow = true;
+          g.add(b1, b2);
+          for (let fl = 0; fl < 5; fl++) {
+            const fm = new THREE.Mesh(flowerDotGeo, blossomMats[(k + fl) % blossomMats.length]);
+            fm.position.set(Math.cos(fl * 1.4) * 0.68, 0.56 + (fl % 2) * 0.14, Math.sin(fl * 1.4) * 0.68);
+            g.add(fm);
+          }
+          g.position.set(vp.x, vf.y - 0.04, vp.z);
+          root.add(g);
+        } else if (vigKind === 1) {
+          // Rustic Oak Cider Barrel + Terracotta Flower Planter
+          const g = new THREE.Group();
+          const bar = new THREE.Mesh(barrelGeo, barrelWood);
+          bar.position.y = 0.46;
+          bar.castShadow = true;
+          bar.receiveShadow = true;
+          const bandA = new THREE.Mesh(barrelBandGeo, barrelIron);
+          bandA.rotation.x = Math.PI / 2;
+          bandA.position.y = 0.26;
+          const bandB = new THREE.Mesh(barrelBandGeo, barrelIron);
+          bandB.rotation.x = Math.PI / 2;
+          bandB.position.y = 0.68;
+          const pot = new THREE.Mesh(potGeo, potMat);
+          pot.position.set(0.72, 0.26, 0.28);
+          pot.castShadow = true;
+          const topBush = new THREE.Mesh(bushGeoB, hedgeMats[(k + 2) % 3]);
+          topBush.scale.set(0.62, 0.52, 0.62);
+          topBush.position.set(0.72, 0.62, 0.28);
+          const bloom = new THREE.Mesh(flowerDotGeo, blossomMats[k % blossomMats.length]);
+          bloom.scale.setScalar(1.4);
+          bloom.position.set(0.72, 0.88, 0.28);
+          g.add(bar, bandA, bandB, pot, topBush, bloom);
+          g.position.set(vp.x, vf.y - 0.02, vp.z);
+          g.rotation.y = k * 0.85;
+          root.add(g);
+        } else if (vigKind === 2) {
+          // Sculpted Mossy Cotswold Fieldstone Cluster + Wildflowers
+          const rock = createSculptedRock(0.92 + (k % 2) * 0.35, k * 2.3 + 0.5, true, 0x9b998c, 0x62944c);
+          rock.position.set(vp.x, vf.y + 0.06, vp.z);
+          rock.rotation.y = k * 1.1;
+          root.add(rock);
+        } else {
+          // Cozy Sunlit Terracotta Flower Bed Trio
+          const g = new THREE.Group();
+          for (let p = 0; p < 2; p++) {
+            const pot = new THREE.Mesh(potGeo, potMat);
+            pot.position.set(p * 0.68, 0.26, (p % 2) * 0.25);
+            pot.castShadow = true;
+            const fb = new THREE.Mesh(bushGeoB, hedgeMats[(k + p) % 3]);
+            fb.scale.set(0.58, 0.45, 0.58);
+            fb.position.set(p * 0.68, 0.58, (p % 2) * 0.25);
+            const fl = new THREE.Mesh(flowerDotGeo, blossomMats[(k + p) % blossomMats.length]);
+            fl.scale.setScalar(1.35);
+            fl.position.set(p * 0.68, 0.84, (p % 2) * 0.25);
+            g.add(pot, fb, fl);
+          }
+          g.position.set(vp.x, vf.y - 0.02, vp.z);
+          g.rotation.y = k * 0.6;
+          root.add(g);
+        }
+      }
+
       if (k % 3 === 0) {
-        // Deeper mid-ground meadow trees & hay bales framing the valley at 28..48m off-road!
-        const deepSide = k % 6 === 0 ? 34 + (k % 3) * 8 : -(34 + (k % 3) * 8);
-        placeBeside((u + 0.015) % 1, deepSide, createTree(1.45 + (k % 2) * 0.25, [0x689854, 0x7eaa62][k % 2], 'round'), false, 0, 1.5, 'tree');
+        // Deeper mid-ground orchard groves & cypress framing the valley at 28..48m off-road!
+        const deepSide = k % 6 === 0 ? 32 + (k % 3) * 8 : -(32 + (k % 3) * 8);
+        const deepStyle = k % 9 === 0 ? 'cedar' : 'round';
+        placeBeside(
+          (u + 0.015) % 1,
+          deepSide,
+          createTree(1.48 + (k % 2) * 0.28, [0x609250, 0x76a45c, 0x4e7c4c][k % 3], deepStyle),
+          false,
+          0,
+          1.5,
+          'tree',
+        );
       }
       if (k % 5 === 2) {
         const bale = createHayBaleMesh();
         bale.scale.setScalar(1.15);
-        placeBeside((u + 0.022) % 1, side * 1.75, bale, false, 0.95, 1.3, 'rock');
+        placeBeside((u + 0.022) % 1, sideSign * 24, bale, false, 0.95, 1.3, 'rock');
       }
     }
   } else if (themeId === 'seaside_harbor') {

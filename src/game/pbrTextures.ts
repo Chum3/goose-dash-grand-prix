@@ -769,74 +769,69 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
         rImg.data[idx + 2] = rough;
         rImg.data[idx + 3] = 255;
       } else {
-        // VILLAGE: Sunlit Mario-Kart-8 × Cotswold Honey-Sandstone Hand-Laid Flagstone Lane!
-        // Varied organic limestone & warm biscuit flagstones, recessed dark sandy mortar, mossy curb edge wear,
-        // and specular polished stone crowns (roughness 0.36..0.52) vs matte crevices (0.94)!
-        const rows = 8;
-        const cols = 7;
-        const warp = (fbmTileable(u, v, 5, 2) - 0.5) * 0.032;
-        const wu = (u + warp + 1) % 1;
-        const wv = (v + warp * 0.85 + 1) % 1;
-        const row = Math.floor(wv * rows);
-        const ry = (wv * rows) % 1;
-        const rowShift = (row % 2) * 0.5 + (hash2(row, 17) - 0.5) * 0.28;
-        const shiftedU = (wu * cols + rowShift + cols) % cols;
-        const col = Math.floor(shiftedU);
-        const rx = shiftedU % 1;
+        // VILLAGE: Hand-Painted Untitled-Goose-Game × Studio Ghibli Cotswold Limestone-Gravel Country Lane!
+        // ZERO repeating brick-tile grid! Warm compacted honey-cream gravel, subtle sun-worn double cart tracks,
+        // scattered organic mossy limestone edge pebbles, and soft wildflower-clover verges!
+        const macro = fbmTileable(u, v, 3, 3);
+        const midGrain = fbmTileable(u, v, 11, 3);
+        const fineGravel = fbmTileable(u, v, 34, 2);
+        const microSpeck = hash2(x, y);
 
-        const bx = Math.max(0, Math.abs(rx - 0.5) - 0.395);
-        const by = Math.max(0, Math.abs(ry - 0.5) - 0.39);
-        const cornerDist = Math.hypot(bx, by);
-        const bevelWidth = 0.082;
-        const stoneMask = cornerDist < bevelWidth ? 1 - Math.pow(cornerDist / bevelWidth, 1.65) : 0.0;
+        // Organic double cart/wheel tracks gently meandering down the lane
+        const sway = Math.sin(v * Math.PI * 2.0) * 0.018 + (macro - 0.5) * 0.03;
+        const dTrackL = Math.abs(u - (0.31 + sway));
+        const dTrackR = Math.abs(u - (0.69 + sway));
+        const wheelTrack = Math.exp(-dTrackL * dTrackL * 78) + Math.exp(-dTrackR * dTrackR * 78);
 
-        const grain = fbmTileable(u, v, 18, 3);
-        const microChip = fbmTileable(u, v, 42, 2);
-        const macroWarm = fbmTileable(u, v, 3, 2);
-        const jitter = hash2(col, row);
-        const jitter2 = hash2(col + 31, row + 13);
+        // Soft mossy-clover & sun-baked pebble shoulder transition along outer 18% of lane
+        const edgeDist = Math.abs(u - 0.5) * 2.0; // 0 center -> 1 outer edge
+        const vergeProx = Math.pow(Math.max(0, edgeDist - 0.72) / 0.28, 1.45);
+        const mossPatch = vergeProx * smoothstepVal(0.40, 0.76, midGrain);
+        const isPebble = microSpeck > 0.972 ? (microSpeck - 0.972) / 0.028 : 0.0;
 
-        // Sun-worn smooth wheel-track polish along inner racing grooves + dusty/mossy outer curb shoulder!
-        const laneWear = Math.exp(-Math.pow((Math.abs(u - 0.5) - 0.19) / 0.16, 2));
-        const curbProx = Math.pow(Math.max(0, Math.abs(u - 0.5) * 2.0 - 0.78) / 0.22, 1.6);
-        const mossCrevice = curbProx * (1.0 - stoneMask) * smoothstepVal(0.42, 0.78, grain);
+        // Soft organic rounded Cotswold stepping flagstones subtly peeking along outer shoulders ONLY (zero grid!)
+        const organicFlag = smoothstepVal(0.62, 0.84, fbmTileable(u * 1.4, v * 1.8, 7, 2)) * (0.28 + vergeProx * 0.55);
 
-        // Balanced tactile flagstone relief (crisp raking bevels up close, clean & calm in the distance!)
-        const stoneCrown = stoneMask * (0.30 + (jitter - 0.5) * 0.07);
-        const hv = Math.min(1.0, Math.max(0.08, 0.42 + stoneCrown + grain * 0.14 + microChip * 0.06));
+        // Tactile natural gravel heightfield (subtle pebble relief + gentle depressed wheel ruts)
+        const hv = Math.min(
+          1.0,
+          Math.max(0.06, 0.48 + (macro - 0.5) * 0.14 + (midGrain - 0.5) * 0.18 + (fineGravel - 0.5) * 0.16 - wheelTrack * 0.10 + organicFlag * 0.12 + isPebble * 0.22),
+        );
         h[y * S + x] = hv;
 
-        // Warm Cotswold honey-cream / travertine stones with soft warm sandy mortar (ZERO harsh black grid lines!)
-        const mortarR = 166;
-        const mortarG = 152;
-        const mortarB = 128;
-        const warmShift = (jitter - 0.5) * 16 + (macroWarm - 0.5) * 13;
-        const peachAccent = jitter2 > 0.78 ? 8 : jitter2 < 0.22 ? -6 : 0;
-        const stoneR = 200 + warmShift + peachAccent + grain * 10 - microChip * 6;
-        const stoneG = 186 + warmShift * 0.88 + peachAccent * 0.4 + grain * 9 - microChip * 5;
-        const stoneB = 158 + warmShift * 0.68 - peachAccent * 0.3 + grain * 7 - microChip * 4;
+        // Warm sunlit Cotswold cream-ochre gravel palette (`#dfd1b6` sunlit center -> `#cbb896` worn cart ruts -> `#94a86c` mossy verges!)
+        let rCol = 214 + (macro - 0.5) * 18 + (midGrain - 0.5) * 14 + (fineGravel - 0.5) * 12;
+        let gCol = 199 + (macro - 0.5) * 16 + (midGrain - 0.5) * 13 + (fineGravel - 0.5) * 10;
+        let bCol = 168 + (macro - 0.5) * 13 + (midGrain - 0.5) * 11 + (fineGravel - 0.5) * 9;
 
-        let rCol = mortarR + (stoneR - mortarR) * stoneMask;
-        let gCol = mortarG + (stoneG - mortarG) * stoneMask;
-        let bCol = mortarB + (stoneB - mortarB) * stoneMask;
+        // Slightly deeper warm biscuit-ochre packed earth in the two subtle cart tracks
+        const trackMix = Math.min(0.45, wheelTrack * 0.36);
+        rCol = rCol * (1 - trackMix) + 188 * trackMix;
+        gCol = gCol * (1 - trackMix) + 168 * trackMix;
+        bCol = bCol * (1 - trackMix) + 134 * trackMix;
 
-        // Subtle mossy olive dust tucked cleanly into outer curb mortar joints!
-        rCol = rCol * (1 - mossCrevice * 0.42) + 96 * mossCrevice * 0.42;
-        gCol = gCol * (1 - mossCrevice * 0.42) + 132 * mossCrevice * 0.42;
-        bCol = bCol * (1 - mossCrevice * 0.42) + 78 * mossCrevice * 0.42;
+        // Soft pale limestone sheen on organic embedded stones & tiny sunlit pebbles
+        rCol += organicFlag * 12 + isPebble * 22;
+        gCol += organicFlag * 11 + isPebble * 20;
+        bCol += organicFlag * 8 + isPebble * 16;
 
-        // Gentle curb contact AO darkening at outer 8% + sunlit wheel-track warmth
-        const edgeAo = 1.0 - curbProx * 0.14;
-        const shade = shoulderDark * edgeAo * (0.95 + laneWear * 0.05);
+        // Painterly sage-clover moss hugging outer curb edges so road melts lovingly into meadow!
+        const mossMix = Math.min(0.68, mossPatch * 0.72);
+        rCol = rCol * (1 - mossMix) + 112 * mossMix;
+        gCol = gCol * (1 - mossMix) + 148 * mossMix;
+        bCol = bCol * (1 - mossMix) + 86 * mossMix;
+
+        // Subtle grounded curb edge AO
+        const edgeAo = 1.0 - vergeProx * 0.10;
+        const shade = shoulderDark * edgeAo;
         cImg.data[idx] = Math.min(255, Math.max(0, Math.round(rCol * shade)));
         cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gCol * shade)));
         cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bCol * shade)));
         cImg.data[idx + 3] = 255;
 
-        // Refined PBR roughness: sunlit satin stone crowns (0.46..0.64) catch gentle IBL glint vs matte mortar (0.92)!
-        const stoneRough = 0.62 - laneWear * 0.12 - (jitter - 0.5) * 0.07 + (1.0 - grain) * 0.10;
-        const finalRough = 0.92 * (1.0 - stoneMask) + stoneRough * stoneMask;
-        const rough = Math.round(Math.min(0.96, Math.max(0.42, finalRough)) * 255);
+        // Natural tactile roughness: matte sunlit gravel (0.76..0.90), slightly smoother worn limestone stones (0.52)
+        const roughVal = 0.86 - wheelTrack * 0.10 - organicFlag * 0.24 - isPebble * 0.16 + (1.0 - fineGravel) * 0.08;
+        const rough = Math.round(Math.min(0.96, Math.max(0.46, roughVal)) * 255);
         rImg.data[idx] = rough;
         rImg.data[idx + 1] = rough;
         rImg.data[idx + 2] = rough;
@@ -848,7 +843,26 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
   rctx.putImageData(rImg, 0, 0);
 
   // Paint crisp scattered fallen leaves on Autumn Farm & cherry petals on Sakura Sky!
-  if (themeId === 'sakura_sky') {
+  // Paint delicate scattered daisies, warm clover petals & tiny sandstone pebbles along Village lane verges!
+  if (themeId === 'village') {
+    for (let i = 0; i < 88; i++) {
+      const onLeft = i % 2 === 0;
+      const edgeFrac = hash2(i, 17.3) * 0.14;
+      const px = (onLeft ? edgeFrac : 1 - edgeFrac) * S;
+      const py = hash2(i, 43.1) * S;
+      if (i % 4 === 0) {
+        cctx.fillStyle = i % 8 === 0 ? 'rgba(255, 250, 234, 0.85)' : 'rgba(250, 218, 118, 0.82)';
+        cctx.beginPath();
+        cctx.arc(px, py, 3.0 + hash2(i, 3.3) * 2.2, 0, Math.PI * 2);
+        cctx.fill();
+      } else {
+        cctx.fillStyle = i % 3 === 0 ? 'rgba(132, 118, 96, 0.52)' : 'rgba(176, 162, 136, 0.55)';
+        cctx.beginPath();
+        cctx.ellipse(px, py, 4.2, 2.8, hash2(i, 9.1) * Math.PI, 0, Math.PI * 2);
+        cctx.fill();
+      }
+    }
+  } else if (themeId === 'sakura_sky') {
     for (let i = 0; i < 64; i++) {
       const px = hash2(i, 11) * (S - 24) + 12;
       const py = hash2(i, 29) * (S - 24) + 12;
@@ -868,7 +882,7 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
     }
   }
 
-  const normStrength = themeId === 'village' ? 1.95 : themeId === 'seaside_harbor' ? 2.6 : 2.15;
+  const normStrength = themeId === 'village' ? 1.75 : themeId === 'seaside_harbor' ? 2.6 : 2.15;
   const nc = heightToNormalCanvas(h, S, normStrength);
   const set: PbrTextureSet = {
     map: makeTex(cc, true, 1, 1, 12),
