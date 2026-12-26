@@ -634,31 +634,35 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
         rImg.data[idx + 2] = rough;
         rImg.data[idx + 3] = 255;
       } else if (themeId === 'snow_onsen') {
-        // Sparkling Groomed Alpine Snow + Glossy Carved Ski/Sled Ice Tracks!
+        // Sparkling Groomed Alpine Snow + Glossy Carved Sled Ice Tracks + Soft Fluffy Snow-Drift Verges!
         const n1 = fbmTileable(u, v, 10, 3);
+        const fineFrost = fbmTileable(u, v, 32, 2);
+        const edgeDistSnow = Math.abs(u - 0.5) * 2.0;
+        const driftWave = (fbmTileable(u * 2.0, v * 3.0, 5, 2) - 0.5) * 0.14;
+        const snowVerge = Math.pow(Math.max(0, edgeDistSnow + driftWave - 0.74) / 0.26, 1.3);
         const track1 = Math.exp(-Math.pow((u - 0.32) * 14, 2));
         const track2 = Math.exp(-Math.pow((u - 0.68) * 14, 2));
         const iceGroove = Math.max(track1, track2);
-        const sparkle = hash2(x, y) > 0.985 ? 1.0 : 0.0;
-        const hv = 0.68 + n1 * 0.28 - iceGroove * 0.36;
+        const sparkle = hash2(x, y) > 0.982 ? 1.0 : 0.0;
+        const hv = Math.min(1.0, 0.64 + n1 * 0.24 + fineFrost * 0.10 - iceGroove * 0.32 + snowVerge * 0.16);
         h[y * S + x] = hv;
 
-        const rCol = (206 + n1 * 34 - iceGroove * 26 + sparkle * 45) * shoulderDark;
-        const gCol = (224 + n1 * 26 - iceGroove * 10 + sparkle * 30) * shoulderDark;
-        const bCol = (242 + n1 * 12 + iceGroove * 10 + sparkle * 15) * shoulderDark;
+        const rCol = (210 + n1 * 30 - iceGroove * 28 + snowVerge * 22 + sparkle * 46) * shoulderDark;
+        const gCol = (228 + n1 * 22 - iceGroove * 10 + snowVerge * 18 + sparkle * 30) * shoulderDark;
+        const bCol = (246 + n1 * 10 + iceGroove * 12 + snowVerge * 10 + sparkle * 14) * shoulderDark;
         cImg.data[idx] = Math.min(255, Math.round(rCol));
         cImg.data[idx + 1] = Math.min(255, Math.round(gCol));
         cImg.data[idx + 2] = Math.min(255, Math.round(bCol));
         cImg.data[idx + 3] = 255;
 
-        // Ice tracks & crystals are glossy (low roughness = gleams in golden hour sun!)
-        const rough = sparkle > 0.5 ? 25 : Math.round((0.58 - iceGroove * 0.42 + (1 - n1) * 0.25) * 255);
-        rImg.data[idx] = Math.max(20, rough);
-        rImg.data[idx + 1] = Math.max(20, rough);
-        rImg.data[idx + 2] = Math.max(20, rough);
+        // Crisp glossy ice tracks (`0.16`) + glittering snow crystals (`0.10`) vs powdery matte snow shoulders (`0.78`)!
+        const rough = sparkle > 0.5 ? 24 : Math.round(Math.min(0.86, Math.max(0.16, 0.54 - iceGroove * 0.38 + snowVerge * 0.24 + (1 - n1) * 0.18)) * 255);
+        rImg.data[idx] = rough;
+        rImg.data[idx + 1] = rough;
+        rImg.data[idx + 2] = rough;
         rImg.data[idx + 3] = 255;
       } else if (themeId === 'sakura_sky') {
-        // Polished Beveled Cloud-Marble Tiles + Soft Rose Grout + Crisp Sakura Petals!
+        // Polished Beveled Cloud-Marble Tiles + Soft Pearl-Rose Grout + Dreamy Sakura Petals!
         const cols = 10;
         const rows = 5;
         const tx = (u * cols) % 1;
@@ -667,71 +671,100 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
         const grout = bevel < 0.055 ? bevel / 0.055 : 1.0;
         const vein = fbmTileable(u, v, 8, 3);
         const tileId = hash2(Math.floor(u * cols), Math.floor(v * rows));
-        const hv = (0.75 + vein * 0.16) * (0.2 + grout * 0.8);
+        const hv = (0.76 + vein * 0.16) * (0.24 + grout * 0.76);
         h[y * S + x] = hv;
 
-        const rCol = (232 + tileId * 16 - (1 - grout) * 44) * shoulderDark;
-        const gCol = (214 + tileId * 14 - (1 - grout) * 52) * shoulderDark;
-        const bCol = (220 + tileId * 14 - (1 - grout) * 44) * shoulderDark;
+        const rCol = (238 + tileId * 14 - (1 - grout) * 38) * shoulderDark;
+        const gCol = (220 + tileId * 12 - (1 - grout) * 48) * shoulderDark;
+        const bCol = (226 + tileId * 12 - (1 - grout) * 38) * shoulderDark;
         cImg.data[idx] = Math.min(255, Math.round(rCol));
         cImg.data[idx + 1] = Math.min(255, Math.round(gCol));
         cImg.data[idx + 2] = Math.min(255, Math.round(bCol));
         cImg.data[idx + 3] = 255;
 
-        // Smooth polished marble stone tops (`0.26`) vs matte grout (`0.9`)!
-        const rough = Math.round((0.26 + (1 - grout) * 0.68 + vein * 0.12) * 255);
+        // Luminous polished cloud-marble tops (`0.24`) vs soft matte rose grout (`0.88`)!
+        const rough = Math.round((0.24 + (1 - grout) * 0.64 + vein * 0.12) * 255);
         rImg.data[idx] = rough;
         rImg.data[idx + 1] = rough;
         rImg.data[idx + 2] = rough;
         rImg.data[idx + 3] = 255;
       } else if (themeId === 'desert_canyon') {
-        // Sculpted Wind-Rippled Terracotta Sandstone + Canyon Grit!
-        const ripple = Math.sin(v * Math.PI * 22 + Math.sin(u * Math.PI * 4) * 1.4 + fbmTileable(u, v, 8, 2) * 2.5) * 0.5 + 0.5;
-        const grit = fbmTileable(u, v, 20, 3);
-        const hv = ripple * 0.62 + grit * 0.38;
+        // Hand-Painted Sun-Baked Terracotta Canyon Track + Wind-Carved Sandstone Ripples + Wavy Desert Sand Verges!
+        const macroD = fbmTileable(u, v, 4, 3);
+        const ripple = Math.sin(v * Math.PI * 18 + Math.sin(u * Math.PI * 4) * 1.4 + fbmTileable(u, v, 8, 2) * 2.5) * 0.5 + 0.5;
+        const grit = fbmTileable(u, v, 24, 3);
+        const swayD = Math.sin(v * Math.PI * 2.0) * 0.018;
+        const wagonD = Math.exp(-Math.pow((u - (0.31 + swayD)) * 11, 2)) + Math.exp(-Math.pow((u - (0.69 + swayD)) * 11, 2));
+        const edgeDistD = Math.abs(u - 0.5) * 2.0;
+        const sandWave = (fbmTileable(u * 2.0, v * 3.0, 5, 2) - 0.5) * 0.14;
+        const sandVerge = Math.pow(Math.max(0, edgeDistD + sandWave - 0.72) / 0.28, 1.25);
+        const hv = Math.min(1.0, Math.max(0.08, ripple * 0.48 + grit * 0.34 + macroD * 0.18 - wagonD * 0.14 + sandVerge * 0.12));
         h[y * S + x] = hv;
 
-        cImg.data[idx] = Math.min(255, Math.round((186 + hv * 48) * shoulderDark));
-        cImg.data[idx + 1] = Math.min(255, Math.round((118 + hv * 38) * shoulderDark));
-        cImg.data[idx + 2] = Math.min(255, Math.round((72 + hv * 28) * shoulderDark));
+        let rCol = (196 + hv * 42 - wagonD * 18);
+        let gCol = (132 + hv * 32 - wagonD * 16);
+        let bCol = (82 + hv * 22 - wagonD * 12);
+        // Sun-bleached golden-apricot sand drifts softening the outer canyon verge!
+        rCol = rCol * (1 - sandVerge * 0.52) + 226 * (sandVerge * 0.52);
+        gCol = gCol * (1 - sandVerge * 0.52) + 174 * (sandVerge * 0.52);
+        bCol = bCol * (1 - sandVerge * 0.52) + 116 * (sandVerge * 0.52);
+
+        cImg.data[idx] = Math.min(255, Math.round(rCol * shoulderDark));
+        cImg.data[idx + 1] = Math.min(255, Math.round(gCol * shoulderDark));
+        cImg.data[idx + 2] = Math.min(255, Math.round(bCol * shoulderDark));
         cImg.data[idx + 3] = 255;
 
-        const rough = Math.round((0.68 + (1 - hv) * 0.28) * 255);
+        const rough = Math.round(Math.min(0.95, Math.max(0.56, 0.72 + (1 - hv) * 0.22 - wagonD * 0.10)) * 255);
         rImg.data[idx] = rough;
         rImg.data[idx + 1] = rough;
         rImg.data[idx + 2] = rough;
         rImg.data[idx + 3] = 255;
       } else if (themeId === 'autumn_farm') {
-        // Rich Harvest Dirt Country Road with Twin Wagon Ruts + Crisp Textured Pebbles!
+        // Studio Ghibli Harvest Country Lane: Warm Russet Packed Earth + Twin Wagon Tracks + Wavy Golden-Moss & Leaf Verges!
+        const macroA = fbmTileable(u, v, 3, 3);
         const n = fbmTileable(u, v, 14, 3);
-        const rut1 = Math.exp(-Math.pow((u - 0.28) * 10, 2));
-        const rut2 = Math.exp(-Math.pow((u - 0.72) * 10, 2));
+        const fineA = fbmTileable(u, v, 34, 2);
+        const swayA = Math.sin(v * Math.PI * 2.0) * 0.018 + (macroA - 0.5) * 0.03;
+        const rut1 = Math.exp(-Math.pow((u - (0.30 + swayA)) * 10, 2));
+        const rut2 = Math.exp(-Math.pow((u - (0.70 + swayA)) * 10, 2));
         const rut = Math.max(rut1, rut2);
-        const hv = 0.62 + n * 0.38 - rut * 0.32;
+        const edgeDistA = Math.abs(u - 0.5) * 2.0;
+        const edgeWaveA = (fbmTileable(u * 2.0, v * 3.0, 5, 2) - 0.5) * 0.14 + Math.sin(v * Math.PI * 6.0) * 0.035;
+        const vergeA = Math.pow(Math.max(0, edgeDistA + edgeWaveA - 0.72) / 0.28, 1.25);
+        const mossA = Math.min(0.86, vergeA * (0.65 + n * 0.6));
+        const hv = Math.min(1.0, Math.max(0.08, 0.54 + (macroA - 0.5) * 0.16 + n * 0.24 + fineA * 0.14 - rut * 0.22));
         h[y * S + x] = hv;
 
-        cImg.data[idx] = Math.min(255, Math.round((178 + n * 44 - rut * 28) * shoulderDark));
-        cImg.data[idx + 1] = Math.min(255, Math.round((134 + n * 34 - rut * 26) * shoulderDark));
-        cImg.data[idx + 2] = Math.min(255, Math.round((84 + n * 24 - rut * 22) * shoulderDark));
+        let rCol = 186 + (macroA - 0.5) * 20 + n * 28 - rut * 26;
+        let gCol = 140 + (macroA - 0.5) * 16 + n * 22 - rut * 22;
+        let bCol = 88 + (macroA - 0.5) * 12 + n * 16 - rut * 18;
+        // Blend warm autumn golden-moss clover naturally into the wavy outer verges!
+        rCol = rCol * (1 - mossA) + 148 * mossA;
+        gCol = gCol * (1 - mossA) + 132 * mossA;
+        bCol = bCol * (1 - mossA) + 66 * mossA;
+
+        cImg.data[idx] = Math.min(255, Math.max(0, Math.round(rCol * shoulderDark)));
+        cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gCol * shoulderDark)));
+        cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bCol * shoulderDark)));
         cImg.data[idx + 3] = 255;
 
-        const rough = Math.round((0.76 - rut * 0.24 + (1 - n) * 0.2) * 255);
+        const rough = Math.round(Math.min(0.95, Math.max(0.52, 0.78 - rut * 0.22 + (1 - n) * 0.16)) * 255);
         rImg.data[idx] = rough;
         rImg.data[idx + 1] = rough;
         rImg.data[idx + 2] = rough;
         rImg.data[idx + 3] = 255;
       } else if (themeId === 'akina_pass') {
-        // Real Mount Haruna Touge Weathered Mountain Asphalt + Crisp Double Yellow Center Line + White Edge Lines!
+        // Real Mount Haruna Touge Weathered Mountain Asphalt + Crisp Double Yellow Center Line + Damp Concrete Gutter Sheen!
         const grit = fbmTileable(u, v, 26, 3);
         const macro = fbmTileable(u, v, 6, 2);
         const wheelWear = Math.exp(-Math.pow((Math.abs(u - 0.5) - 0.2) / 0.14, 2));
         const hv = 0.48 + grit * 0.34 + macro * 0.14 - wheelWear * 0.08;
         h[y * S + x] = hv;
 
-        const baseShade = (88 + grit * 26 + macro * 14 - wheelWear * 12) * shoulderDark;
+        const baseShade = (90 + grit * 26 + macro * 14 - wheelWear * 12) * shoulderDark;
         let rCol = baseShade * 0.96;
         let gCol = baseShade * 1.0;
-        let bCol = baseShade * 1.07;
+        let bCol = baseShade * 1.08;
 
         // Twin Japanese mountain-pass yellow center lines (solid double yellow!)
         const distCenter = Math.abs(u - 0.5);
@@ -743,19 +776,19 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
 
         if (onYellowLine) {
           const paintWear = 0.88 + grit * 0.12;
-          rCol = 236 * paintWear;
-          gCol = 186 * paintWear;
+          rCol = 240 * paintWear;
+          gCol = 190 * paintWear;
           bCol = 62 * paintWear;
         } else if (onWhiteEdge) {
           const paintWear = 0.88 + grit * 0.12;
-          rCol = 232 * paintWear;
-          gCol = 234 * paintWear;
-          bCol = 230 * paintWear;
+          rCol = 236 * paintWear;
+          gCol = 238 * paintWear;
+          bCol = 234 * paintWear;
         } else if (onGutter) {
-          const slab = 128 + grit * 22;
-          rCol = slab * 0.98;
+          const slab = 132 + grit * 22;
+          rCol = slab * 0.96;
           gCol = slab * 0.99;
-          bCol = slab * 0.96;
+          bCol = slab * 1.02;
         }
 
         cImg.data[idx] = Math.min(255, Math.max(0, Math.round(rCol)));
@@ -763,7 +796,8 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
         cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bCol)));
         cImg.data[idx + 3] = 255;
 
-        const rough = Math.round((onYellowLine || onWhiteEdge ? 0.58 : 0.72 + (1 - grit) * 0.18 - wheelWear * 0.14) * 255);
+        // Subtle mountain-mist damp sheen in drainage gutters (`0.38`) & tire-worn racing line (`0.54`)!
+        const rough = Math.round((onGutter ? 0.38 + grit * 0.16 : onYellowLine || onWhiteEdge ? 0.54 : 0.70 + (1 - grit) * 0.18 - wheelWear * 0.16) * 255);
         rImg.data[idx] = rough;
         rImg.data[idx + 1] = rough;
         rImg.data[idx + 2] = rough;
@@ -900,11 +934,11 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
   const hit = biomeGroundCache.get(themeId);
   if (hit) return hit;
 
-  // Autumn Farm & Akina Pass use dark loamy soil; Village uses a LUSH VELVETY MOSS-CLOVER MEADOW CARPET
-  // underneath its 3D grass blades so the countryside reads as a soft healing green blanket (ZERO sparse rice-paddy mud look!)
-  const isRichSoil = themeId === 'autumn_farm' || themeId === 'akina_pass';
-  const isVelvetMeadow = themeId === 'village';
-  const S = isRichSoil || isVelvetMeadow ? 512 : 256;
+  // ALL grass-covered countryside/mountain biomes use lush velvety moss-clover carpets beneath 3D grass blades
+  // (Village: emerald clover, Autumn Farm: warm golden-olive moss, Akina Pass: deep cedar-forest moss) — ZERO bare mud rice-paddy look!
+  const isVelvetMeadow = themeId === 'village' || themeId === 'autumn_farm' || themeId === 'akina_pass';
+  const isRichSoil = false;
+  const S = isVelvetMeadow ? 512 : 256;
   const cc = document.createElement('canvas');
   cc.width = S;
   cc.height = S;
@@ -929,17 +963,32 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
       const idx = (y * S + x) * 4;
 
       if (isVelvetMeadow) {
-        // Lush Ghibli × Untitled-Goose-Game Velvety Moss-Clover Meadow Carpet beneath swaying 3D grass blades!
+        // Lush Ghibli Velvety Moss-Clover Carpet tailored per grass biome beneath swaying 3D grass blades!
         const macro = fbmTileable(u, v, 4, 3);
         const tuft = fbmTileable(u, v, 16, 3);
         const micro = fbmTileable(u, v, 38, 2);
         const hv = Math.min(1.0, macro * 0.35 + tuft * 0.42 + micro * 0.23);
         h[y * S + x] = hv;
 
-        // Deep emerald-moss troughs (`#4e8042`) -> warm sunlit clover carpet (`#76aa52`) — soft, rich & healing!
-        const rM = 74 + macro * 32 + tuft * 18 + micro * 8;
-        const gM = 124 + macro * 34 + tuft * 22 + micro * 10;
-        const bM = 62 + macro * 14 + tuft * 10 + micro * 6;
+        let rM: number;
+        let gM: number;
+        let bM: number;
+        if (themeId === 'autumn_farm') {
+          // Warm sun-dappled autumn orchard golden-olive moss carpet (`#7a6b38` -> `#a88e4a`)
+          rM = 114 + macro * 42 + tuft * 22 + micro * 10;
+          gM = 104 + macro * 34 + tuft * 18 + micro * 8;
+          bM = 52 + macro * 14 + tuft * 10 + micro * 6;
+        } else if (themeId === 'akina_pass') {
+          // Deep Japanese Mt. Haruna cedar-forest moss carpet (`#3c623d` -> `#5a8450`)
+          rM = 54 + macro * 26 + tuft * 16 + micro * 8;
+          gM = 92 + macro * 32 + tuft * 20 + micro * 10;
+          bM = 56 + macro * 16 + tuft * 10 + micro * 6;
+        } else {
+          // Village: Deep emerald-moss troughs (`#4e8042`) -> warm sunlit clover carpet (`#76aa52`)
+          rM = 74 + macro * 32 + tuft * 18 + micro * 8;
+          gM = 124 + macro * 34 + tuft * 22 + micro * 10;
+          bM = 62 + macro * 14 + tuft * 10 + micro * 6;
+        }
         cImg.data[idx] = Math.min(255, Math.round(rM));
         cImg.data[idx + 1] = Math.min(255, Math.round(gM));
         cImg.data[idx + 2] = Math.min(255, Math.round(bM));

@@ -892,7 +892,7 @@ function createSculptedCanopyCluster(
   return mesh;
 }
 
-/** Sculpted Ridged-Multifractal Mountain Range / Coastal Headland / Terraced Desert Mesa with Slope-Based Rock Stratification! */
+/** Painterly Studio Ghibli Watercolor Mountain Range / Smooth Rolling Hills / Terraced Desert Mesa! */
 function createRidgedMountain(
   radius: number,
   height: number,
@@ -903,14 +903,13 @@ function createRidgedMountain(
   mesa = false,
 ): THREE.Mesh {
   const geo = mesa
-    ? new THREE.CylinderGeometry(radius * 0.52, radius, height, 24, 8, false)
-    : new THREE.SphereGeometry(radius, 26, 14, 0, Math.PI * 2, 0, Math.PI * 0.56);
+    ? new THREE.CylinderGeometry(radius * 0.52, radius, height, 28, 10, false)
+    : new THREE.SphereGeometry(radius, 30, 16, 0, Math.PI * 2, 0, Math.PI * 0.56);
   const pos = geo.attributes.position;
-  const cBase = new THREE.Color(baseHex).multiplyScalar(0.84);
+  const cBase = new THREE.Color(baseHex).multiplyScalar(0.90);
   const cMid = new THREE.Color(midHex);
-  const cPeak = new THREE.Color(peakHex).lerp(new THREE.Color(0xf6ecd0), 0.18);
-  const cCliff = cMid.clone().lerp(new THREE.Color(0x6c655c), 0.64);
-  const cCoolShadow = new THREE.Color(0x527a96);
+  const cPeak = new THREE.Color(peakHex).lerp(new THREE.Color(0xfcf4dc), 0.16);
+  const cCoolShadow = new THREE.Color(0x6494b8);
   const tmp = new THREE.Color();
 
   for (let i = 0; i < pos.count; i++) {
@@ -920,29 +919,30 @@ function createRidgedMountain(
     if (!mesa) {
       const ny = Math.max(0, y / radius);
       const ang = Math.atan2(z, x);
-      // Ridged multifractal fold creases (1 - |sin|) create crisp sculpted alpine mountain ridges!
-      const ridgeA = 1.0 - Math.abs(Math.sin(ang * 2.0 + seed));
-      const ridgeB = 1.0 - Math.abs(Math.sin(ang * 3.0 - seed * 1.4 + ny * 1.6));
-      const ridgeC = Math.sin(ang * 5.0 + ny * 3.4 + seed) * 0.08;
-      const radialFold = 0.86 + ridgeA * 0.34 + ridgeB * 0.18 + ridgeC;
-      const shoulder = Math.pow(Math.sin(ny * Math.PI * 0.5), 1.12);
-      x *= radialFold * (1.14 - ny * 0.28);
-      z *= radialFold * (0.94 - ny * 0.24);
-      y = shoulder * height * (0.78 + ridgeA * 0.24 + ridgeB * 0.14) - height * 0.12;
+      // Smooth sweeping Miyazaki watercolor mountain ridges — gracefully tapered peaks (zero bulbous jelly-bean domes, zero clay wrinkles!)
+      const swellA = Math.cos(ang * 2.0 + seed) * 0.5 + 0.5;
+      const swellB = Math.cos(ang * 3.0 - seed * 1.3 + ny * 0.85) * 0.5 + 0.5;
+      const gentleRipple = Math.sin(ang * 4.0 + seed * 0.7) * 0.04;
+      const radialFold = 0.90 + swellA * 0.24 + swellB * 0.10 + gentleRipple;
+      const peakTaper = 1.0 - Math.pow(ny, 1.28) * 0.48;
+      const shoulder = Math.pow(Math.sin(ny * Math.PI * 0.5), 1.24);
+      x *= radialFold * (1.22 * peakTaper);
+      z *= radialFold * (1.06 * peakTaper);
+      y = shoulder * height * (0.82 + swellA * 0.18 + swellB * 0.08) - height * 0.12;
       pos.setXYZ(i, x, y, z);
     } else {
       const t = THREE.MathUtils.clamp((y + height * 0.5) / height, 0, 1);
       const ang = Math.atan2(z, x);
-      // Horizontal sedimentary canyon steps (terraced sandstone mesa strata!)
-      const step = Math.sin(t * Math.PI * 6.0) * 0.065;
-      const canyon = (1.0 - Math.abs(Math.sin(ang * 3.0 + seed))) * 0.22 + Math.cos(ang * 5.0 - seed) * 0.09;
+      // Clean horizontal sedimentary canyon steps (terraced sandstone mesa strata!)
+      const step = Math.sin(t * Math.PI * 6.0) * 0.048;
+      const canyon = (Math.cos(ang * 3.0 + seed) * 0.5 + 0.5) * 0.18 + Math.cos(ang * 5.0 - seed) * 0.05;
       x *= 1.0 + canyon * (1.0 - t * 0.35) + step;
       z *= 1.0 + canyon * (1.0 - t * 0.35) + step;
       pos.setXYZ(i, x, y, z);
     }
   }
 
-  // Compute crisp face normals BEFORE slope-based cliff/meadow/snow vertex coloring!
+  // Smooth painterly gouache vertex shading: misty cool valley -> sunlit pastel ridge!
   geo.computeVertexNormals();
   const norm = geo.attributes.normal;
   const colArr = new Float32Array(pos.count * 3);
@@ -954,19 +954,15 @@ function createRidgedMountain(
     const t = mesa
       ? THREE.MathUtils.clamp((py + height * 0.5) / height, 0, 1)
       : THREE.MathUtils.clamp((py + height * 0.12) / height, 0, 1);
-    if (t < 0.42) tmp.copy(cBase).lerp(cMid, t / 0.42);
-    else tmp.copy(cMid).lerp(cPeak, (t - 0.42) / 0.58);
+    if (t < 0.44) tmp.copy(cBase).lerp(cMid, t / 0.44);
+    else tmp.copy(cMid).lerp(cPeak, (t - 0.44) / 0.56);
 
-    // Expose steeper cliff rock strata on vertical slopes + warm sunlit ridge / cool azure-valley painter's contrast!
-    if (!mesa && ny < 0.72 && t > 0.15 && t < 0.90) {
-      const steep = THREE.MathUtils.clamp((0.72 - ny) / 0.38, 0, 1);
-      tmp.lerp(cCliff, steep * 0.58);
-    }
-    const sunDot = nx * 0.78 + ny * 0.45 - nz * 0.42;
+    // Painterly directional sunlight wash: warm honey crest vs clear cerulean-mist shadow slope!
+    const sunDot = nx * 0.76 + ny * 0.48 - nz * 0.42;
     if (sunDot > 0) {
-      tmp.lerp(new THREE.Color(0xfff2cf), sunDot * 0.18);
+      tmp.lerp(new THREE.Color(0xfff5d8), sunDot * 0.16);
     } else {
-      tmp.lerp(cCoolShadow, Math.min(0.32, -sunDot * 0.28));
+      tmp.lerp(cCoolShadow, Math.min(0.26, -sunDot * 0.24));
     }
 
     colArr[i * 3] = tmp.r;
@@ -974,17 +970,16 @@ function createRidgedMountain(
     colArr[i * 3 + 2] = tmp.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
-  const stoneSet = getWeatheredStonePbr();
+  const stoneSet = mesa ? getWeatheredStonePbr() : null;
   return new THREE.Mesh(
     geo,
     new THREE.MeshStandardMaterial({
       vertexColors: true,
-      normalMap: stoneSet.normalMap,
-      normalScale: new THREE.Vector2(0.58, 0.58),
-      roughnessMap: stoneSet.roughnessMap,
+      normalMap: stoneSet ? stoneSet.normalMap : null,
+      normalScale: stoneSet ? new THREE.Vector2(0.22, 0.22) : undefined,
       roughness: 0.96,
       metalness: 0.0,
-      envMapIntensity: 0.42,
+      envMapIntensity: 0.34,
     }),
   );
 }
@@ -3254,6 +3249,22 @@ export function buildRaceTrack(
       );
       root.add(mMesh);
     }
+    // Far Layer-3 Atmospheric Watercolor Horizon Silhouettes (matching Village's 3-plane Miyazaki depth!)
+    const farBase =
+      themeId === 'snow_onsen' ? 0x8eb8dc : themeId === 'desert_canyon' ? 0xc89a86 : 0x989eb8;
+    const farMid =
+      themeId === 'snow_onsen' ? 0xb4d6f0 : themeId === 'desert_canyon' ? 0xdfb296 : 0xbcb0c4;
+    const farPeak =
+      themeId === 'snow_onsen' ? 0xe4f2fc : themeId === 'desert_canyon' ? 0xf2cfa8 : 0xdec8b8;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + 0.18;
+      const mH = themeId === 'snow_onsen' ? 128 + (i % 3) * 22 : 84 + (i % 4) * 18;
+      const mR = 80 + (i % 3) * 18;
+      const dist = Math.max(555, trackOuterR + mR * 1.9 + 100) + (i % 2) * 38;
+      const farMesh = createRidgedMountain(mR, mH, farBase, farMid, farPeak, i * 2.9 + 0.8, false);
+      farMesh.position.set(worldCx + Math.cos(a) * dist, -6.0, worldCz + Math.sin(a) * dist);
+      root.add(farMesh);
+    }
   }
 
   const groundY =
@@ -3272,7 +3283,8 @@ export function buildRaceTrack(
   const groundCamUniform = { value: new THREE.Vector3(0, 5, 0) };
   const grassCenterUniform = { value: new THREE.Vector2(0, 0) };
   const grassFadeRangeUniform = { value: new THREE.Vector2(54, 78) };
-  const isRichSoilBiome = themeId === 'autumn_farm';
+  // All grass biomes now use velvety moss-clover carpets beneath 3D grass (zero bare dark-brown mud!)
+  const isRichSoilBiome = false;
   const distantMeadowRgb =
     themeId === 'autumn_farm'
       ? new THREE.Color(0xc29c5a)
@@ -3835,8 +3847,52 @@ export function buildRaceTrack(
       envMapIntensity: pbr ? 0.82 : 0.68,
       side: THREE.DoubleSide,
     });
-    // Ghibli Komorebi (木漏れ日) Live Swaying Dappled Tree-Leaf Shadows dancing across Village's warm honey-wheat lane!
-    if (themeId === 'village' && pbr && !striped && !dashed && openOnSide === undefined) {
+    // 7-Biome Live Animated Painterly Road Shader:
+    // Ghibli Komorebi dappled tree shadows (Village / Autumn Farm / Akina Pass),
+    // sparkling frost glints (Snow Onsen), drifting blossom pools (Sakura Sky),
+    // sunlit palm/sea shimmer (Seaside Harbor), and canyon-rim shadow bands (Desert Canyon)!
+    if (pbr && !striped && !dashed && openOnSide === undefined) {
+      const roadFxMode =
+        themeId === 'snow_onsen'
+          ? 1
+          : themeId === 'sakura_sky'
+            ? 2
+            : themeId === 'seaside_harbor'
+              ? 3
+              : themeId === 'desert_canyon'
+                ? 4
+                : themeId === 'autumn_farm'
+                  ? 5
+                  : themeId === 'akina_pass'
+                    ? 6
+                    : 0; // village
+      const shadePalette: Record<number, [string, string]> = {
+        0: ['vec3(0.76, 0.83, 0.94)', 'vec3(1.06, 1.03, 0.95)'], // village honey sun vs cerulean tree shade
+        1: ['vec3(0.76, 0.86, 0.98)', 'vec3(1.06, 1.05, 1.02)'], // snow_onsen icy sapphire drift shade vs warm sun
+        2: ['vec3(0.84, 0.82, 0.96)', 'vec3(1.07, 1.01, 0.98)'], // sakura_sky dreamy lavender-rose blossom dapple
+        3: ['vec3(0.80, 0.88, 0.96)', 'vec3(1.07, 1.04, 0.96)'], // seaside_harbor coastal palm & sea-glow deck
+        4: ['vec3(0.76, 0.78, 0.92)', 'vec3(1.08, 1.02, 0.91)'], // desert_canyon terracotta sun vs indigo mesa shade
+        5: ['vec3(0.77, 0.78, 0.92)', 'vec3(1.09, 1.02, 0.90)'], // autumn_farm golden maple Komorebi
+        6: ['vec3(0.74, 0.81, 0.92)', 'vec3(1.07, 1.02, 0.94)'], // akina_pass Mt. Haruna cedar canopy dapple
+      };
+      const [shadeRgb, sunRgb] = shadePalette[roadFxMode];
+      const scaleK = roadFxMode === 4 ? '0.095' : roadFxMode === 3 ? '0.13' : '0.16';
+      const extraSparkle =
+        roadFxMode === 1
+          ? `
+            float glintCell = fract(sin(dot(floor(kp * 5.2), vec2(127.1, 311.7))) * 43758.5453);
+            float glintWave = sin(uKomorebiTime * 2.8 + glintCell * 62.8 + kp.x * 1.4 - kp.y * 1.1);
+            float snowSparkle = step(0.955, glintCell) * smoothstep(0.68, 0.98, glintWave) * shadeMask;
+            gl_FragColor.rgb += vec3(0.32, 0.40, 0.50) * snowSparkle;`
+          : roadFxMode === 3
+            ? `
+            float seaGlint = smoothstep(0.72, 0.99, sin(kp.x * 0.9 + uKomorebiTime * 2.1) * cos(kp.y * 0.85 - uKomorebiTime * 1.7));
+            gl_FragColor.rgb += vec3(0.06, 0.09, 0.10) * seaGlint * shadeMask;`
+            : roadFxMode === 2
+              ? `
+            float petalGlow = smoothstep(0.42, 0.92, sin(kp.x * 0.45 + uKomorebiTime * 0.9) * cos(kp.y * 0.42 - uKomorebiTime * 0.75));
+            gl_FragColor.rgb += vec3(0.05, 0.02, 0.04) * petalGlow * shadeMask;`
+              : '';
       roadMat.onBeforeCompile = (shader) => {
         shader.uniforms.uKomorebiTime = cloudShadowUniform;
         shader.vertexShader = shader.vertexShader
@@ -3862,19 +3918,15 @@ export function buildRaceTrack(
             `vec2 kp = vLaneWorldPos.xz;
             float swayX = sin(uKomorebiTime * 0.95 + kp.y * 0.14) * 0.42;
             float swayZ = cos(uKomorebiTime * 0.82 + kp.x * 0.12) * 0.36;
-            vec2 kUv = (kp + vec2(swayX, swayZ)) * 0.16;
-            // Broad overhead canopy shadows + fine fluttering sunlit leaf holes (Komorebi!)
+            vec2 kUv = (kp + vec2(swayX, swayZ)) * ${scaleK};
             float canopy = sin(kUv.x * 1.2 + cos(kUv.y * 1.1) * 1.3) * 0.5 + cos(kUv.y * 1.35 - sin(kUv.x * 0.95)) * 0.5;
             float leafDapple = sin(kp.x * 0.65 + swayX * 1.8) * cos(kp.y * 0.62 - swayZ * 1.6);
             float shadeMask = smoothstep(-0.22, 0.52, canopy + leafDapple * 0.28);
-            // Crisp cool cerulean-olive dappled tree shade vs warm sunlit honey pools!
-            vec3 shadeCol = vec3(0.76, 0.83, 0.94);
-            vec3 sunCol = vec3(1.06, 1.03, 0.95);
-            gl_FragColor.rgb *= mix(shadeCol, sunCol, shadeMask);
+            gl_FragColor.rgb *= mix(${shadeRgb}, ${sunRgb}, shadeMask);${extraSparkle}
             #include <dithering_fragment>`,
           );
       };
-      roadMat.customProgramCacheKey = () => 'goose_village_komorebi_lane_v1';
+      roadMat.customProgramCacheKey = () => `goose_biome_road_fx_v2_${roadFxMode}`;
     }
     const mesh = new THREE.Mesh(geo, roadMat);
     mesh.receiveShadow = true;
@@ -3965,9 +4017,10 @@ export function buildRaceTrack(
   const roadPbr = getBiomeRoadPbr(themeId);
   const stoneCurbPbr = getWeatheredStonePbr();
   buildRibbon(-halfWidth, halfWidth, 0.05, theme.roadHex, false, roadPbr, 0.22);
-  // Textured carved stone kerbs on racing biomes; on Village omit the rigid ruler-straight gray curb bar
-  // so the wavy moss-clover road verge melts seamlessly into soft grass, flowering bushes & Cotswold stone walls!
-  if (themeId !== 'village') {
+  // Textured carved stone/marble/timber kerbs on paved & coastal biomes; omit ruler-straight curb bar on
+  // organic countryside & canyon lanes (Village, Autumn Farm, Desert Canyon) so wavy natural verges + straddling tufts dissolve the seam!
+  const isOrganicVergeBiome = themeId === 'village' || themeId === 'autumn_farm' || themeId === 'desert_canyon';
+  if (!isOrganicVergeBiome) {
     buildRibbon(
       -halfWidth - 0.72,
       -halfWidth,
@@ -3999,9 +4052,104 @@ export function buildRaceTrack(
       1,
     );
   }
-  // Crisp warm-cream racing centerline dashes on paved racing biomes (omitted on Seaside & Village organic country lane!)
-  if (themeId !== 'seaside_harbor' && themeId !== 'village') {
+  // Crisp warm-cream racing centerline dashes on paved racing biomes (omitted on Seaside & organic country/canyon lanes!)
+  if (themeId !== 'seaside_harbor' && !isOrganicVergeBiome) {
     buildRibbon(-0.13, 0.13, 0.082, 0xfffaf0, false, undefined, 0.22, true);
+  }
+
+  // Straddling Organic Road-Edge Tuft, Pebble & Blossom Ribbon (3 lightweight GPU InstancedMeshes!)
+  // Physically crosses the exact +/-halfWidth road-to-terrain seam to dissolve straight geometric boundaries!
+  if (isOrganicVergeBiome || themeId === 'snow_onsen') {
+    const tuftMats: THREE.Matrix4[] = [];
+    const pebbleMats: THREE.Matrix4[] = [];
+    const flowerMats: THREE.Matrix4[] = [];
+    const dummyObj = new THREE.Object3D();
+    const isMobileVerge =
+      typeof window !== 'undefined' &&
+      (window.innerWidth <= 760 || (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches));
+    const vergeStep = isMobileVerge ? 4 : 2;
+    for (let i = 0; i < N; i += vergeStep) {
+      const f = samples[i];
+      for (const sideSign of [-1, 1] as const) {
+        if (isShortcutOpening(f.s, sideSign, 11.5, f.point)) continue;
+        const h1 = Math.abs(Math.sin(i * 12.9898 + sideSign * 78.233) * 43758.5453) % 1;
+        const h2 = Math.abs(Math.sin(i * 39.346 + sideSign * 11.135) * 24634.6345) % 1;
+        const h3 = Math.abs(Math.sin(i * 73.156 + sideSign * 52.235) * 19283.7465) % 1;
+
+        // 1. Soft rounded low-profile clover/sand-drift/snow tuft straddling the exact +/-halfWidth seam!
+        // Skip sporadically on desert/autumn so verge reads organic rather than evenly-spaced stepping stones!
+        if (themeId === 'desert_canyon' && h3 < 0.35) continue;
+        const latTuft = sideSign * (halfWidth - 0.14 + h1 * 0.58);
+        const ptTuft = f.point.clone().addScaledVector(f.right, latTuft);
+        dummyObj.position.set(ptTuft.x, f.y + 0.005, ptTuft.z);
+        dummyObj.rotation.set(0, h2 * Math.PI * 2, 0);
+        const sx = themeId === 'desert_canyon' ? 0.22 + h2 * 0.24 : 0.26 + h2 * 0.28;
+        const sy = themeId === 'snow_onsen' || themeId === 'desert_canyon' ? 0.10 + h3 * 0.10 : 0.16 + h3 * 0.16;
+        const sz = themeId === 'desert_canyon' ? 0.28 + h1 * 0.32 : 0.34 + h1 * 0.38;
+        dummyObj.scale.set(sx, sy, sz);
+        dummyObj.updateMatrix();
+        tuftMats.push(dummyObj.matrix.clone());
+
+        // 2. Half-buried natural limestone/sandstone/frost verge pebble breaking up the edge line
+        if (h3 > 0.38) {
+          const latPeb = sideSign * (halfWidth - 0.24 + h2 * 0.46);
+          const ptPeb = f.point.clone().addScaledVector(f.right, latPeb);
+          dummyObj.position.set(ptPeb.x, f.y + 0.02, ptPeb.z);
+          dummyObj.rotation.set(0.15 * (h1 - 0.5), h3 * Math.PI * 2, 0.12 * (h2 - 0.5));
+          dummyObj.scale.set(0.16 + h1 * 0.18, 0.08 + h3 * 0.08, 0.14 + h2 * 0.16);
+          dummyObj.updateMatrix();
+          pebbleMats.push(dummyObj.matrix.clone());
+        }
+
+        // 3. Petite perched buttercup / daisy / autumn blossom on the lush tufts (Village & Autumn Farm!)
+        if ((themeId === 'village' || themeId === 'autumn_farm') && h1 > 0.62) {
+          dummyObj.position.set(ptTuft.x, f.y + sy * 0.92 + 0.02, ptTuft.z);
+          dummyObj.rotation.set(0, h1 * Math.PI * 2, 0);
+          const fs = 0.075 + h3 * 0.055;
+          dummyObj.scale.set(fs, fs * 0.65, fs);
+          dummyObj.updateMatrix();
+          flowerMats.push(dummyObj.matrix.clone());
+        }
+      }
+    }
+    if (tuftMats.length > 0) {
+      const tuftGeo = new THREE.SphereGeometry(1, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.62);
+      const tuftMat =
+        themeId === 'snow_onsen'
+          ? matteMat(0xeaf5fe, 0.72)
+          : themeId === 'desert_canyon'
+            ? stonePbrMat(0xd69664)
+            : themeId === 'autumn_farm'
+              ? foliagePbrMat(0xb89642)
+              : foliagePbrMat(0x6ba64c);
+      const tuftInst = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftMats.length);
+      tuftMats.forEach((m, idx) => tuftInst.setMatrixAt(idx, m));
+      tuftInst.instanceMatrix.needsUpdate = true;
+      tuftInst.receiveShadow = true;
+      root.add(tuftInst);
+    }
+    if (pebbleMats.length > 0) {
+      const pebGeo = new THREE.DodecahedronGeometry(1, 1);
+      const pebMat =
+        themeId === 'desert_canyon'
+          ? stonePbrMat(0xc88058)
+          : themeId === 'snow_onsen'
+            ? stonePbrMat(0x9cb4c8)
+            : stonePbrMat(0xb8b29e);
+      const pebInst = new THREE.InstancedMesh(pebGeo, pebMat, pebbleMats.length);
+      pebbleMats.forEach((m, idx) => pebInst.setMatrixAt(idx, m));
+      pebInst.instanceMatrix.needsUpdate = true;
+      pebInst.receiveShadow = true;
+      root.add(pebInst);
+    }
+    if (flowerMats.length > 0) {
+      const flGeo = new THREE.SphereGeometry(1, 6, 5);
+      const flMat = matteMat(themeId === 'autumn_farm' ? 0xe87b34 : 0xfff3b8, 0.62);
+      const flInst = new THREE.InstancedMesh(flGeo, flMat, flowerMats.length);
+      flowerMats.forEach((m, idx) => flInst.setMatrixAt(idx, m));
+      flInst.instanceMatrix.needsUpdate = true;
+      root.add(flInst);
+    }
   }
 
   // Fence rails / Cotswold stone walls / Flowering hedges — AUTOMATICALLY OPENS WIDE GATE GAPS FOR ALL OFF-ROAD SHORTCUTS!!
@@ -7268,8 +7416,9 @@ export function buildRaceTrack(
     }
 
     // 1B. Rasterize Main Road Surface & Curb Grass Exclusion Mask (`mBuf` ONLY — never modifies `hBuf`!)
-    const roadClearInner = themeId === 'village' ? halfWidth + 0.36 : halfWidth + 1.2;
-    const roadClearOuter = themeId === 'village' ? halfWidth + 1.08 : halfWidth + 1.95;
+    const tightVergeGrass = themeId === 'village' || themeId === 'autumn_farm';
+    const roadClearInner = tightVergeGrass ? halfWidth + 0.36 : halfWidth + 1.2;
+    const roadClearOuter = tightVergeGrass ? halfWidth + 1.08 : halfWidth + 1.95;
     const roadClearSpan = roadClearOuter - roadClearInner;
     for (let i = 0; i < N; i++) {
       const f = samples[i];
@@ -7394,7 +7543,7 @@ export function buildRaceTrack(
       groundY,
       patchSize,
       cellStep,
-      themeId === 'village',
+      true,
     );
 
     const baseBladeGeo = createGrassTuftGeometry();

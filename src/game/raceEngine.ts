@@ -715,86 +715,94 @@ export class RaceEngine {
     this.scene.add(this.track.root);
     const meta = TRACK_THEMES[themeId];
     this.scene.background = new THREE.Color(meta.skyHex);
-    // Biome-specific atmospheric depth: crystal-clear Ghibli blue air on Village (NO chalky gray veil!), dramatic misty gorge on Akina Pass!
+    // Biome-specific crystal-clear Ghibli atmospheric depth across ALL 7 maps (NO chalky gray haze!)
     const fogTint =
       themeId === 'village'
         ? new THREE.Color(0xc4e2f6)
-        : themeId === 'akina_pass'
-          ? new THREE.Color(0xd8c8be)
-          : themeId === 'desert_canyon'
-            ? new THREE.Color(0xf5cfa8)
-            : new THREE.Color(0xf4ebd6);
-    const fogCol = new THREE.Color(meta.skyHex).lerp(fogTint, themeId === 'village' ? 0.34 : themeId === 'akina_pass' ? 0.36 : 0.44);
+        : themeId === 'seaside_harbor'
+          ? new THREE.Color(0xa8dcf8)
+          : themeId === 'snow_onsen'
+            ? new THREE.Color(0xc8e4fc)
+            : themeId === 'sakura_sky'
+              ? new THREE.Color(0xd6e2fa)
+              : themeId === 'akina_pass'
+                ? new THREE.Color(0xb8cee2)
+                : themeId === 'desert_canyon'
+                  ? new THREE.Color(0xf4cc9e)
+                  : new THREE.Color(0xf2d8b4); // autumn_farm crisp golden orchard air
+    const fogCol = new THREE.Color(meta.skyHex).lerp(fogTint, themeId === 'seaside_harbor' || themeId === 'sakura_sky' ? 0.30 : 0.35);
     const fogDensity =
-      themeId === 'seaside_harbor' || themeId === 'sakura_sky' || themeId === 'village'
-        ? 0.00086
-        : themeId === 'akina_pass'
-          ? 0.00105
-          : 0.00122;
+      themeId === 'seaside_harbor' || themeId === 'sakura_sky'
+        ? 0.00078
+        : themeId === 'village'
+          ? 0.00086
+          : themeId === 'snow_onsen'
+            ? 0.00090
+            : 0.00096;
     this.scene.fog = new THREE.FogExp2(fogCol.getHex(), fogDensity);
 
-    // Party Animals × Mario Kart 8 Calibrated Volumetric Sunlit Lighting across ALL 7 Biomes!
+    // Studio Ghibli × Mario Kart 8 Calibrated Volumetric Sunlit Lighting across ALL 7 Biomes!
     if (themeId === 'autumn_farm' || themeId === 'desert_canyon') {
-      this.warmTone = 0.86;
-      this.sunLight.color.setHex(0xffe0a8);
-      this.sunLight.intensity = 2.74;
-      this.sunOffset.set(25, 14.8, -14);
-      this.hemiLight.color.setHex(0x98c4ec);
-      this.hemiLight.groundColor.setHex(0x82603e);
-      this.hemiLight.intensity = 0.52;
-      this.rimLight.color.setHex(0xffe6ba);
-      this.rimLight.intensity = 0.58;
-      this.fillLight.color.setHex(0x8ec0e8);
-      this.fillLight.intensity = 0.25;
-    } else if (themeId === 'snow_onsen') {
-      this.warmTone = 0.36;
-      this.sunLight.color.setHex(0xfff0d4);
-      this.sunLight.intensity = 2.52;
-      this.sunOffset.set(24, 15.6, -15);
-      this.hemiLight.color.setHex(0x8cc4f0);
-      this.hemiLight.groundColor.setHex(0x6484a2);
-      this.hemiLight.intensity = 0.54;
-      this.rimLight.color.setHex(0xe8f6ff);
-      this.rimLight.intensity = 0.56;
-      this.fillLight.color.setHex(0x8ec2ec);
-      this.fillLight.intensity = 0.26;
-    } else if (themeId === 'seaside_harbor') {
-      this.warmTone = 0.62;
-      this.sunLight.color.setHex(0xffecc4);
-      this.sunLight.intensity = 2.72;
-      this.sunOffset.set(24, 15.4, -15);
-      this.hemiLight.color.setHex(0x88c8f2);
-      this.hemiLight.groundColor.setHex(0x3f7e8e);
-      this.hemiLight.intensity = 0.54;
-      this.rimLight.color.setHex(0xfff1d0);
-      this.rimLight.intensity = 0.58;
-      this.fillLight.color.setHex(0x86c2ea);
-      this.fillLight.intensity = 0.26;
-    } else if (themeId === 'akina_pass') {
-      // Mount Haruna Scenic Twilight Dusk — luminous warm-amber mountain light + deep cool-indigo gorge shadows!
-      this.warmTone = 0.56;
-      this.sunLight.color.setHex(0xffd8b4);
-      this.sunLight.intensity = 2.62;
-      this.sunOffset.set(25, 14.6, -15);
-      this.hemiLight.color.setHex(0x7caad6);
-      this.hemiLight.groundColor.setHex(0x3f5a48);
-      this.hemiLight.intensity = 0.56;
-      this.rimLight.color.setHex(0xffd29e);
-      this.rimLight.intensity = 0.64;
-      this.fillLight.color.setHex(0x7ca8d6);
-      this.fillLight.intensity = 0.28;
-    } else if (themeId === 'sakura_sky') {
-      this.warmTone = 0.58;
-      this.sunLight.color.setHex(0xffebd0);
+      this.warmTone = 0.82;
+      this.sunLight.color.setHex(themeId === 'autumn_farm' ? 0xffe4ae : 0xffe0a4);
       this.sunLight.intensity = 2.66;
-      this.sunOffset.set(24, 15.8, -14);
-      this.hemiLight.color.setHex(0x98ccf6);
-      this.hemiLight.groundColor.setHex(0x947692);
-      this.hemiLight.intensity = 0.54;
-      this.rimLight.color.setHex(0xffe0ec);
-      this.rimLight.intensity = 0.58;
-      this.fillLight.color.setHex(0x98c8f2);
+      this.sunOffset.set(25, 14.8, -14);
+      this.hemiLight.color.setHex(0x82baf2);
+      this.hemiLight.groundColor.setHex(themeId === 'autumn_farm' ? 0x745836 : 0x865636);
+      this.hemiLight.intensity = 0.48;
+      this.rimLight.color.setHex(0xffe8be);
+      this.rimLight.intensity = 0.56;
+      this.fillLight.color.setHex(0x7cb6e8);
+      this.fillLight.intensity = 0.24;
+    } else if (themeId === 'snow_onsen') {
+      this.warmTone = 0.34;
+      this.sunLight.color.setHex(0xfff2da);
+      this.sunLight.intensity = 2.50;
+      this.sunOffset.set(24, 15.6, -15);
+      this.hemiLight.color.setHex(0x78bcf5);
+      this.hemiLight.groundColor.setHex(0x587ca0);
+      this.hemiLight.intensity = 0.50;
+      this.rimLight.color.setHex(0xe8f7ff);
+      this.rimLight.intensity = 0.56;
+      this.fillLight.color.setHex(0x7cb8ec);
       this.fillLight.intensity = 0.25;
+    } else if (themeId === 'seaside_harbor') {
+      this.warmTone = 0.58;
+      this.sunLight.color.setHex(0xffefc8);
+      this.sunLight.intensity = 2.64;
+      this.sunOffset.set(24, 15.4, -15);
+      this.hemiLight.color.setHex(0x72c0f6);
+      this.hemiLight.groundColor.setHex(0x32788e);
+      this.hemiLight.intensity = 0.50;
+      this.rimLight.color.setHex(0xfff4d4);
+      this.rimLight.intensity = 0.56;
+      this.fillLight.color.setHex(0x74bce8);
+      this.fillLight.intensity = 0.25;
+    } else if (themeId === 'akina_pass') {
+      // Mount Haruna Scenic Mountain Pass — warm golden mountain sunlight + lucid cool-indigo cedar gorge shadows!
+      this.warmTone = 0.54;
+      this.sunLight.color.setHex(0xffdcb8);
+      this.sunLight.intensity = 2.60;
+      this.sunOffset.set(25, 14.6, -15);
+      this.hemiLight.color.setHex(0x72a8de);
+      this.hemiLight.groundColor.setHex(0x365442);
+      this.hemiLight.intensity = 0.50;
+      this.rimLight.color.setHex(0xffd6a4);
+      this.rimLight.intensity = 0.62;
+      this.fillLight.color.setHex(0x72a6dc);
+      this.fillLight.intensity = 0.26;
+    } else if (themeId === 'sakura_sky') {
+      this.warmTone = 0.56;
+      this.sunLight.color.setHex(0xffeed6);
+      this.sunLight.intensity = 2.60;
+      this.sunOffset.set(24, 15.8, -14);
+      this.hemiLight.color.setHex(0x88c4f8);
+      this.hemiLight.groundColor.setHex(0x8e6e90);
+      this.hemiLight.intensity = 0.50;
+      this.rimLight.color.setHex(0xffe0ee);
+      this.rimLight.intensity = 0.58;
+      this.fillLight.color.setHex(0x8cc2f4);
+      this.fillLight.intensity = 0.24;
     } else {
       // Village Studio Ghibli × Untitled Goose Game Crystal-Clear Morning — warm honey sun vs lucid cerulean sky shadows!
       this.warmTone = 0.70;
