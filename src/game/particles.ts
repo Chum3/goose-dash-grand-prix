@@ -23,7 +23,12 @@ export type ParticlePreset =
   | 'steam'
   | 'splash'
   | 'electric'
-  | 'confetti';
+  | 'confetti'
+  | 'drift_blue'
+  | 'drift_orange'
+  | 'drift_purple'
+  | 'mud_splat'
+  | 'black_smoke';
 
 interface Particle {
   mesh: THREE.Object3D;
@@ -170,6 +175,11 @@ export class ParticleSystem {
       splash: 8,
       electric: 10,
       confetti: 14,
+      drift_blue: 4,
+      drift_orange: 5,
+      drift_purple: 6,
+      mud_splat: 5,
+      black_smoke: 6,
     };
     const rawCount = countOverride ?? defaults[preset];
     const count = Math.max(1, Math.min(14, Math.round(rawCount * this.densityScale)));
@@ -257,6 +267,36 @@ export class ParticleSystem {
         life = 0.92;
         startScale = 1.0;
         endScale = 0.05;
+      } else if (preset === 'drift_blue' || preset === 'drift_orange' || preset === 'drift_purple') {
+        const pal =
+          preset === 'drift_purple'
+            ? [0xe879f9, 0xc084fc, 0xfef08a]
+            : preset === 'drift_orange'
+              ? [0xff9f2e, 0xfacc15, 0xff5a2c]
+              : [0x38bdf8, 0x7dd3fc, 0xe0f2fe];
+        mesh = new THREE.Mesh(this.sparkGeo, getSharedBasicMat(pal[i % pal.length], 0.96));
+        vel.set(Math.cos(angle) * (spd * 1.1), 1.3 + Math.random() * 1.9, Math.sin(angle) * (spd * 1.1));
+        rotVel.set(Math.random() * 20, Math.random() * 20, Math.random() * 20);
+        gravity = 5.5;
+        life = preset === 'drift_purple' ? 0.42 : 0.32;
+        startScale = preset === 'drift_purple' ? 1.25 : preset === 'drift_orange' ? 1.05 : 0.86;
+        endScale = 0.04;
+      } else if (preset === 'mud_splat') {
+        const col = i % 2 === 0 ? 0x6b4a2b : 0x8a633d;
+        mesh = new THREE.Mesh(this.puffGeo, getSharedBasicMat(col, 0.88));
+        vel.set(Math.cos(angle) * (spd * 0.95), 2.2 + Math.random() * 1.8, Math.sin(angle) * (spd * 0.95));
+        gravity = 12.5;
+        life = 0.48;
+        startScale = 0.62;
+        endScale = 0.05;
+      } else if (preset === 'black_smoke') {
+        const col = i % 2 === 0 ? 0x333840 : 0x4b5563;
+        mesh = new THREE.Mesh(this.puffGeo, getSharedBasicMat(col, 0.62));
+        vel.set((Math.random() - 0.5) * 1.8, 1.8 + Math.random() * 1.5, (Math.random() - 0.5) * 1.8);
+        gravity = -0.8;
+        life = 0.68;
+        startScale = 0.88;
+        endScale = 0.14;
       } else if (preset === 'shatter') {
         const isDust = i < 3;
         mesh = new THREE.Mesh(

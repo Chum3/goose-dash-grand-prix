@@ -291,8 +291,10 @@ interface RacerState {
   diveCornerMode: boolean;
   wasDiving: boolean;
   carving: number; // -1 = right carve, 0 = none, +1 = left carve
-  carveCharge: number; // builds up for Cat/Fox/Shiba carve-exit mini-turbo!
+  carveCharge: number; // 0..2.2 -> 3-tier Mario Kart Drift Spark Mini-Turbo (Blue / Orange / Ultra Purple!)
+  carveTier: number; // 0, 1 (blue), 2 (orange), 3 (purple)
   carveSfxTimer: number;
+  stepSfxTimer: number;
   ringPassCd: number;
   wallThudCd: number;
   turnHoldTimer: number;
@@ -493,9 +495,14 @@ export class RaceEngine {
 
   private countdownTimer = 0;
   private lastCountdownShown = 4;
+  private startRevCharge = 0;
   private raceTime = 0;
   private hitStopTimer = 0;
   private screenShake = 0;
+  private podiumGroup: THREE.Group | null = null;
+  private podiumOrigin = new THREE.Vector3();
+  private podiumConfettiTimer = 0;
+  private podiumSlots = new Map<RacerState, { pos: THREE.Vector3; yaw: number }>();
 
   // Dynamic Mid-Race Weather & Village Events
   private playerBoostCount = 0;
@@ -1205,6 +1212,8 @@ export class RaceEngine {
     this.phase = 'countdown';
     this.countdownTimer = 3.2;
     this.lastCountdownShown = 4;
+    this.startRevCharge = 0;
+    this.clearWinnerPodium();
     this.raceTime = 0;
     this.playerBoostCount = 0;
     this.playerTrickCount = 0;
@@ -1231,6 +1240,7 @@ export class RaceEngine {
   }
 
   public returnToSelect(broadcastOnline = true): void {
+    this.clearWinnerPodium();
     const snap = this.onlineClient.getSnapshot();
     if (broadcastOnline && snap.status === 'connected' && snap.isHost) {
       this.onlineClient.sendBackLobby();
@@ -1691,7 +1701,9 @@ export class RaceEngine {
         wasDiving: false,
         carving: 0,
         carveCharge: 0,
+        carveTier: 0,
         carveSfxTimer: 0,
+        stepSfxTimer: 0,
         ringPassCd: 0,
         wallThudCd: 0,
         turnHoldTimer: 0,
@@ -2375,18 +2387,60 @@ export class RaceEngine {
       this.animateHonkRing(r);
     }
 
+      const p1 = this.getPlayer(1);
+      // Mario Kart Perfect-Start Rev Gauge: hold throttle during the final ~1.95s ("2 -> 1 -> GO!") for a rocket launch!
+      const p1HoldingGas =
+        !this.autoRun &&
+        (this.keys.has('KeyW') || this.touchThrottle > 0.25 || (this.playerCount === 1 && this.keys.has('ArrowUp')));
+      if (p1 && p1HoldingGas && this.countdownTimer <= 2.35) {
+        this.startRevCharge += dt;
+        if (Math.random() < dt * 10) {
+          const isOverheating = this.startRevCharge > 1.55;
+          this.particles.emitBurst(
+            p1.pos.clone().add(new THREE.Vector3(0, 0.22, 0)),
+            isOverheating ? 'black_smoke' : this.startRevCharge >= 0.45 ? 'drift_orange' : 'drift_blue',
+            1,
+          );
+        }
+      } else if (this.startRevCharge > 0) {
+        this.startRevCharge = Math.max(0, this.startRevCharge - dt * 0.8);
+      }
+
     if (this.countdownTimer <= 0) {
       this.phase = 'racing';
       this.lastCountdownShown = 0;
       this.setArchLanterns(3);
       audio.playCountdownTone(true);
-      const p1 = this.getPlayer(1);
-      if (p1 && (this.autoRun || this.keys.has('KeyW') || this.touchThrottle > 0.25 || (this.playerCount === 1 && this.keys.has('ArrowUp')))) {
-        p1.boostTimer = 0.85;
-        p1.speed = 17.5;
-        this.playerBoostCount++;
-        audio.playBoostChime();
+      if (p1) {
+        if (this.autoRun || (this.startRevCharge >= 0.35 && this.startRevCharge <= 1.48)) {
+          // 🚀 PERFECT START ROCKET LAUNCH!
+          p1.boostTimer = 1.25;
+          p1.speed = Math.max(p1.spec.topSpeed + 5.8, 19.5);
+          p1.squashY = 1.34;
+          this.screenShake = Math.max(this.screenShake, 0.14);
+          this.playerBoostCount++;
+          audio.playPerfectStart();
+          this.particles.emitBurst(p1.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 'fire', 12);
+          this.particles.emitBurst(p1.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 'confetti', 10);
+          this.setThought(p1, '🚀', '#fef3c7', 1.2);
+          this.cb.onWhisper('🚀 完美起步！弹射喷火起飞！');
+        } else if (this.startRevCharge > 1.62) {
+          // 💨 Hilarious Mario Kart Over-Rev Stall Comedy (held gas way too early!)
+          p1.speed = 3.5;
+          p1.squashY = 0.74;
+          p1.spinTimer = 0.48;
+          audio.playOverRevStall();
+          this.particles.emitBurst(p1.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), 'black_smoke', 10);
+          this.setThought(p1, '💨', '#e2e8f0', 1.1);
+          this.cb.onWhisper('💨 油门踩太早憋火冒黑烟啦！倒数“2”时再踩触发完美起步！');
+        } else if (p1HoldingGas) {
+          p1.boostTimer = 0.65;
+          p1.speed = 16.5;
+          this.playerBoostCount++;
+          audio.playBoostChime();
+        }
       }
+      this.startRevCharge = 0;
       this.emitHud();
     }
   }
@@ -2490,6 +2544,19 @@ export class RaceEngine {
         r.rig.hamsterBall.visible = r.spec.id === 'hamster' && r.skillActiveTimer > 0;
         r.rig.surfWave.visible = r.spec.id === 'duck' && r.skillActiveTimer > 0;
         this.animateRacer(r, r.steerSmooth, dt);
+        continue;
+      }
+
+      // Racers already seated on the 3D Winner's Podium celebrate happily in place!
+      const podSlot = this.podiumSlots.get(r);
+      if (podSlot && r.finished) {
+        r.pos.copy(podSlot.pos);
+        r.yOffset = 0;
+        r.yaw = podSlot.yaw;
+        r.speed = 0;
+        r.rig.root.position.copy(r.pos);
+        r.rig.root.rotation.y = r.yaw;
+        this.animateRacer(r, 0, dt);
         continue;
       }
 
@@ -2820,36 +2887,91 @@ export class RaceEngine {
         }
         const isCarving = r.carving !== 0;
 
-        // Species Carving VFX, Audio & Carve-Exit Mini-Turbo (Shiba / Cat / Fox!)
+        // Universal 3-Tier Mario Kart Drift Spark Mini-Turbo (Blue -> Orange -> Ultra Purple!) + Species Specialists Charge 1.38x Faster!
         if (isCarving) {
-          if (r.spec.carveTurbo) {
-            r.carveCharge = Math.min(1, r.carveCharge + dt * (r.spec.id === 'shiba' ? 1.45 : 1.15));
+          const chargeRate = r.spec.carveTurbo ? (r.spec.id === 'shiba' ? 1.65 : 1.38) : 1.0;
+          r.carveCharge = Math.min(2.2, r.carveCharge + dt * chargeRate);
+          const nextTier = r.carveCharge >= 1.85 ? 3 : r.carveCharge >= 1.18 ? 2 : r.carveCharge >= 0.52 ? 1 : 0;
+          if (nextTier > r.carveTier) {
+            r.carveTier = nextTier;
+            r.squashY = 1.14 + nextTier * 0.04;
+            if (r.playerSlot > 0) {
+              audio.playDriftTierChime(nextTier as 1 | 2 | 3);
+              if (nextTier === 3) this.setThought(r, '💜⚡', '#f3e8ff', 0.85);
+            }
           }
           if ((r.spec.id === 'goose' || r.spec.id === 'owl' || r.spec.id === 'duck') && r.playerSlot > 0 && r.carveSfxTimer <= 0) {
             r.carveSfxTimer = 0.28;
             audio.playWingFlap();
           }
-          if (Math.random() < dt * 18) {
-            this.particles.emitBurst(
-              r.pos.clone().add(new THREE.Vector3(0, 0.14, 0)),
-              r.carveCharge >= 0.7 ? 'fire' : isSlippery ? 'splash' : r.spec.gait === 'waddle' ? 'cream' : 'crumbs',
-              1,
-            );
+          if (Math.random() < dt * (16 + r.carveTier * 6)) {
+            const sparkPreset =
+              r.carveTier >= 3
+                ? 'drift_purple'
+                : r.carveTier === 2
+                  ? 'drift_orange'
+                  : r.carveTier === 1
+                    ? 'drift_blue'
+                    : isSlippery
+                      ? 'splash'
+                      : 'crumbs';
+            this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.16, 0)), sparkPreset, 1);
           }
         } else if (r.carveCharge > 0) {
-          if (r.spec.carveTurbo && r.carveCharge >= 0.58 && r.speed > 7.0) {
-            // Release accumulated corner-carve energy into a crisp exit mini-turbo!
-            const boostAdd = r.spec.id === 'shiba' ? 6.4 : 5.2;
-            r.boostTimer = Math.max(r.boostTimer, r.spec.id === 'shiba' ? 1.15 : 0.85);
+          if (r.carveTier >= 1 && r.speed > 6.5) {
+            // Release accumulated drift sparks into Tier 1 / 2 / 3 Mini-Turbo!
+            const specBonus = r.spec.carveTurbo ? (r.spec.id === 'shiba' ? 1.4 : 0.8) : 0;
+            const boostAdd = (r.carveTier === 3 ? 6.4 : r.carveTier === 2 ? 4.6 : 3.0) + specBonus;
+            const boostDur = r.carveTier === 3 ? 1.55 : r.carveTier === 2 ? 1.05 : 0.68;
+            r.boostTimer = Math.max(r.boostTimer, boostDur);
             r.speed = Math.max(r.speed, r.spec.topSpeed + boostAdd);
-            r.squashY = 1.2;
-            this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.35, 0)), 'fire', 10);
+            r.squashY = 1.18 + r.carveTier * 0.06;
+            const burstPreset = r.carveTier >= 3 ? 'drift_purple' : r.carveTier === 2 ? 'drift_orange' : 'drift_blue';
+            this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.35, 0)), burstPreset, 8 + r.carveTier * 3);
             if (r.playerSlot > 0) {
               audio.playBoostChime();
-              this.setThought(r, '⚡', '#fef3c7', 0.9);
+              if (r.carveTier >= 2) this.screenShake = Math.max(this.screenShake, r.carveTier === 3 ? 0.16 : 0.09);
+              if (r.carveTier === 3) {
+                this.hitStopTimer = Math.max(this.hitStopTimer, 0.036);
+                this.setThought(r, '⚡超级漂移!', '#f3e8ff', 1.1);
+              } else if (r.carveTier === 2) {
+                this.setThought(r, '🔥橙火冲刺', '#ffedd5', 0.85);
+              }
             }
           }
           r.carveCharge = 0;
+          r.carveTier = 0;
+        }
+
+        // Terrain-distinct tactile footsteps & continuous surface trails (water spray, mud splats, snow glints, wood/stone taps!)
+        r.stepSfxTimer = Math.max(0, r.stepSfxTimer - dt);
+        if (r.yOffset <= 0.12 && Math.abs(r.speed) > 4.5 && !r.finished) {
+          const surface: 'stone' | 'dirt' | 'water' | 'snow' | 'wood' | 'mud' = r.inWater
+            ? 'water'
+            : r.mudTimer > 0
+              ? 'mud'
+              : this.themeId === 'snow_onsen'
+                ? 'snow'
+                : this.themeId === 'seaside_harbor'
+                  ? 'wood'
+                  : this.themeId === 'akina_pass' || this.themeId === 'sakura_sky'
+                    ? 'stone'
+                    : 'dirt';
+          if (r.playerSlot === 1 && r.stepSfxTimer <= 0) {
+            r.stepSfxTimer = Math.max(0.14, 0.34 - Math.min(0.18, Math.abs(r.speed) * 0.008));
+            audio.playTerrainStep(surface, surface === 'water' ? 0.08 : 0.045);
+          }
+          if (Math.random() < dt * (r.inWater ? 14 : r.mudTimer > 0 ? 11 : 4.5)) {
+            const trailP =
+              surface === 'water'
+                ? 'splash'
+                : surface === 'mud'
+                  ? 'mud_splat'
+                  : surface === 'snow'
+                    ? 'drift_blue'
+                    : 'crumbs';
+            this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.1, 0)), trailP, 1);
+          }
         }
 
         // Smooth stamina regeneration resumes ONLY after sprint burst finishes!
@@ -3578,9 +3700,16 @@ export class RaceEngine {
               this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.16, 0)), 'crumbs', 12);
               this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.45, 0)), 'slip_stars', 8);
             } else {
-              r.squashY = Math.max(0.72, 1.0 - preImpactVy * 0.022);
-              if (preImpactVy > 5.5) {
-                this.particles.emitBurst(r.pos.clone().add(new THREE.Vector3(0, 0.12, 0)), 'crumbs', 5);
+              r.squashY = Math.max(0.68, 1.0 - preImpactVy * 0.026);
+              if (r.playerSlot === 1) {
+                audio.playTerrainStep(r.inWater ? 'water' : this.themeId === 'snow_onsen' ? 'snow' : 'dirt', 0.095);
+              }
+              if (preImpactVy > 5.0) {
+                this.particles.emitBurst(
+                  r.pos.clone().add(new THREE.Vector3(0, 0.12, 0)),
+                  r.inWater ? 'splash' : r.mudTimer > 0 ? 'mud_splat' : 'crumbs',
+                  6,
+                );
               }
             }
           }
@@ -3904,7 +4033,8 @@ export class RaceEngine {
               audio.playBonk();
               audio.playAnimalVoice(victim.spec.id);
               if (attacker.playerSlot > 0 || victim.playerSlot > 0) {
-                this.screenShake = Math.max(this.screenShake, 0.22);
+                this.hitStopTimer = Math.max(this.hitStopTimer, 0.048);
+                this.screenShake = Math.max(this.screenShake, 0.26);
                 if (attacker.playerSlot === 1) {
                   this.advanceBounty('hit_rivals');
                 } else if (victim.playerSlot === 1) {
@@ -7228,15 +7358,32 @@ export class RaceEngine {
 
   private animateLivingDetails(r: RacerState, spdRatio: number, sleepyEyes = false): void {
     const rig = r.rig;
-    // Periodic adorable natural eye blinking every ~3.6 seconds (wide-eyed shock when knocked flying, sleepy zen eyes for Capybara/Koala!)
+    // Expressive Cartoon Facial States: wide shock when launched, asymmetric dizzy wobble when stunned, fierce sprint squint, happy victory squint!
     const blinkCycle = (this.elapsed + r.walkPhase * 0.7) % 3.8;
     const shockedWide = r.launchedTimer > 0;
-    const happySquint = !shockedWide && (r.staminaHealFlash > 0.1 || r.honkAnim > 0.12);
-    const blinkScaleY = shockedWide ? 1.38 : sleepyEyes ? 0.36 : happySquint ? 0.42 : blinkCycle > 3.66 ? 0.14 : 1.0;
-    const eyeScaleXZ = shockedWide ? 1.32 : 1.0;
-    for (const eye of rig.eyes) {
-      eye.scale.set(eyeScaleXZ, blinkScaleY, eyeScaleXZ);
-    }
+    const dizzyWobble = !shockedWide && (r.spinTimer > 0 || r.freezeTimer > 0);
+    const happySquint = !shockedWide && !dizzyWobble && (r.staminaHealFlash > 0.1 || r.honkAnim > 0.12 || r.finished);
+    const fierceSprint = !shockedWide && !dizzyWobble && !happySquint && (r.boostTimer > 0 || r.sprinting || r.carveTier >= 2);
+    const blinkScaleY = shockedWide
+      ? 1.42
+      : sleepyEyes
+        ? 0.36
+        : happySquint
+          ? 0.38
+          : fierceSprint
+            ? 0.68
+            : blinkCycle > 3.66
+              ? 0.14
+              : 1.0;
+    const eyeScaleXZ = shockedWide ? 1.34 : fierceSprint ? 1.12 : 1.0;
+    rig.eyes.forEach((eye, idx) => {
+      if (dizzyWobble) {
+        const w = Math.sin(this.elapsed * 22 + idx * Math.PI) * 0.35;
+        eye.scale.set(1.0 + w * 0.4, 0.88 - w, 1.0);
+      } else {
+        eye.scale.set(eyeScaleXZ, blinkScaleY, eyeScaleXZ);
+      }
+    });
     // Happy wagging Corgi / Piglet / Bunny / Sheep tail (helicopter speed when eating apples or finishing!)
     if (rig.tailPivot) {
       const excited = r.staminaHealFlash > 0.05 || r.finished || r.slapCombo >= 2;
@@ -7345,6 +7492,7 @@ export class RaceEngine {
     const subline = `${this.track.theme.emoji} ${this.track.theme.name} · ${this.totalLaps} 圈 · 特技 ${this.playerTrickCount} 次 · 巨兽 ${this.playerFeverCount} 次`;
 
     this.particles.emitBurst(finisher.pos.clone().add(new THREE.Vector3(0, 1.8, 0)), 'confetti', 28);
+    this.spawnWinnerPodium(standings);
 
     this.cb.onFinish({
       playerCount: this.playerCount,
@@ -7485,14 +7633,61 @@ export class RaceEngine {
       return;
     }
 
-    if (this.phase === 'finished') {
-      const angle = p.yaw + 0.7 + this.elapsed * 0.55;
-      this._tmpCamPos.set(p.pos.x + Math.sin(angle) * 6.5, p.pos.y + 2.4, p.pos.z + Math.cos(angle) * 6.5);
-      this._tmpCamLook.set(p.pos.x, p.pos.y + 0.85, p.pos.z);
-      rig.posSmooth.lerp(this._tmpCamPos, Math.min(1, dt * 4));
-      rig.lookSmooth.lerp(this._tmpCamLook, Math.min(1, dt * 5));
+    if (this.phase === 'countdown') {
+      // Mario Kart 8 Cinematic 3-2-1 Opening Track Flyover swooping seamlessly into the chase cam at GO!
+      const isPortrait = rig.cam.aspect < 0.85;
+      const tNorm = THREE.MathUtils.clamp(1.0 - this.countdownTimer / 3.2, 0, 1);
+      const ease = tNorm * tNorm * (3 - 2 * tNorm);
+      const startYaw = p.yaw;
+      const distChase = (this.camMode === 'close' ? 7.2 : 10.6) + (isPortrait ? 1.95 : 0);
+      const heightChase = (this.camMode === 'close' ? 3.05 : 4.65) + (isPortrait ? 0.72 : 0);
+      const endPosX = p.pos.x - Math.sin(startYaw) * distChase;
+      const endPosY = p.pos.y + heightChase;
+      const endPosZ = p.pos.z - Math.cos(startYaw) * distChase;
+
+      // Unobstructed hero flyover crane swoop right inside the open center track corridor (ZERO start-arch pillar clipping!)
+      const sweepAngle = (1 - ease) * 0.28;
+      const arcDist = THREE.MathUtils.lerp(distChase + 7.5, distChase, ease);
+      const camYaw = startYaw + sweepAngle;
+      this._tmpCamPos.set(
+        THREE.MathUtils.lerp(p.pos.x - Math.sin(camYaw) * arcDist, endPosX, ease * ease),
+        THREE.MathUtils.lerp(p.pos.y + heightChase + 4.4, endPosY, ease),
+        THREE.MathUtils.lerp(p.pos.z - Math.cos(camYaw) * arcDist, endPosZ, ease * ease),
+      );
+      this._tmpCamLook.set(
+        p.pos.x + Math.sin(startYaw) * THREE.MathUtils.lerp(4.5, 5.2, ease),
+        p.pos.y + THREE.MathUtils.lerp(1.4, 0.9, ease),
+        p.pos.z + Math.cos(startYaw) * THREE.MathUtils.lerp(4.5, 5.2, ease),
+      );
+      rig.posSmooth.copy(this._tmpCamPos);
+      rig.lookSmooth.copy(this._tmpCamLook);
+      rig.yawSmooth = startYaw;
       rig.cam.position.copy(rig.posSmooth);
       rig.cam.lookAt(rig.lookSmooth);
+      return;
+    }
+
+    if (this.phase === 'finished') {
+      // 3D Winner's Podium Celebration Orbit Camera + periodic golden confetti showers!
+      const targetPos = this.podiumGroup ? this.podiumOrigin : p.pos;
+      const orbitYaw = (this.podiumGroup ? this.track.sampleAt(0).tangent : new THREE.Vector3(0, 0, 1));
+      const baseYaw = Math.atan2(orbitYaw.x, orbitYaw.z);
+      const angle = baseYaw + Math.sin(this.elapsed * 0.45) * 0.48;
+      this._tmpCamPos.set(
+        targetPos.x + Math.sin(angle) * 7.8,
+        targetPos.y + 3.1 + Math.sin(this.elapsed * 0.7) * 0.25,
+        targetPos.z + Math.cos(angle) * 7.8,
+      );
+      this._tmpCamLook.set(targetPos.x, targetPos.y + 1.45, targetPos.z);
+      rig.posSmooth.lerp(this._tmpCamPos, Math.min(1, dt * 3.5));
+      rig.lookSmooth.lerp(this._tmpCamLook, Math.min(1, dt * 4.5));
+      rig.cam.position.copy(rig.posSmooth);
+      rig.cam.lookAt(rig.lookSmooth);
+      this.podiumConfettiTimer -= dt;
+      if (this.podiumGroup && this.podiumConfettiTimer <= 0) {
+        this.podiumConfettiTimer = 1.1;
+        this.particles.emitBurst(targetPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3.5, 3.6, (Math.random() - 0.5) * 1.5)), 'confetti', 12);
+      }
       return;
     }
 
@@ -7606,6 +7801,72 @@ export class RaceEngine {
       rig.cam.lookAt(rig.lookSmooth);
     }
     rig.cam.rotateZ(rig.rollSmooth);
+  }
+
+  private clearWinnerPodium(): void {
+    this.podiumSlots.clear();
+    if (this.podiumGroup) {
+      this.scene.remove(this.podiumGroup);
+      this.disposeObjectGeometries(this.podiumGroup);
+      this.podiumGroup = null;
+    }
+  }
+
+  /** Builds a festive 3D 3-Tier Gold/Silver/Bronze Winner's Podium right on the finish straight! */
+  private spawnWinnerPodium(standings: StandingEntry[]): void {
+    this.clearWinnerPodium();
+    const f0 = this.track.sampleAt(8.5);
+    const yaw = Math.atan2(f0.tangent.x, f0.tangent.z);
+    const g = new THREE.Group();
+    g.position.set(f0.point.x, f0.y + 0.06, f0.point.z);
+    g.rotation.y = yaw;
+    this.podiumOrigin.copy(g.position);
+
+    const tiers: { x: number; h: number; col: number; badge: string }[] = [
+      { x: 0, h: 1.25, col: 0xf5c542, badge: '1' },
+      { x: -2.1, h: 0.82, col: 0xd8e2ec, badge: '2' },
+      { x: 2.1, h: 0.54, col: 0xd68c54, badge: '3' },
+    ];
+    for (const t of tiers) {
+      const ped = new THREE.Mesh(
+        new THREE.BoxGeometry(1.9, t.h, 1.7),
+        new THREE.MeshStandardMaterial({ color: t.col, roughness: 0.36, metalness: 0.25 }),
+      );
+      ped.position.set(t.x, t.h * 0.5, 0);
+      ped.castShadow = true;
+      ped.receiveShadow = true;
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(2.02, 0.12, 1.82),
+        new THREE.MeshStandardMaterial({ color: 0xfff8eb, roughness: 0.5 }),
+      );
+      cap.position.set(t.x, t.h + 0.06, 0);
+      g.add(ped, cap);
+    }
+
+    // Reserve 3D pedestal slots for Top 3 finishers (racers already finished hop on immediately; racers still crossing hop on the instant they finish!)
+    const top3 = standings.slice(0, 3);
+    const used = new Set<RacerState>();
+    top3.forEach((st, idx) => {
+      const r = this.racers.find((x) => !used.has(x) && x.spec.id === st.species && x.playerSlot === st.playerSlot);
+      if (!r) return;
+      used.add(r);
+      const tier = tiers[idx];
+      const worldOffset = new THREE.Vector3(tier.x, tier.h + 0.14, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+      const podPos = new THREE.Vector3(g.position.x + worldOffset.x, g.position.y + worldOffset.y, g.position.z + worldOffset.z);
+      this.podiumSlots.set(r, { pos: podPos, yaw });
+      if (r.finished) {
+        r.pos.copy(podPos);
+        r.yOffset = 0;
+        r.yaw = yaw;
+        r.speed = 0;
+        r.rig.root.position.copy(r.pos);
+        r.rig.root.rotation.y = yaw;
+      }
+    });
+
+    this.scene.add(g);
+    this.podiumGroup = g;
+    this.podiumConfettiTimer = 0.2;
   }
 
   private setThought(r: RacerState, icon: string, bg: string, duration: number): void {

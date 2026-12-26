@@ -3325,6 +3325,8 @@ export function buildRaceTrack(
     speed: number;
     phase: number;
   }[] = [];
+  const livingSpinners: { obj: THREE.Object3D; axis: 'y' | 'z'; speed: number; swayAmp?: number; phase?: number }[] = [];
+  const duckParade: { root: THREE.Group; cx: number; cz: number; baseY: number; rad: number; offsetAngle: number }[] = [];
 
   const applySoilMeadowShader = (mat: THREE.MeshStandardMaterial) => {
     mat.onBeforeCompile = (shader) => {
@@ -4815,6 +4817,52 @@ export function buildRaceTrack(
         placeBeside((u + 0.022) % 1, sideSign * 24, bale, false, 0.95, 1.3, 'rock');
       }
     }
+    // 🦆 Living World Wonder (Village): Waddling Mother Duck & 4 Baby Ducklings Parade on the sunlit meadow + peaceful village swallows!
+    const df0 = sampleAt(0.045 * totalLength);
+    const duckCenter = df0.point.clone().addScaledVector(df0.right, -(halfWidth + 8.8));
+    if (isClearOfRoad(duckCenter.x, duckCenter.z, 4.5)) {
+      const makeParadeDuck = (scale: number, isMom: boolean): THREE.Group => {
+        const d = new THREE.Group();
+        const bodyMat = matteMat(isMom ? 0xfffbf0 : 0xfde047, 0.72);
+        const beakMat = matteMat(0xf97316, 0.55);
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.42 * scale, 10, 8), bodyMat);
+        body.scale.set(0.95, 0.85, 1.25);
+        body.position.y = 0.36 * scale;
+        body.castShadow = true;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.28 * scale, 10, 8), bodyMat);
+        head.position.set(0, 0.72 * scale, 0.28 * scale);
+        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.11 * scale, 0.24 * scale, 6), beakMat);
+        beak.rotation.x = Math.PI / 2;
+        beak.position.set(0, 0.68 * scale, 0.54 * scale);
+        d.add(body, head, beak);
+        return d;
+      };
+      for (let di = 0; di < 5; di++) {
+        const dMesh = makeParadeDuck(di === 0 ? 1.15 : 0.62, di === 0);
+        root.add(dMesh);
+        duckParade.push({
+          root: dMesh,
+          cx: duckCenter.x,
+          cz: duckCenter.z,
+          baseY: groundY + 0.05,
+          rad: 3.4,
+          offsetAngle: -di * 0.34,
+        });
+      }
+    }
+    for (let b = 0; b < 5; b++) {
+      const bird = createSeagullMesh();
+      root.add(bird.root);
+      circlingBirds.push({
+        bird,
+        cx: worldCx - 20,
+        cz: worldCz - 20,
+        cy: 20 + b * 2.4,
+        rad: 32 + b * 8,
+        speed: 0.32 + b * 0.05,
+        phase: b * 1.4,
+      });
+    }
   } else if (themeId === 'seaside_harbor') {
     [
       [52, -66, 20],
@@ -4830,6 +4878,23 @@ export function buildRaceTrack(
     });
     if (isClearOfRoad(-46, -118, 3.8)) {
       const lh = createLighthouse();
+      // 🌊 Living World Wonder (Seaside): Sweeping Golden Volumetric Lighthouse Searchlight Beam!
+      const beamPivot = new THREE.Group();
+      beamPivot.position.y = 11.4;
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0xfff3b0,
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      });
+      const beamCone = new THREE.Mesh(new THREE.ConeGeometry(4.8, 34, 14, 1, true), beamMat);
+      beamCone.rotation.x = Math.PI / 2;
+      beamCone.position.z = 17;
+      beamPivot.add(beamCone);
+      lh.add(beamPivot);
+      livingSpinners.push({ obj: beamPivot, axis: 'y', speed: 0.65 });
       lh.position.set(-46, 0.85, -118);
       root.add(lh);
       registerCollider(-46, 0.85, -118, 3.4, 14.0, 'building');
@@ -4897,6 +4962,24 @@ export function buildRaceTrack(
         placeBeside((u + 0.01) % 1, deepSide, createTree(1.85, [0xb83e2a, 0xd96e26, 0xe3a02e][k % 3], 'round'), false, 0, 1.6, 'tree');
       }
     }
+    // 🎃 Living World Wonder (Autumn Farm): Cheerful Swaying Harvest Scarecrows + Autumn Birds!
+    [0.055, 0.42, 0.84].forEach((su, si) => {
+      const sc = new THREE.Group();
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.2, 6), woodPbrMat(0x8a5b38));
+      post.position.y = 1.6;
+      const arms = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.2, 6), woodPbrMat(0x8a5b38));
+      arms.rotation.z = Math.PI / 2;
+      arms.position.y = 2.15;
+      const coat = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.35, 8), fabricMat(si % 2 === 0 ? 0xd95836 : 0x4b7496));
+      coat.position.y = 1.75;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), matteMat(0xf0b248, 0.72));
+      head.position.y = 2.68;
+      const hat = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.48, 10), fabricMat(0x6b472c));
+      hat.position.y = 3.05;
+      sc.add(post, arms, coat, head, hat);
+      placeBeside(su, si % 2 === 0 ? -13.2 : 13.2, sc, true, 0, 0.8, 'pillar');
+      livingSpinners.push({ obj: sc, axis: 'z', speed: 2.1, swayAmp: 0.08, phase: si * 1.8 });
+    });
   } else if (themeId === 'snow_onsen') {
     [0.32, 0.78].forEach((u) => {
       const tf = sampleAt(u * totalLength);
@@ -4919,6 +5002,34 @@ export function buildRaceTrack(
       }
     }
     placeBeside(0.04, 18.0, createPastelCottage(0xa67e5c, 0xf2f6f8), true, 0, 3.6, 'building');
+    // ♨️ Living World Wonder (Snow Onsen): Steaming Roadside Hot-Spring Bath with Soaking Capybaras Balancing Mandarins!
+    const onsenTub = new THREE.Group();
+    const tubRim = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.52, 10, 18), stonePbrMat(0x889298));
+    tubRim.rotation.x = Math.PI / 2;
+    tubRim.position.y = 0.45;
+    const tubWater = new THREE.Mesh(
+      new THREE.CircleGeometry(2.45, 18),
+      new THREE.MeshStandardMaterial({ color: 0x67d8e8, emissive: 0x1e6f8c, emissiveIntensity: 0.25, roughness: 0.14 }),
+    );
+    tubWater.rotation.x = -Math.PI / 2;
+    tubWater.position.y = 0.62;
+    onsenTub.add(tubRim, tubWater);
+    [-0.9, 0.85].forEach((cx, ci) => {
+      const capyHead = new THREE.Mesh(new THREE.SphereGeometry(0.46, 10, 8), matteMat(0x9b6e4c, 0.85));
+      capyHead.scale.set(0.92, 0.86, 1.18);
+      capyHead.position.set(cx, 0.88, ci === 0 ? 0.2 : -0.35);
+      const mandarin = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), glossMat(0xff8c1a, 0.35));
+      mandarin.position.set(cx, 1.38, ci === 0 ? 0.2 : -0.35);
+      onsenTub.add(capyHead, mandarin);
+    });
+    const steamMatOnsen = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42 });
+    for (let sp = 0; sp < 4; sp++) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.62, 8, 8), steamMatOnsen);
+      puff.position.set((sp - 1.5) * 0.75, 1.35, (sp % 2 - 0.5) * 0.8);
+      onsenTub.add(puff);
+      floaters.push({ obj: puff, baseY: 1.35, phase: sp * 1.4, amp: 0.42 });
+    }
+    placeBeside(0.045, -13.6, onsenTub, true, 0, 2.8, 'rock');
     placeBeside(0.54, 18.0, createPastelCottage(0x9c7454, 0xf2f6f8), true, 0, 3.6, 'building');
     placeBeside(0.89, -18.0, createPastelCottage(0x9c7454, 0xf2f6f8), true, 0, 3.6, 'building');
     for (let k = 0; k < 44; k++) {
@@ -4973,6 +5084,20 @@ export function buildRaceTrack(
       const u = (k + 0.3) / 44;
       const side = k % 2 === 0 ? 14.6 : -14.6;
       placeBeside(u, side, createTree(1.35, 0x6e9c65, k % 5 === 0 ? 'palm' : 'cactus'), false, 0, 1.2, 'tree');
+    }
+    // 🦅 Living World Wonder (Desert Canyon): Soaring Canyon Hawks circling above red-rock mesas!
+    for (let b = 0; b < 6; b++) {
+      const bird = createSeagullMesh();
+      root.add(bird.root);
+      circlingBirds.push({
+        bird,
+        cx: worldCx + (b % 2 === 0 ? 35 : -35),
+        cz: worldCz - 25,
+        cy: 24 + b * 2.8,
+        rad: 36 + b * 9,
+        speed: 0.36 + b * 0.05,
+        phase: b * 1.15,
+      });
     }
   } else if (themeId === 'sakura_sky') {
     [0.24, 0.68].forEach((u) => {
@@ -5156,9 +5281,42 @@ export function buildRaceTrack(
       return g;
     };
 
-    // Place Water Tower cleanly on the right-hand summit lakeside plateau (ZERO cliff collision!) & Fujiwara Tofu Shop in lower valley!
+    // Place Water Tower cleanly on the right-hand summit lakeside plateau (ZERO cliff collision!) & Fujiwara Tofu Shop + Panda Tofu Delivery Coupe in lower valley!
     placeBeside(0.035, 13.8, createAkinaWaterTower(), false, 0, 3.5, 'building');
     placeBeside(0.74, 15.6, createFujiwaraTofuShop(), true, 0, 4.6, 'building');
+    // 🚗 Living World Wonder (Akina Pass): Stylized Chibi Panda White-Black Tofu Delivery Coupe (AE86 Tribute) with glowing pop-up headlights!
+    const tofuCar = new THREE.Group();
+    const carWhite = glossMat(0xfbfaf5, 0.25);
+    const carBlack = matteMat(0x22262c, 0.55);
+    const lowerBody = new THREE.Mesh(new RoundedBoxGeometry(2.1, 0.52, 4.3, 2, 0.08), carBlack);
+    lowerBody.position.y = 0.48;
+    const upperBody = new THREE.Mesh(new RoundedBoxGeometry(2.08, 0.56, 4.15, 2, 0.08), carWhite);
+    upperBody.position.y = 0.94;
+    upperBody.castShadow = true;
+    const cabin = new THREE.Mesh(new RoundedBoxGeometry(1.86, 0.68, 2.25, 2, 0.1), carWhite);
+    cabin.position.set(0, 1.48, -0.22);
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.52, 2.3), glossMat(0x28384a, 0.12));
+    windshield.position.set(0, 1.48, -0.22);
+    // Iconic Glowing Pop-Up Headlights!
+    [-0.68, 0.68].forEach((hx) => {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.24), getLanternGlowMat());
+      lamp.position.set(hx, 1.18, 1.98);
+      tofuCar.add(lamp);
+    });
+    const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 12);
+    [
+      [-1.02, 1.25],
+      [1.02, 1.25],
+      [-1.02, -1.25],
+      [1.02, -1.25],
+    ].forEach(([wx, wz]) => {
+      const wh = new THREE.Mesh(wheelGeo, carBlack);
+      wh.rotation.z = Math.PI / 2;
+      wh.position.set(wx, 0.36, wz);
+      tofuCar.add(wh);
+    });
+    tofuCar.add(lowerBody, upperBody, cabin, windshield);
+    placeBeside(0.725, 13.6, tofuCar, true, 0, 2.2, 'rock');
 
     // Summit Lake Haruna (秋名湖 / 榛名湖) glistening beside the high start plateau!
     const summitFrame = sampleAt(0.015 * totalLength);
@@ -7199,13 +7357,16 @@ export function buildRaceTrack(
         [-cor.halfWidth, cor.halfWidth].forEach((side) => {
           const bp = fr.point.clone().addScaledVector(fr.right, side);
           if (isOnMainRoad(bp.x, bp.z, 1.2)) return;
-          const colH = Math.max(1.2, fr.y - groundY + 1.4);
-          const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, colH, 8), woodPbrMat(0xc49568));
-          pillar.position.set(bp.x, fr.y - colH * 0.5, bp.z);
-          pillar.castShadow = true;
+          if (themeId !== 'sakura_sky') {
+            const colH = Math.max(1.2, fr.y - groundY + 1.4);
+            const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, colH, 8), woodPbrMat(0xc49568));
+            pillar.position.set(bp.x, fr.y - colH * 0.5, bp.z);
+            pillar.castShadow = true;
+            root.add(pillar);
+          }
           const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.05, 8), skyRailMat);
           post.position.set(bp.x, fr.y + 0.52, bp.z);
-          root.add(pillar, post);
+          root.add(post);
         });
         if (k % 9 === 2) {
           const cl = createFluffyCloud(0.75);
@@ -7765,6 +7926,23 @@ export function buildRaceTrack(
       }
       for (const sp of shortcutSpinners) {
         sp.rotation.x += dt * 1.45;
+      }
+      for (const ls of livingSpinners) {
+        if (ls.swayAmp !== undefined) {
+          ls.obj.rotation[ls.axis] = Math.sin(time * ls.speed + (ls.phase ?? 0)) * ls.swayAmp;
+        } else {
+          ls.obj.rotation[ls.axis] += dt * ls.speed;
+        }
+      }
+      for (const dp of duckParade) {
+        const ang = time * 0.55 + dp.offsetAngle;
+        dp.root.position.set(
+          dp.cx + Math.cos(ang) * dp.rad,
+          dp.baseY + Math.abs(Math.sin(time * 7.5 + dp.offsetAngle * 3)) * 0.12,
+          dp.cz + Math.sin(ang) * dp.rad,
+        );
+        dp.root.rotation.y = -ang;
+        dp.root.rotation.z = Math.sin(time * 7.5 + dp.offsetAngle * 3) * 0.14;
       }
       for (const bam of swayingBamboos) {
         bam.obj.rotation.z = Math.sin(time * 1.55 + bam.phase) * 0.065;

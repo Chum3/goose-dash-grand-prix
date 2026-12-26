@@ -1966,6 +1966,101 @@ class ProceduralAudio {
     osc.start(now + 0.015);
     osc.stop(now + 0.18);
   }
+
+  /** Crisp 3-Tier Mario Kart Drift-Spark Tier Lock Chime (Blue -> Orange -> Ultra Purple!) */
+  playDriftTierChime(tier: 1 | 2 | 3): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes =
+      tier === 3 ? [783.99, 1046.5, 1318.5, 1567.98] : tier === 2 ? [659.25, 880, 1174.66] : [523.25, 659.25];
+    notes.forEach((f, idx) => {
+      const t = now + idx * 0.036;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = tier === 3 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.11 + tier * 0.02, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.24);
+    });
+  }
+
+  /** Punchy celebratory Perfect-Start Rocket Launch chord! */
+  playPerfectStart(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+      const t = now + idx * 0.03;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.12, t + 0.26);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.16, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.36);
+    });
+  }
+
+  /** Comedic over-rev engine sputter-cough when holding gas too early on 3-2-1! */
+  playOverRevStall(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [0, 0.14, 0.28].forEach((off, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(140 - i * 24, now + off);
+      osc.frequency.exponentialRampToValueAtTime(64, now + off + 0.11);
+      g.gain.setValueAtTime(0.12, now + off);
+      g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.12);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + off);
+      osc.stop(now + off + 0.13);
+    });
+  }
+
+  /** Tactile jump-landing soft thump + terrain-distinct acoustic footstep! */
+  playTerrainStep(surface: 'stone' | 'dirt' | 'water' | 'snow' | 'wood' | 'mud', volume = 0.065): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const flt = ctx.createBiquadFilter();
+    flt.type = surface === 'water' || surface === 'snow' ? 'bandpass' : 'lowpass';
+    const freqMap: Record<typeof surface, number> = {
+      stone: 820,
+      wood: 620,
+      dirt: 440,
+      mud: 300,
+      snow: 1850,
+      water: 1350,
+    };
+    flt.frequency.value = freqMap[surface] * (0.9 + Math.random() * 0.2);
+    flt.Q.value = surface === 'water' ? 2.4 : surface === 'snow' ? 1.8 : 1.1;
+    const g = ctx.createGain();
+    const dur = surface === 'water' ? 0.11 : surface === 'mud' ? 0.095 : 0.06;
+    g.gain.setValueAtTime(volume, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(flt);
+    flt.connect(g);
+    g.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + dur + 0.01);
+  }
 }
 
 export const audio = new ProceduralAudio();
