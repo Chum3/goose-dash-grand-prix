@@ -74,6 +74,11 @@ function makeTex(
   return tex;
 }
 
+function smoothstepVal(edge0: number, edge1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
 // Fast deterministic pseudo-random hash for crisp repeatable textures
 function hash2(x: number, y: number): number {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -764,47 +769,74 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
         rImg.data[idx + 2] = rough;
         rImg.data[idx + 3] = 255;
       } else {
-        // VILLAGE: Serene Sunlit Cotswold Honey-Sandstone Country Lane (clean, calm, ZERO noisy dark brick grid!)
-        const rows = 7;
-        const cols = 8;
-        const warp = (fbmTileable(u, v, 5, 2) - 0.5) * 0.022;
+        // VILLAGE: Sunlit Mario-Kart-8 × Cotswold Honey-Sandstone Hand-Laid Flagstone Lane!
+        // Varied organic limestone & warm biscuit flagstones, recessed dark sandy mortar, mossy curb edge wear,
+        // and specular polished stone crowns (roughness 0.36..0.52) vs matte crevices (0.94)!
+        const rows = 8;
+        const cols = 7;
+        const warp = (fbmTileable(u, v, 5, 2) - 0.5) * 0.032;
         const wu = (u + warp + 1) % 1;
-        const wv = (v + warp * 0.8 + 1) % 1;
+        const wv = (v + warp * 0.85 + 1) % 1;
         const row = Math.floor(wv * rows);
         const ry = (wv * rows) % 1;
-        const rowShift = (row % 2) * 0.48 + (hash2(row, 17) - 0.5) * 0.2;
+        const rowShift = (row % 2) * 0.5 + (hash2(row, 17) - 0.5) * 0.28;
         const shiftedU = (wu * cols + rowShift + cols) % cols;
         const col = Math.floor(shiftedU);
         const rx = shiftedU % 1;
 
-        const bx = Math.max(0, Math.abs(rx - 0.5) - 0.39);
-        const by = Math.max(0, Math.abs(ry - 0.5) - 0.38);
+        const bx = Math.max(0, Math.abs(rx - 0.5) - 0.395);
+        const by = Math.max(0, Math.abs(ry - 0.5) - 0.39);
         const cornerDist = Math.hypot(bx, by);
-        const bevelWidth = 0.095;
-        const stoneMask = cornerDist < bevelWidth ? 1 - Math.pow(cornerDist / bevelWidth, 1.8) : 0.0;
+        const bevelWidth = 0.082;
+        const stoneMask = cornerDist < bevelWidth ? 1 - Math.pow(cornerDist / bevelWidth, 1.65) : 0.0;
 
-        const grain = fbmTileable(u, v, 16, 3);
+        const grain = fbmTileable(u, v, 18, 3);
+        const microChip = fbmTileable(u, v, 42, 2);
         const macroWarm = fbmTileable(u, v, 3, 2);
         const jitter = hash2(col, row);
-        // Gentle warm worn-sand sunlit wheel tracks along the lane for natural readability!
-        const laneWear = Math.exp(-Math.pow((Math.abs(u - 0.5) - 0.18) / 0.17, 2)) * 0.055;
-        // Soft low-contrast dressed flagstones blending gently with compacted sandy-limestone mortar!
-        const hv = 0.52 + stoneMask * 0.22 + grain * 0.14 + macroWarm * 0.08;
+        const jitter2 = hash2(col + 31, row + 13);
+
+        // Sun-worn smooth wheel-track polish along inner racing grooves + dusty/mossy outer curb shoulder!
+        const laneWear = Math.exp(-Math.pow((Math.abs(u - 0.5) - 0.19) / 0.16, 2));
+        const curbProx = Math.pow(Math.max(0, Math.abs(u - 0.5) * 2.0 - 0.78) / 0.22, 1.6);
+        const mossCrevice = curbProx * (1.0 - stoneMask) * smoothstepVal(0.42, 0.78, grain);
+
+        // Balanced tactile flagstone relief (crisp raking bevels up close, clean & calm in the distance!)
+        const stoneCrown = stoneMask * (0.30 + (jitter - 0.5) * 0.07);
+        const hv = Math.min(1.0, Math.max(0.08, 0.42 + stoneCrown + grain * 0.14 + microChip * 0.06));
         h[y * S + x] = hv;
 
-        const warmTint = (jitter - 0.5) * 10 + (macroWarm - 0.5) * 11;
-        const jointBlend = 0.89 + stoneMask * 0.11;
-        // Grounded warm Cotswold biscuit-sandstone lane (rich & cozy — ZERO bleached white glare!)
-        const rBase = (196 + warmTint + grain * 10) * jointBlend;
-        const gBase = (182 + warmTint * 0.88 + grain * 9) * jointBlend;
-        const bBase = (154 + warmTint * 0.72 + grain * 7) * jointBlend;
-        const shade = shoulderDark * (0.94 + laneWear);
-        cImg.data[idx] = Math.min(255, Math.max(0, Math.round(rBase * shade)));
-        cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gBase * shade)));
-        cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bBase * shade)));
+        // Warm Cotswold honey-cream / travertine stones with soft warm sandy mortar (ZERO harsh black grid lines!)
+        const mortarR = 166;
+        const mortarG = 152;
+        const mortarB = 128;
+        const warmShift = (jitter - 0.5) * 16 + (macroWarm - 0.5) * 13;
+        const peachAccent = jitter2 > 0.78 ? 8 : jitter2 < 0.22 ? -6 : 0;
+        const stoneR = 200 + warmShift + peachAccent + grain * 10 - microChip * 6;
+        const stoneG = 186 + warmShift * 0.88 + peachAccent * 0.4 + grain * 9 - microChip * 5;
+        const stoneB = 158 + warmShift * 0.68 - peachAccent * 0.3 + grain * 7 - microChip * 4;
+
+        let rCol = mortarR + (stoneR - mortarR) * stoneMask;
+        let gCol = mortarG + (stoneG - mortarG) * stoneMask;
+        let bCol = mortarB + (stoneB - mortarB) * stoneMask;
+
+        // Subtle mossy olive dust tucked cleanly into outer curb mortar joints!
+        rCol = rCol * (1 - mossCrevice * 0.42) + 96 * mossCrevice * 0.42;
+        gCol = gCol * (1 - mossCrevice * 0.42) + 132 * mossCrevice * 0.42;
+        bCol = bCol * (1 - mossCrevice * 0.42) + 78 * mossCrevice * 0.42;
+
+        // Gentle curb contact AO darkening at outer 8% + sunlit wheel-track warmth
+        const edgeAo = 1.0 - curbProx * 0.14;
+        const shade = shoulderDark * edgeAo * (0.95 + laneWear * 0.05);
+        cImg.data[idx] = Math.min(255, Math.max(0, Math.round(rCol * shade)));
+        cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gCol * shade)));
+        cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bCol * shade)));
         cImg.data[idx + 3] = 255;
 
-        const rough = Math.round((0.72 + (1 - stoneMask) * 0.18 + (1 - grain) * 0.08) * 255);
+        // Refined PBR roughness: sunlit satin stone crowns (0.46..0.64) catch gentle IBL glint vs matte mortar (0.92)!
+        const stoneRough = 0.62 - laneWear * 0.12 - (jitter - 0.5) * 0.07 + (1.0 - grain) * 0.10;
+        const finalRough = 0.92 * (1.0 - stoneMask) + stoneRough * stoneMask;
+        const rough = Math.round(Math.min(0.96, Math.max(0.42, finalRough)) * 255);
         rImg.data[idx] = rough;
         rImg.data[idx + 1] = rough;
         rImg.data[idx + 2] = rough;
@@ -836,7 +868,7 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
     }
   }
 
-  const normStrength = themeId === 'village' ? 1.05 : themeId === 'seaside_harbor' ? 2.5 : 1.95;
+  const normStrength = themeId === 'village' ? 1.95 : themeId === 'seaside_harbor' ? 2.6 : 2.15;
   const nc = heightToNormalCanvas(h, S, normStrength);
   const set: PbrTextureSet = {
     map: makeTex(cc, true, 1, 1, 12),

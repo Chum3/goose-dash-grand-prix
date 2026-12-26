@@ -903,13 +903,14 @@ function createRidgedMountain(
   mesa = false,
 ): THREE.Mesh {
   const geo = mesa
-    ? new THREE.CylinderGeometry(radius * 0.52, radius, height, 18, 6, false)
-    : new THREE.SphereGeometry(radius, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.54);
+    ? new THREE.CylinderGeometry(radius * 0.52, radius, height, 24, 8, false)
+    : new THREE.SphereGeometry(radius, 26, 14, 0, Math.PI * 2, 0, Math.PI * 0.56);
   const pos = geo.attributes.position;
-  const cBase = new THREE.Color(baseHex);
+  const cBase = new THREE.Color(baseHex).multiplyScalar(0.84);
   const cMid = new THREE.Color(midHex);
-  const cPeak = new THREE.Color(peakHex);
-  const cCliff = cMid.clone().lerp(new THREE.Color(0x6d6864), 0.58);
+  const cPeak = new THREE.Color(peakHex).lerp(new THREE.Color(0xf6ecd0), 0.18);
+  const cCliff = cMid.clone().lerp(new THREE.Color(0x6c655c), 0.64);
+  const cCoolShadow = new THREE.Color(0x527a96);
   const tmp = new THREE.Color();
 
   for (let i = 0; i < pos.count; i++) {
@@ -956,13 +957,17 @@ function createRidgedMountain(
     if (t < 0.42) tmp.copy(cBase).lerp(cMid, t / 0.42);
     else tmp.copy(cMid).lerp(cPeak, (t - 0.42) / 0.58);
 
-    // Expose steeper cliff rock strata on vertical slopes + warm golden sun-facing grazing glow!
-    if (!mesa && ny < 0.68 && t > 0.18 && t < 0.88) {
-      const steep = THREE.MathUtils.clamp((0.68 - ny) / 0.36, 0, 1);
-      tmp.lerp(cCliff, steep * 0.52);
+    // Expose steeper cliff rock strata on vertical slopes + warm sunlit ridge / cool azure-valley painter's contrast!
+    if (!mesa && ny < 0.72 && t > 0.15 && t < 0.90) {
+      const steep = THREE.MathUtils.clamp((0.72 - ny) / 0.38, 0, 1);
+      tmp.lerp(cCliff, steep * 0.58);
     }
-    const sunDot = Math.max(0, nx * 0.78 + ny * 0.42 - nz * 0.45);
-    tmp.lerp(new THREE.Color(0xfff0d4), sunDot * 0.06);
+    const sunDot = nx * 0.78 + ny * 0.45 - nz * 0.42;
+    if (sunDot > 0) {
+      tmp.lerp(new THREE.Color(0xfff2cf), sunDot * 0.18);
+    } else {
+      tmp.lerp(cCoolShadow, Math.min(0.32, -sunDot * 0.28));
+    }
 
     colArr[i * 3] = tmp.r;
     colArr[i * 3 + 1] = tmp.g;
@@ -975,11 +980,11 @@ function createRidgedMountain(
     new THREE.MeshStandardMaterial({
       vertexColors: true,
       normalMap: stoneSet.normalMap,
-      normalScale: new THREE.Vector2(0.26, 0.26),
+      normalScale: new THREE.Vector2(0.58, 0.58),
       roughnessMap: stoneSet.roughnessMap,
-      roughness: 0.98,
+      roughness: 0.96,
       metalness: 0.0,
-      envMapIntensity: 0.34,
+      envMapIntensity: 0.42,
     }),
   );
 }
@@ -1313,6 +1318,7 @@ function createSwayingGrassMaterial(
       uniform float uTime;
       uniform vec3 uBaseColor;
       uniform vec3 uTipColor;
+      uniform vec3 uSunDir;
       uniform vec3 uFogColor;
       uniform float uFogDensity;
       varying float vH;
@@ -1323,25 +1329,32 @@ function createSwayingGrassMaterial(
       varying float vCamDist;
 
       void main() {
-        // Healing Untitled-Goose-Game matte botanical ramp: soft shadowed earth roots -> sage clover -> sunlit buttercup tips!
-        vec3 rootCol = uBaseColor * 0.56;
-        vec3 midCol = mix(uBaseColor, uTipColor, 0.50);
-        vec3 tipCol = uTipColor * 1.14;
+        // Party Animals × Mario Kart 8 botanical ramp: deep grounded soil-AO roots -> lush emerald clover -> sunlit meadow tips!
+        vec3 rootCol = uBaseColor * 0.44;
+        vec3 midCol = mix(uBaseColor, uTipColor, 0.46);
+        vec3 tipCol = uTipColor * 0.98;
         vec3 col = vH < 0.46
           ? mix(rootCol, midCol, smoothstep(0.0, 0.46, vH))
           : mix(midCol, tipCol, smoothstep(0.46, 1.0, vH));
 
         // Crisp per-blade shade separation so every individual blade reads cleanly against the garden loam soil!
-        col *= (0.91 + vBladeSeed * 0.18) * vColorTint;
+        col *= (0.89 + vBladeSeed * 0.22) * vColorTint;
 
-        // Soft warm sunlit meadow sheen rolling gently across the tips on wind gusts!
-        col += vec3(0.12, 0.13, 0.05) * vGust * vH * vH;
+        // Fresh emerald sunlit wind-wave crests & shadowed troughs rolling visibly across the meadow (never washed-out straw!)
+        float gustContrast = mix(0.86, 1.12, vGust);
+        col *= mix(1.0, gustContrast, vH * 0.78);
+        col += vec3(0.06, 0.11, 0.02) * pow(vGust, 1.5) * vH * vH;
+
+        // Subtle backlit emerald-gold subsurface translucency when sunlight filters through grass blade tips!
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        float backSun = pow(max(dot(-V, normalize(uSunDir)), 0.0), 3.0);
+        col += vec3(0.08, 0.13, 0.02) * backSun * vH * vH;
 
         // Synchronized gentle cloud-dapple sunlight pools matching the soil & distant meadow!
         vec2 cw = vWorldPos.xz * 0.0155 + vec2(uTime * 0.022, uTime * 0.013);
         float cWave = sin(cw.x * 2.1 + cos(cw.y * 1.7)) * 0.5 + cos(cw.y * 2.4 - sin(cw.x * 1.5)) * 0.5;
-        float sunPool = smoothstep(-0.25, 0.55, cWave);
-        col *= mix(vec3(0.88, 0.92, 0.96), vec3(1.05, 1.04, 0.99), sunPool);
+        float sunPool = smoothstep(-0.28, 0.55, cWave);
+        col *= mix(vec3(0.84, 0.90, 0.96), vec3(1.04, 1.04, 0.97), sunPool);
 
         // Seamless Exponential Aerial Perspective Fog blending distant meadow into the soft creamy sky!
         float fogF = 1.0 - exp(-pow(vCamDist * uFogDensity, 2.0));
@@ -3778,12 +3791,12 @@ export function buildRaceTrack(
       new THREE.MeshStandardMaterial({
         map: pbr ? pbr.map : null,
         normalMap: pbr ? pbr.normalMap : null,
-        normalScale: pbr ? new THREE.Vector2(themeId === 'village' ? 0.68 : 0.92, themeId === 'village' ? 0.68 : 0.92) : undefined,
+        normalScale: pbr ? new THREE.Vector2(themeId === 'village' ? 1.15 : 1.18, themeId === 'village' ? 1.15 : 1.18) : undefined,
         roughnessMap: pbr ? pbr.roughnessMap : null,
         vertexColors: true,
         roughness: pbr ? 1.0 : themeId === 'snow_onsen' ? 0.48 : 0.82,
         metalness: 0.0,
-        envMapIntensity: pbr ? 0.72 : 0.62,
+        envMapIntensity: pbr ? 0.82 : 0.68,
         side: THREE.DoubleSide,
       }),
     );

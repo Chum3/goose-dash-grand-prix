@@ -23,6 +23,7 @@ function bootstrap(): void {
     onStartRace: () => engine.startRace(),
     onReturnToSelect: () => engine.returnToSelect(),
     onToggleCamera: () => engine.toggleCameraMode(),
+    onCycleQuality: () => engine.cycleGraphicsQuality(),
     onUseItem: () => engine.usePlayerItem(1),
     onUseSkill: () => engine.usePlayerSkill(1),
     onUseDive: () => engine.usePlayerDive(1),

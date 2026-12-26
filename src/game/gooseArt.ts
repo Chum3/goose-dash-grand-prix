@@ -68,9 +68,10 @@ function cachedMat<T extends THREE.Material>(key: string, create: () => T): T {
 }
 
 /**
- * Pixar-Style Subsurface Warm-Wrap + Champagne-Gold Fresnel Rim + Ground-Crease Occlusion!
- * Gives every plush animal & wool coat lifelike volumetric warmth, crisp silhouette separation,
- * and rich tonal hierarchy (shared shader program via customProgramCacheKey -> zero perf overhead!).
+ * Party Animals × Pixar Tactile Velvet-Plush Shader!
+ * - Soft Half-Lambert warm peach-cream subsurface wrap (eliminates flat muddy gray shadow zones!)
+ * - Dual-layer velvety Fresnel Rim Light (golden sunlit edge halo + soft cerulean sky fill rim!)
+ * - Sculpted belly/ground-crease ambient occlusion so every animal reads plump, fluffy & grounded from behind!
  */
 function attachPixarPlushShader(mat: THREE.MeshPhysicalMaterial): void {
   mat.onBeforeCompile = (shader) => {
@@ -102,27 +103,31 @@ function attachPixarPlushShader(mat: THREE.MeshPhysicalMaterial): void {
         '#include <dithering_fragment>',
         `vec3 pN = normalize(vPlushWorldNormal);
         vec3 pV = normalize(cameraPosition - vPlushWorldPos);
-        vec3 pSun = normalize(vec3(28.0, 11.4, -15.0));
-        vec3 pRimDir = normalize(vec3(-24.0, 12.0, 22.0));
+        vec3 pSun = normalize(vec3(24.0, 15.5, -14.0));
+        vec3 pRimDir = normalize(vec3(-22.0, 13.0, 20.0));
         float nDotSun = dot(pN, pSun);
-        // 1. Warm peach-gold subsurface wrap along the sunlit terminator (prevents muddy gray shadows!)
-        float wrapBand = smoothstep(-0.32, 0.35, nDotSun) * smoothstep(0.75, 0.05, nDotSun);
-        gl_FragColor.rgb += diffuseColor.rgb * vec3(0.24, 0.14, 0.05) * wrapBand;
-        // 2. Sculptural golden velvet Fresnel rim light separating animals crisply off the world!
-        float fresnel = pow(1.0 - clamp(dot(pN, pV), 0.0, 1.0), 2.75);
-        float rimMask = smoothstep(-0.35, 0.65, dot(pN, pRimDir)) * 0.65 + smoothstep(-0.2, 0.8, nDotSun) * 0.45;
-        gl_FragColor.rgb += vec3(0.30, 0.25, 0.16) * fresnel * rimMask;
-        // 3. Soft vertical ground-crease ambient occlusion for chubby 3D form & belly depth!
-        float bellyAo = mix(0.82, 1.04, smoothstep(-0.65, 0.45, pN.y));
+        float nDotV = clamp(dot(pN, pV), 0.0, 1.0);
+        // 1. Warm peach-cream subsurface wrap along the sunlit terminator (Party Animals plush softness!)
+        float wrapBand = smoothstep(-0.42, 0.36, nDotSun) * smoothstep(0.85, 0.02, nDotSun);
+        gl_FragColor.rgb += diffuseColor.rgb * vec3(0.28, 0.17, 0.07) * wrapBand;
+        // 2. Silky Dual-Layer Velvet Fresnel Rim Light (luminous golden-champagne halo + soft sky fill!)
+        float fuzzVelvet = pow(1.0 - nDotV, 2.15);
+        float sharpRim = pow(1.0 - nDotV, 3.6);
+        float sunRimMask = smoothstep(-0.35, 0.78, nDotSun) * 0.65 + smoothstep(-0.25, 0.75, pN.y) * 0.35;
+        float coolRimMask = smoothstep(-0.3, 0.65, dot(pN, pRimDir)) * (1.0 - sunRimMask * 0.4);
+        gl_FragColor.rgb += mix(diffuseColor.rgb, vec3(1.0, 0.96, 0.86), 0.62) * vec3(0.42, 0.36, 0.24) * (fuzzVelvet * 0.55 + sharpRim * 0.75) * sunRimMask;
+        gl_FragColor.rgb += vec3(0.16, 0.24, 0.34) * fuzzVelvet * coolRimMask * 0.52;
+        // 3. Soft vertical ground-crease AO + sunlit crown lift for chubby 3D plush volume!
+        float bellyAo = mix(0.80, 1.06, smoothstep(-0.68, 0.52, pN.y));
         gl_FragColor.rgb *= bellyAo;
         #include <dithering_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => 'goose_pixar_plush_v1';
+  mat.customProgramCacheKey = () => 'goose_pixar_plush_v2';
 }
 
 /**
- * Sunlit Backlit Foliage Translucency + Deep Shadowed Underside Hierarchy for Trees & Hedges!
+ * Sunlit Backlit Foliage Translucency + Deep Cool Shadowed Underside Hierarchy for Trees & Hedges!
  */
 function attachSunlitFoliageShader(mat: THREE.MeshStandardMaterial): void {
   mat.onBeforeCompile = (shader) => {
@@ -154,17 +159,18 @@ function attachSunlitFoliageShader(mat: THREE.MeshStandardMaterial): void {
         '#include <dithering_fragment>',
         `vec3 lN = normalize(vLeafWorldNormal);
         vec3 lV = normalize(cameraPosition - vLeafWorldPos);
-        vec3 lSun = normalize(vec3(28.0, 11.4, -15.0));
-        // Sunlit warm emerald/gold crown translucency + cool shaded underside depth!
-        float crownSun = smoothstep(0.05, 0.88, lN.y) * 0.5 + smoothstep(-0.1, 0.85, dot(lN, lSun)) * 0.5;
-        float leafRim = pow(1.0 - clamp(dot(lN, lV), 0.0, 1.0), 2.6) * crownSun;
-        gl_FragColor.rgb += vec3(0.20, 0.22, 0.08) * leafRim;
-        vec3 depthTint = mix(vec3(0.76, 0.84, 0.94), vec3(1.06, 1.04, 0.95), smoothstep(-0.55, 0.55, lN.y));
+        vec3 lSun = normalize(vec3(24.0, 15.5, -14.0));
+        // Sunlit warm emerald-gold crown translucency + cool shaded underside depth!
+        float crownSun = smoothstep(-0.05, 0.88, lN.y) * 0.52 + smoothstep(-0.15, 0.85, dot(lN, lSun)) * 0.48;
+        float leafRim = pow(1.0 - clamp(dot(lN, lV), 0.0, 1.0), 2.35) * crownSun;
+        float backScatter = pow(max(dot(-lV, lSun), 0.0), 3.0) * smoothstep(-0.2, 0.7, lN.y);
+        gl_FragColor.rgb += vec3(0.26, 0.29, 0.09) * (leafRim + backScatter * 0.55);
+        vec3 depthTint = mix(vec3(0.68, 0.79, 0.94), vec3(1.10, 1.07, 0.94), smoothstep(-0.55, 0.58, lN.y));
         gl_FragColor.rgb *= depthTint;
         #include <dithering_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => 'goose_foliage_sss_v1';
+  mat.customProgramCacheKey = () => 'goose_foliage_sss_v2';
 }
 
 /** Tactile velvet-plush fur / plumage physical material with SSS warm-wrap + golden Fresnel rim + fur normal! */
@@ -202,18 +208,20 @@ export function matteMat(color: number, roughness = 0.82): THREE.MeshStandardMat
 
 export function fabricMat(color: number): THREE.MeshPhysicalMaterial {
   return cachedMat(`fabric|${color}`, () => {
-    const sheenCol = new THREE.Color(color).lerp(new THREE.Color(0xfff4e0), 0.55);
-    return new THREE.MeshPhysicalMaterial({
+    const sheenCol = new THREE.Color(color).lerp(new THREE.Color(0xfff4e0), 0.58);
+    const mat = new THREE.MeshPhysicalMaterial({
       color,
-      roughness: 0.86,
+      roughness: 0.84,
       metalness: 0.0,
-      sheen: 0.82,
-      sheenRoughness: 0.52,
+      sheen: 0.88,
+      sheenRoughness: 0.48,
       sheenColor: sheenCol,
       normalMap: getKnitFabricNormalMap(),
-      normalScale: new THREE.Vector2(0.75, 0.75),
-      envMapIntensity: 0.66,
+      normalScale: new THREE.Vector2(0.82, 0.82),
+      envMapIntensity: 0.72,
     });
+    attachPixarPlushShader(mat);
+    return mat;
   });
 }
 
@@ -462,14 +470,16 @@ export function createStorybookEnvMap(
     tempDisposables.push(geo, mat);
   };
 
-  // 1. Focused Blazing Golden-Hour Key Sun Softbox (jewel-like reflections on eyes, gold & water!)
-  addHdrPanel(new THREE.CircleGeometry(3.8, 24), 4.2, 3.25, 2.0, 20, 9.5, -11);
+  // 1. Focused Blazing Golden-Hour Key Sun Softbox (jewel-like reflections on eyes, gold, stone crowns & water!)
+  addHdrPanel(new THREE.CircleGeometry(4.2, 24), 5.4, 4.25, 2.55, 19, 12.2, -11);
   // 2. Warm Champagne Rim-Bounce Strip on opposite horizon
-  addHdrPanel(new THREE.PlaneGeometry(15, 5.0), 1.65, 1.32, 0.88, -16, 8.2, 14);
+  addHdrPanel(new THREE.PlaneGeometry(16, 5.5), 1.95, 1.56, 1.05, -16, 9.0, 14);
   // 3. Rich Deep Sapphire Sky Zenith Card (gives shadow faces cool azure luxury!)
-  addHdrPanel(new THREE.CircleGeometry(13, 24), 0.72, 1.18, 1.92, 0, 22, 0);
-  // 4. Grounded Deep Meadow Lower Bounce (preserves deep sculptural 3D shadow contrast!)
-  const gBounce = new THREE.Color(groundHex).multiplyScalar(0.55);
+  addHdrPanel(new THREE.CircleGeometry(14, 24), 0.76, 1.32, 2.24, 0, 22, 0);
+  // 4. Soft Horizon Cloud Fill Band
+  addHdrPanel(new THREE.PlaneGeometry(24, 4.0), 1.35, 1.32, 1.24, 0, 6.0, 20);
+  // 5. Grounded Deep Meadow Lower Bounce (preserves deep sculptural 3D shadow contrast!)
+  const gBounce = new THREE.Color(groundHex).multiplyScalar(0.46);
   addHdrPanel(new THREE.CircleGeometry(15, 20), gBounce.r, gBounce.g, gBounce.b, 0, -18, 0);
 
   const rt = pmrem.fromScene(envScene, 0.016);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { audio } from './audio';
-import { CinemaPostPipeline, createCinemaComposer } from './cinemaShaders';
+import { CinemaPostPipeline, createCinemaComposer, GraphicsQuality } from './cinemaShaders';
 import { createStorybookEnvMap } from './gooseArt';
 import { ParticleSystem } from './particles';
 import {
@@ -201,6 +201,8 @@ export interface RaceHudSnapshot {
   raceTime: number;
   autoRun: boolean;
   camMode: ChaseCamMode;
+  graphicsQuality: GraphicsQuality;
+  fps: number;
   activeEventLabel: string | null;
   bounty: RaceBounty | null;
   online: OnlineRoomSnapshot;
@@ -473,11 +475,16 @@ export class RaceEngine {
   private candidCaptionSaved: string | null = null;
   private candidCanvas: HTMLCanvasElement | null = null;
   private cachedBestTimeSec: number | null = null;
-  private lowPerfFallback = false;
+  private graphicsQuality: GraphicsQuality = 'high';
+  private userPinnedQuality = false;
   private emaFrameMs = 16.6;
   private maxFrameMs = 0;
   private slowFrameSec = 0;
   private lastPerfPublish = 0;
+  private godRayGroup!: THREE.Group;
+  private godRayMats: THREE.ShaderMaterial[] = [];
+  private sunMotes!: THREE.Points;
+  private sunMotesMat!: THREE.ShaderMaterial;
   private _tmpFocus = new THREE.Vector3();
   private _tmpCamPos = new THREE.Vector3();
   private _tmpCamLook = new THREE.Vector3();
@@ -523,18 +530,20 @@ export class RaceEngine {
     // Keep manual 360° joystick control by default on mobile so pushing UP moves forward & pulling DOWN brakes/reverses!
     // Players can still tap the top-right "自动跑" toggle anytime for one-thumb auto-accelerate.
 
+    this.graphicsQuality = this.isMobileEnv ? 'medium' : 'high';
+
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isMobileEnv,
       powerPreference: 'high-performance',
       preserveDrawingBuffer: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.isMobileEnv ? 1.15 : 1.35));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.isMobileEnv ? 1.15 : 1.25));
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.95;
+    this.renderer.toneMappingExposure = 0.96;
     container.innerHTML = '';
     container.appendChild(this.renderer.domElement);
 
@@ -548,12 +557,12 @@ export class RaceEngine {
       if (this.envRT) this.envRT.dispose();
       this.envRT = createStorybookEnvMap(this.renderer, meta.skyHex, meta.groundHex);
       this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = 0.56;
+      this.scene.environmentIntensity = 0.78;
       this.cb.onWhisper('✨ 画面已自动恢复正常！');
     });
 
     this.scene = new THREE.Scene();
-    this.scene.environmentIntensity = 0.56;
+    this.scene.environmentIntensity = 0.78;
 
     const aspect = (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight);
     this.cam1 = {
@@ -571,40 +580,41 @@ export class RaceEngine {
       rollSmooth: 0,
     };
 
-    // Fresh Cheerful Untitled-Goose-Game Morning Daylight (bright, crisp & healing — neither washed-out nor dark!)
-    this.scene.add(new THREE.AmbientLight(0xfff7ea, 0.14));
-    this.hemiLight = new THREE.HemisphereLight(0xaad5f6, 0x7a9c64, 0.66);
+    // Party Animals × Mario Kart 8 Sunlit Toybox Lighting (crisp warm-sun vs cool-azure shadow contrast!)
+    this.scene.add(new THREE.AmbientLight(0xfff5e4, 0.08));
+    this.hemiLight = new THREE.HemisphereLight(0x8cc8f8, 0x627c4c, 0.52);
     this.scene.add(this.hemiLight);
 
-    // 2. Warm Sunlit Morning Key Sun with Wide 88m×88m Soft Shadows
-    this.sunLight = new THREE.DirectionalLight(0xffefc9, 2.34);
+    // 2. Crisp Sunlit Key Sun with Tight Camera-Forward PCFSoft Shadows (1024px over tight 44m frustum = 4.3cm crisp texels at 60fps!)
+    this.sunLight = new THREE.DirectionalLight(0xffefc2, 2.68);
     this.sunLight.position.copy(this.sunOffset);
     this.sunLight.castShadow = true;
-    const shadowRes = this.isMobileEnv ? 512 : 1024;
+    const shadowRes = 1024;
     this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 126;
-    this.sunLight.shadow.camera.left = -34;
-    this.sunLight.shadow.camera.right = 34;
-    this.sunLight.shadow.camera.top = 34;
-    this.sunLight.shadow.camera.bottom = -34;
-    this.sunLight.shadow.bias = -0.00022;
-    this.sunLight.shadow.normalBias = 0.032;
-    this.sunLight.shadow.radius = 2.8;
+    this.sunLight.shadow.camera.far = 112;
+    const halfFrust = this.graphicsQuality === 'high' ? 22 : 26;
+    this.sunLight.shadow.camera.left = -halfFrust;
+    this.sunLight.shadow.camera.right = halfFrust;
+    this.sunLight.shadow.camera.top = halfFrust;
+    this.sunLight.shadow.camera.bottom = -halfFrust;
+    this.sunLight.shadow.bias = -0.00032;
+    this.sunLight.shadow.normalBias = 0.018;
+    this.sunLight.shadow.radius = 2.4;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // 3. Soft Creamy-Gold Rim Light (gentle tactile silhouette separation!)
-    this.rimLight = new THREE.DirectionalLight(0xfff3d4, 0.48);
-    this.rimLight.position.set(-24, 12, 22);
+    // 3. Soft Creamy-Gold Rim Light (Party Animals tactile backlit silhouette separation!)
+    this.rimLight = new THREE.DirectionalLight(0xfff1cc, 0.62);
+    this.rimLight.position.set(-22, 13, 20);
     this.scene.add(this.rimLight);
 
     // 4. Crisp Morning Sky Side-Fill Light
-    this.fillLight = new THREE.DirectionalLight(0x9ac8ee, 0.22);
+    this.fillLight = new THREE.DirectionalLight(0x8ec4f0, 0.28);
     this.fillLight.position.set(-18, 15, -20);
     this.scene.add(this.fillLight);
 
-    // Cinema Post-Processing Pipeline (Half-Res Bloom + 2x MSAA HDR + Golden-Hour Filmic Grade!)
+    // Cinema Post-Processing Pipeline (High: 2x MSAA HDR + Bloom + Tilt-Shift + Filmic Grade | Med: Fast Bloom+Grade | Low: Direct ACES)
     this.postFx = createCinemaComposer(
       this.renderer,
       this.scene,
@@ -613,8 +623,10 @@ export class RaceEngine {
       Math.max(1, container.clientHeight || window.innerHeight),
       this.isMobileEnv ? 0 : 2,
     );
+    this.postFx.setQuality(this.graphicsQuality);
 
     this.particles = new ParticleSystem(this.scene, false, this.isMobileEnv);
+    this.buildAtmosphereFX();
 
     // 3D Live Sunshower Rain Streak Group (toggled on during Sunshower Weather Event!)
     this.rainGroup = new THREE.Group();
@@ -719,80 +731,80 @@ export class RaceEngine {
           : 0.00122;
     this.scene.fog = new THREE.FogExp2(fogCol.getHex(), fogDensity);
 
-    // Rich Grounded Untitled-Goose-Game Matte Pastel Lighting across ALL 6 Biomes!
+    // Party Animals × Mario Kart 8 Calibrated Volumetric Sunlit Lighting across ALL 7 Biomes!
     if (themeId === 'autumn_farm' || themeId === 'desert_canyon') {
-      this.warmTone = 0.85;
-      this.sunLight.color.setHex(0xffe2b0);
-      this.sunLight.intensity = 2.42;
-      this.sunOffset.set(28, 12.2, -15);
-      this.hemiLight.color.setHex(0xaed0ee);
-      this.hemiLight.groundColor.setHex(0x8e6e4a);
-      this.hemiLight.intensity = 0.56;
-      this.rimLight.color.setHex(0xffebc8);
-      this.rimLight.intensity = 0.48;
-      this.fillLight.color.setHex(0x9bc4e6);
-      this.fillLight.intensity = 0.22;
+      this.warmTone = 0.86;
+      this.sunLight.color.setHex(0xffe0a8);
+      this.sunLight.intensity = 2.74;
+      this.sunOffset.set(25, 14.8, -14);
+      this.hemiLight.color.setHex(0x98c4ec);
+      this.hemiLight.groundColor.setHex(0x82603e);
+      this.hemiLight.intensity = 0.52;
+      this.rimLight.color.setHex(0xffe6ba);
+      this.rimLight.intensity = 0.58;
+      this.fillLight.color.setHex(0x8ec0e8);
+      this.fillLight.intensity = 0.25;
     } else if (themeId === 'snow_onsen') {
-      this.warmTone = 0.32;
-      this.sunLight.color.setHex(0xfff0d8);
-      this.sunLight.intensity = 2.25;
-      this.sunOffset.set(27, 13.0, -16);
-      this.hemiLight.color.setHex(0x9cccf0);
-      this.hemiLight.groundColor.setHex(0x7694ae);
-      this.hemiLight.intensity = 0.6;
-      this.rimLight.color.setHex(0xeef7ff);
-      this.rimLight.intensity = 0.46;
-      this.fillLight.color.setHex(0x9cc8ec);
-      this.fillLight.intensity = 0.24;
-    } else if (themeId === 'seaside_harbor') {
-      this.warmTone = 0.58;
-      this.sunLight.color.setHex(0xffedc8);
-      this.sunLight.intensity = 2.38;
-      this.sunOffset.set(28, 12.6, -16);
-      this.hemiLight.color.setHex(0x9ad0f2);
-      this.hemiLight.groundColor.setHex(0x528d98);
-      this.hemiLight.intensity = 0.58;
-      this.rimLight.color.setHex(0xfff3d6);
-      this.rimLight.intensity = 0.48;
-      this.fillLight.color.setHex(0x92c8ea);
-      this.fillLight.intensity = 0.22;
-    } else if (themeId === 'akina_pass') {
-      // Mount Haruna Scenic Twilight Dusk — crisp readable indigo-gold mountain light (cozy & luminous, NEVER pitch dark!)
-      this.warmTone = 0.5;
-      this.sunLight.color.setHex(0xffdfc2);
-      this.sunLight.intensity = 2.28;
-      this.sunOffset.set(28, 12.2, -16);
-      this.hemiLight.color.setHex(0x8db6dc);
-      this.hemiLight.groundColor.setHex(0x4c6852);
-      this.hemiLight.intensity = 0.62;
-      this.rimLight.color.setHex(0xffd8a8);
+      this.warmTone = 0.36;
+      this.sunLight.color.setHex(0xfff0d4);
+      this.sunLight.intensity = 2.52;
+      this.sunOffset.set(24, 15.6, -15);
+      this.hemiLight.color.setHex(0x8cc4f0);
+      this.hemiLight.groundColor.setHex(0x6484a2);
+      this.hemiLight.intensity = 0.54;
+      this.rimLight.color.setHex(0xe8f6ff);
       this.rimLight.intensity = 0.56;
-      this.fillLight.color.setHex(0x88b0d8);
+      this.fillLight.color.setHex(0x8ec2ec);
+      this.fillLight.intensity = 0.26;
+    } else if (themeId === 'seaside_harbor') {
+      this.warmTone = 0.62;
+      this.sunLight.color.setHex(0xffecc4);
+      this.sunLight.intensity = 2.72;
+      this.sunOffset.set(24, 15.4, -15);
+      this.hemiLight.color.setHex(0x88c8f2);
+      this.hemiLight.groundColor.setHex(0x3f7e8e);
+      this.hemiLight.intensity = 0.54;
+      this.rimLight.color.setHex(0xfff1d0);
+      this.rimLight.intensity = 0.58;
+      this.fillLight.color.setHex(0x86c2ea);
+      this.fillLight.intensity = 0.26;
+    } else if (themeId === 'akina_pass') {
+      // Mount Haruna Scenic Twilight Dusk — luminous warm-amber mountain light + deep cool-indigo gorge shadows!
+      this.warmTone = 0.56;
+      this.sunLight.color.setHex(0xffd8b4);
+      this.sunLight.intensity = 2.62;
+      this.sunOffset.set(25, 14.6, -15);
+      this.hemiLight.color.setHex(0x7caad6);
+      this.hemiLight.groundColor.setHex(0x3f5a48);
+      this.hemiLight.intensity = 0.56;
+      this.rimLight.color.setHex(0xffd29e);
+      this.rimLight.intensity = 0.64;
+      this.fillLight.color.setHex(0x7ca8d6);
       this.fillLight.intensity = 0.28;
     } else if (themeId === 'sakura_sky') {
-      this.warmTone = 0.52;
-      this.sunLight.color.setHex(0xffeed4);
-      this.sunLight.intensity = 2.32;
-      this.sunOffset.set(26, 13.0, -15);
-      this.hemiLight.color.setHex(0xadd4f6);
-      this.hemiLight.groundColor.setHex(0xa488a2);
-      this.hemiLight.intensity = 0.6;
-      this.rimLight.color.setHex(0xffe4ef);
-      this.rimLight.intensity = 0.48;
-      this.fillLight.color.setHex(0xa8d0f2);
-      this.fillLight.intensity = 0.22;
+      this.warmTone = 0.58;
+      this.sunLight.color.setHex(0xffebd0);
+      this.sunLight.intensity = 2.66;
+      this.sunOffset.set(24, 15.8, -14);
+      this.hemiLight.color.setHex(0x98ccf6);
+      this.hemiLight.groundColor.setHex(0x947692);
+      this.hemiLight.intensity = 0.54;
+      this.rimLight.color.setHex(0xffe0ec);
+      this.rimLight.intensity = 0.58;
+      this.fillLight.color.setHex(0x98c8f2);
+      this.fillLight.intensity = 0.25;
     } else {
-      // Village Cheerful Healing English Morning — fresh sunlit warmth + clean sage bounce!
-      this.warmTone = 0.62;
-      this.sunLight.color.setHex(0xffefc9);
-      this.sunLight.intensity = 2.34;
-      this.sunOffset.set(28, 12.6, -15);
-      this.hemiLight.color.setHex(0xaad5f6);
-      this.hemiLight.groundColor.setHex(0x7a9c64);
-      this.hemiLight.intensity = 0.66;
-      this.rimLight.color.setHex(0xfff5da);
-      this.rimLight.intensity = 0.54;
-      this.fillLight.color.setHex(0xa6d2f2);
+      // Village Party Animals × Mario Kart 8 Sunlit Toybox Morning — warm golden sun key + crisp cool-sky shadow contrast!
+      this.warmTone = 0.68;
+      this.sunLight.color.setHex(0xffefc4);
+      this.sunLight.intensity = 2.68;
+      this.sunOffset.set(24, 15.5, -14);
+      this.hemiLight.color.setHex(0x8ec9f8);
+      this.hemiLight.groundColor.setHex(0x647f4e);
+      this.hemiLight.intensity = 0.56;
+      this.rimLight.color.setHex(0xfff1cc);
+      this.rimLight.intensity = 0.56;
+      this.fillLight.color.setHex(0x8ec4f0);
       this.fillLight.intensity = 0.26;
     }
 
@@ -801,8 +813,197 @@ export class RaceEngine {
     }
     this.envRT = createStorybookEnvMap(this.renderer, meta.skyHex, meta.groundHex);
     this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.66;
+    this.scene.environmentIntensity = 0.72;
+    this.updateAtmosphereTheme(themeId);
     this.cachedBestTimeSec = this.getSavedBestTime(this.themeId, this.totalLaps);
+  }
+
+  private buildAtmosphereFX(): void {
+    // 1. Volumetric Diagonal Morning Sun God Rays (5 soft feathered additive shafts streaming near sun!)
+    this.godRayGroup = new THREE.Group();
+    const shaftGeo = new THREE.PlaneGeometry(7.5, 42);
+    const rayOffsets: [number, number, number, number][] = [
+      [16, 17, -14, 0.0],
+      [25, 19, -22, 1.3],
+      [8, 16, -24, 2.5],
+      [31, 18, -8, 3.8],
+      [18, 20, -32, 5.1],
+    ];
+    for (const [rx, ry, rz, phase] of rayOffsets) {
+      const mat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        fog: false,
+        uniforms: {
+          uTime: { value: 0 },
+          uPhase: { value: phase },
+          uColor: { value: new THREE.Color(0xfff1c4) },
+          uOpacity: { value: 0.11 },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uTime;
+          uniform float uPhase;
+          uniform vec3 uColor;
+          uniform float uOpacity;
+          varying vec2 vUv;
+          void main() {
+            float xEdge = sin(vUv.x * 3.14159265);
+            xEdge = pow(max(xEdge, 0.0), 2.2);
+            float yFade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.25, vUv.y);
+            float shimmer = 0.76 + 0.24 * sin(uTime * 0.65 + uPhase + vUv.x * 3.0);
+            float a = xEdge * yFade * shimmer * uOpacity;
+            gl_FragColor = vec4(uColor * a, a);
+          }
+        `,
+      });
+      const mesh = new THREE.Mesh(shaftGeo, mat);
+      mesh.position.set(rx, ry, rz);
+      mesh.rotation.set(0.28, -0.58, -0.42);
+      this.godRayGroup.add(mesh);
+      this.godRayMats.push(mat);
+    }
+    this.scene.add(this.godRayGroup);
+
+    // 2. 140 Floating Golden Sun-Motes / Meadow Petals (1 single GPU draw call Points bokeh!)
+    const count = this.isMobileEnv ? 72 : 140;
+    const pos = new Float32Array(count * 3);
+    const seeds = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 44;
+      pos[i * 3 + 1] = 0.6 + Math.random() * 11.5;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 44;
+      seeds[i * 3] = Math.random() * 6.2831;
+      seeds[i * 3 + 1] = 0.7 + Math.random() * 1.1;
+      seeds[i * 3 + 2] = Math.random();
+    }
+    const mGeo = new THREE.BufferGeometry();
+    mGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    mGeo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 3));
+
+    this.sunMotesMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uPixelRatio: { value: this.renderer.getPixelRatio() },
+        uColorA: { value: new THREE.Color(0xfff4bd) },
+        uColorB: { value: new THREE.Color(0xffd4e5) },
+      },
+      vertexShader: /* glsl */ `
+        attribute vec3 aSeed;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        varying float vAlpha;
+        varying float vMix;
+        void main() {
+          vec3 p = position;
+          float t = uTime * (0.45 + aSeed.y * 0.28) + aSeed.x;
+          p.x += sin(t) * 1.4;
+          p.y += cos(t * 0.72) * 0.85;
+          p.z += cos(t * 0.85) * 1.4;
+          vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+          float dist = max(1.0, -mvPos.z);
+          gl_PointSize = clamp((28.0 * aSeed.y * uPixelRatio) / dist, 2.5, 13.0);
+          vAlpha = (0.35 + 0.55 * (sin(uTime * 1.8 + aSeed.x * 2.0) * 0.5 + 0.5)) * smoothstep(38.0, 8.0, dist);
+          vMix = aSeed.z;
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
+        varying float vAlpha;
+        varying float vMix;
+        void main() {
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          if (d > 1.0) discard;
+          float glow = pow(1.0 - d, 2.1);
+          vec3 c = mix(uColorA, uColorB, step(0.74, vMix));
+          gl_FragColor = vec4(c, glow * vAlpha * 0.72);
+        }
+      `,
+    });
+    this.sunMotes = new THREE.Points(mGeo, this.sunMotesMat);
+    this.sunMotes.frustumCulled = false;
+    this.scene.add(this.sunMotes);
+  }
+
+  private updateAtmosphereTheme(themeId: TrackThemeId): void {
+    if (!this.sunMotesMat) return;
+    if (themeId === 'sakura_sky') {
+      this.sunMotesMat.uniforms.uColorA.value.setHex(0xffc0d8);
+      this.sunMotesMat.uniforms.uColorB.value.setHex(0xfff0f5);
+      for (const m of this.godRayMats) { m.uniforms.uColor.value.setHex(0xffe6f0); m.uniforms.uOpacity.value = 0.11; }
+    } else if (themeId === 'snow_onsen') {
+      this.sunMotesMat.uniforms.uColorA.value.setHex(0xe8f8ff);
+      this.sunMotesMat.uniforms.uColorB.value.setHex(0xffffff);
+      for (const m of this.godRayMats) { m.uniforms.uColor.value.setHex(0xdcf2ff); m.uniforms.uOpacity.value = 0.09; }
+    } else if (themeId === 'autumn_farm' || themeId === 'desert_canyon') {
+      this.sunMotesMat.uniforms.uColorA.value.setHex(0xffd27a);
+      this.sunMotesMat.uniforms.uColorB.value.setHex(0xff9b54);
+      for (const m of this.godRayMats) { m.uniforms.uColor.value.setHex(0xffe0a4); m.uniforms.uOpacity.value = 0.12; }
+    } else if (themeId === 'akina_pass') {
+      this.sunMotesMat.uniforms.uColorA.value.setHex(0xffd28a);
+      this.sunMotesMat.uniforms.uColorB.value.setHex(0xb8d8ff);
+      for (const m of this.godRayMats) { m.uniforms.uColor.value.setHex(0xffd09c); m.uniforms.uOpacity.value = 0.08; }
+    } else {
+      // Village & Seaside Harbor: luminous sunlit golden pollen + soft white dandelion fluff!
+      this.sunMotesMat.uniforms.uColorA.value.setHex(0xfff2b2);
+      this.sunMotesMat.uniforms.uColorB.value.setHex(0xfffaf0);
+      for (const m of this.godRayMats) { m.uniforms.uColor.value.setHex(0xfff0be); m.uniforms.uOpacity.value = 0.11; }
+    }
+  }
+
+  public cycleGraphicsQuality(): void {
+    const order: GraphicsQuality[] = ['high', 'medium', 'low'];
+    const next = order[(order.indexOf(this.graphicsQuality) + 1) % order.length];
+    this.userPinnedQuality = true;
+    this.applyGraphicsQuality(next);
+    const label = next === 'high' ? '✨ 高画质（柔影 + 移轴光晕 + 丁达尔光柱）' : next === 'medium' ? '⚡ 中画质（均衡柔影 + 轻光晕）' : '🚀 低画质（极速省电模式）';
+    this.cb.onWhisper(`已切换至 ${label}`);
+    this.emitHud();
+  }
+
+  private applyGraphicsQuality(q: GraphicsQuality): void {
+    this.graphicsQuality = q;
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = Math.max(1, this.container.clientHeight || window.innerHeight);
+    const dprCap = q === 'high' ? (this.isMobileEnv ? 1.15 : 1.25) : q === 'medium' ? 1.05 : 0.95;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, dprCap));
+    this.renderer.shadowMap.type = q === 'low' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+
+    const shadowRes = q === 'low' ? 512 : 1024;
+    const halfFrust = q === 'high' ? 22 : 26;
+    if (this.sunLight.shadow.mapSize.x !== shadowRes) {
+      this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+      if (this.sunLight.shadow.map) {
+        this.sunLight.shadow.map.dispose();
+        this.sunLight.shadow.map = null;
+      }
+    }
+    this.sunLight.shadow.camera.left = -halfFrust;
+    this.sunLight.shadow.camera.right = halfFrust;
+    this.sunLight.shadow.camera.top = halfFrust;
+    this.sunLight.shadow.camera.bottom = -halfFrust;
+    this.sunLight.shadow.camera.updateProjectionMatrix();
+
+    this.postFx.setQuality(q);
+    this.postFx.setSize(w, h);
+    if (this.godRayGroup) this.godRayGroup.visible = q !== 'low';
+    if (this.sunMotes) {
+      this.sunMotes.visible = q !== 'low';
+      this.sunMotesMat.uniforms.uPixelRatio.value = this.renderer.getPixelRatio();
+    }
   }
 
   private updateSunShadowTarget(focusPos: THREE.Vector3): void {
@@ -1784,6 +1985,17 @@ export class RaceEngine {
 
     this.track.update(this.elapsed, dt, this.cam1.cam.position, this.cam1.cam);
     this.updateRain(dt);
+    if (this.sunMotes && this.sunMotes.visible) {
+      this.sunMotesMat.uniforms.uTime.value = this.elapsed;
+      const p1m = this.getPlayer(1);
+      if (p1m) {
+        this.sunMotes.position.set(p1m.pos.x, p1m.pos.y, p1m.pos.z);
+        if (this.godRayGroup && this.godRayGroup.visible) {
+          this.godRayGroup.position.set(p1m.pos.x, p1m.pos.y, p1m.pos.z);
+          for (const gm of this.godRayMats) gm.uniforms.uTime.value = this.elapsed;
+        }
+      }
+    }
 
     if (this.phase === 'select') {
       this.updateSelectShowcase(dt);
@@ -1818,18 +2030,17 @@ export class RaceEngine {
       this.pendingCandidCaption = null;
     }
 
-    // Adaptive Frame-Time Performance Governor & live diagnostic telemetry
+    // Adaptive Frame-Time Performance Governor (gentle: only auto-steps down if unpinned & sustained <24fps for 3s!)
     const frameMs = Math.max(0.5, rawDt * 1000);
     this.emaFrameMs = this.emaFrameMs * 0.92 + frameMs * 0.08;
     const cpuFrameMs = performance.now() - frameStartMs;
     if (cpuFrameMs > this.maxFrameMs && this.elapsed > 2.5) this.maxFrameMs = cpuFrameMs;
-    if (!this.isMobileEnv && !this.lowPerfFallback && this.elapsed > 2.2) {
-      if (this.emaFrameMs > 23) {
+    if (!this.userPinnedQuality && this.graphicsQuality !== 'low' && this.elapsed > 3.5) {
+      if (this.emaFrameMs > 42) {
         this.slowFrameSec += rawDt;
-        if (this.slowFrameSec > 0.65) {
-          this.lowPerfFallback = true;
-          this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.05));
-          this.renderer.shadowMap.type = THREE.PCFShadowMap;
+        if (this.slowFrameSec > 3.0) {
+          this.slowFrameSec = 0;
+          this.applyGraphicsQuality(this.graphicsQuality === 'high' ? 'medium' : 'low');
         }
       } else {
         this.slowFrameSec = Math.max(0, this.slowFrameSec - rawDt * 0.5);
@@ -1846,7 +2057,7 @@ export class RaceEngine {
         geometries: this.renderer.info.memory.geometries,
         textures: this.renderer.info.memory.textures,
         programs: this.renderer.info.programs?.length ?? 0,
-        lowPerfFallback: this.lowPerfFallback,
+        graphicsQuality: this.graphicsQuality,
       };
     }
 
@@ -1864,8 +2075,8 @@ export class RaceEngine {
     const p2 = this.getPlayer(2);
 
     if (p1) {
-      // Aim wide 88m×88m soft shadow box 16m ahead of player so entire mid-ground casts rich golden-hour shadows!
-      const leadDist = this.phase === 'select' ? 4.0 : 16.0;
+      // Aim tight camera-forward PCFSoft shadow box right where the player is looking for razor-sharp shadows!
+      const leadDist = this.phase === 'select' ? 2.5 : 11.0;
       this._tmpFocus.set(
         p1.pos.x + Math.sin(p1.yaw) * leadDist,
         p1.pos.y,
@@ -1909,20 +2120,21 @@ export class RaceEngine {
         this.cam1.cam.updateProjectionMatrix();
       }
       if (p1) this.updateSingleCamera(this.cam1, p1, dt);
-      if (this.isMobileEnv || this.lowPerfFallback) {
-        // Direct ACES Filmic single-pass render on mobile or constrained iGPUs -> silky 60fps!
+      if (this.graphicsQuality === 'low') {
+        // Direct ACES Filmic single-pass render on Low quality -> ultra-fast battery-saver mode!
         this.renderer.render(this.scene, this.cam1.cam);
       } else {
         const speedFx =
           this.phase === 'racing' && p1
             ? THREE.MathUtils.clamp(
-                (p1.chiliTimer > 0 || p1.feverTimer > 0 ? 1.0 : p1.boostTimer > 0 || p1.sprinting ? 0.55 : 0) +
-                  THREE.MathUtils.clamp((p1.speed - 19) / 10, 0, 0.45),
+                (p1.chiliTimer > 0 || p1.feverTimer > 0 || p1.rocketTimer > 0 ? 1.0 : p1.boostTimer > 0 || p1.sprinting ? 0.62 : 0) +
+                  THREE.MathUtils.clamp((p1.speed - 18.5) / 10, 0, 0.45),
                 0,
                 1,
               )
             : 0;
-        this.postFx.updateFx(speedFx, this.elapsed, this.warmTone);
+        const bloomBoost = this.phase === 'racing' && p1 && (p1.chiliTimer > 0 || p1.feverTimer > 0 || p1.rocketTimer > 0) ? 1.0 : 0.0;
+        this.postFx.updateFx(speedFx, this.elapsed, this.warmTone, bloomBoost);
         this.postFx.composer.render();
       }
     }
@@ -7587,6 +7799,8 @@ export class RaceEngine {
       raceTime: this.raceTime,
       autoRun: this.autoRun,
       camMode: this.camMode,
+      graphicsQuality: this.graphicsQuality,
+      fps: Math.round(1000 / Math.max(1, this.emaFrameMs)),
       activeEventLabel: this.activeEventLabel,
       bounty: this.bounty ? { ...this.bounty } : null,
       online: this.onlineClient.getSnapshot(),

@@ -22,6 +22,7 @@ export interface RaceHudCallbacks {
   onStartRace: () => void;
   onReturnToSelect: () => void;
   onToggleCamera: () => void;
+  onCycleQuality: () => void;
   onUseItem: () => void;
   onUseSkill: () => void;
   onUseDive: () => void;
@@ -174,6 +175,12 @@ export class RaceHud {
   private itemBox!: HTMLElement;
   private camBtn!: HTMLButtonElement;
   private camBtnSpan!: HTMLElement | null;
+  private qualityBtn!: HTMLButtonElement;
+  private qualityTagEl!: HTMLElement | null;
+  private qualityBtnSpan!: HTMLElement | null;
+  private lobbyQualityBtn!: HTMLButtonElement;
+  private lobbyQualityTagEl!: HTMLElement | null;
+  private lobbyQualitySpan!: HTMLElement | null;
   private autoRunBtn!: HTMLButtonElement;
   private autoRunBtnSpan!: HTMLElement | null;
   private muteBtn!: HTMLButtonElement;
@@ -355,6 +362,7 @@ export class RaceHud {
               <button class="rc-lap-btn active" data-laps="2">2 圈</button>
               <button class="rc-lap-btn" data-laps="3">3 圈</button>
             </div>
+            <button class="rc-pill-btn rc-lobby-qbtn" id="rc-lobby-quality-btn" type="button" title="切换画质：高 / 中 / 低"><b class="rc-q-tag" id="rc-lobby-q-tag">高</b><span> · 60fps</span></button>
           </div>
 
           <!-- Compact Floating Online Multiplayer Room Card -->
@@ -479,6 +487,7 @@ export class RaceHud {
 
         <!-- Top-Right: Crisp White-Ringed Arcade Utility Circles -->
         <div class="rc-top-right">
+          <button class="rc-pill-btn" id="rc-quality-btn" title="切换画质：高 / 中 / 低"><b class="rc-q-tag" id="rc-q-tag">高</b><span>·60</span></button>
           <button class="rc-pill-btn" id="rc-autorun-btn" title="自动前进开关 (T)">${UI_ICONS.bolt}<span>手动</span></button>
           <button class="rc-pill-btn" id="rc-cam-btn" title="切换视角 (V)">${UI_ICONS.camera}<span>近景</span></button>
           <button class="rc-icon-btn" id="rc-reset-btn" title="重新起跑">${UI_ICONS.replay}</button>
@@ -665,6 +674,12 @@ export class RaceHud {
     this.itemBox = this.root.querySelector('#rc-item-box')!;
     this.camBtn = this.root.querySelector('#rc-cam-btn')!;
     this.camBtnSpan = this.camBtn.querySelector('span');
+    this.qualityBtn = this.root.querySelector('#rc-quality-btn')!;
+    this.qualityTagEl = this.root.querySelector('#rc-q-tag');
+    this.qualityBtnSpan = this.qualityBtn.querySelector('span');
+    this.lobbyQualityBtn = this.root.querySelector('#rc-lobby-quality-btn')!;
+    this.lobbyQualityTagEl = this.root.querySelector('#rc-lobby-q-tag');
+    this.lobbyQualitySpan = this.lobbyQualityBtn.querySelector('span');
     this.autoRunBtn = this.root.querySelector('#rc-autorun-btn')!;
     this.autoRunBtnSpan = this.autoRunBtn.querySelector('span');
     this.muteBtn = this.root.querySelector('#rc-mute-btn')!;
@@ -862,6 +877,8 @@ export class RaceHud {
     this.diveBtn.addEventListener('click', () => this.cb.onUseDive());
     this.autoRunBtn.addEventListener('click', () => this.cb.onToggleAutoRun());
     this.camBtn.addEventListener('click', () => this.cb.onToggleCamera());
+    this.qualityBtn.addEventListener('click', () => this.cb.onCycleQuality());
+    this.lobbyQualityBtn.addEventListener('click', () => this.cb.onCycleQuality());
 
     const doReset = () => {
       this.finishModal.classList.add('hidden');
@@ -1211,6 +1228,11 @@ export class RaceHud {
     }
 
     if (this.camBtnSpan) this.camBtnSpan.textContent = snap.camMode === 'close' ? '近景' : '广角';
+    const qLbl = snap.graphicsQuality === 'high' ? '高' : snap.graphicsQuality === 'medium' ? '中' : '低';
+    if (this.qualityTagEl) this.qualityTagEl.textContent = qLbl;
+    if (this.qualityBtnSpan) this.qualityBtnSpan.textContent = `·${snap.fps}`;
+    if (this.lobbyQualityTagEl) this.lobbyQualityTagEl.textContent = qLbl;
+    if (this.lobbyQualitySpan) this.lobbyQualitySpan.textContent = ` · ${snap.fps}fps`;
     if (this.autoRunBtnSpan) this.autoRunBtnSpan.textContent = snap.autoRun ? '自动跑' : '手动';
     this.autoRunBtn.classList.toggle('active-toggle', snap.autoRun);
 

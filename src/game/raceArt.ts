@@ -1287,10 +1287,11 @@ function getSoftAoDiscTex(): THREE.CanvasTexture {
   c.width = 64;
   c.height = 64;
   const ctx = c.getContext('2d')!;
-  const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-  grad.addColorStop(0, 'rgba(18, 28, 22, 0.45)');
-  grad.addColorStop(0.55, 'rgba(18, 28, 22, 0.22)');
-  grad.addColorStop(1, 'rgba(18, 28, 22, 0.0)');
+  const grad = ctx.createRadialGradient(32, 32, 3, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(18, 28, 42, 0.62)');
+  grad.addColorStop(0.48, 'rgba(20, 30, 44, 0.34)');
+  grad.addColorStop(0.82, 'rgba(20, 30, 44, 0.10)');
+  grad.addColorStop(1, 'rgba(20, 30, 44, 0.0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 64, 64);
   const tex = new THREE.CanvasTexture(c);
@@ -1529,13 +1530,13 @@ function makeThoughtSprite(): { sprite: THREE.Sprite; setThought: (icon: string,
 export function createRacerAnimal(species: AnimalSpecies): RacerRig {
   const root = new THREE.Group();
 
-  // Soft feathered radial ambient-occlusion contact shadow (blends smoothly beneath real dynamic shadow!)
+  // Soft feathered radial ambient-occlusion contact shadow (grounds plush toy firmly onto cobblestones!)
   const shadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.38, 1.38),
+    new THREE.PlaneGeometry(1.62, 1.62),
     new THREE.MeshBasicMaterial({ map: getSoftAoDiscTex(), transparent: true, depthWrite: false }),
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.028;
+  shadow.position.y = 0.032;
   root.add(shadow);
 
   const bodyGroup = new THREE.Group();
@@ -2544,7 +2545,13 @@ export function createGoldenAppleMesh(): THREE.Group {
   leaf.scale.set(1.35, 0.28, 0.72);
   leaf.position.set(0.14, 0.35, 0);
   leaf.rotation.z = 0.42;
-  g.add(apple, stem, leaf);
+  const aoDisc = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.86, 0.86),
+    new THREE.MeshBasicMaterial({ map: getSoftAoDiscTex(), transparent: true, depthWrite: false, opacity: 0.72 }),
+  );
+  aoDisc.rotation.x = -Math.PI / 2;
+  aoDisc.position.y = -0.42;
+  g.add(apple, stem, leaf, aoDisc);
   return g;
 }
 

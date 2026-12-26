@@ -13,21 +13,26 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
  * - Procedural Atmospheric Scattering Sky Dome Shader (Rayleigh zenith + Mie sun halo + animated 3D clouds!)
  */
 
+export type GraphicsQuality = 'high' | 'medium' | 'low';
+
 export interface CinemaPostPipeline {
   composer: EffectComposer;
   bloomPass: UnrealBloomPass;
   gradePass: ShaderPass;
   setSize: (w: number, h: number) => void;
-  updateFx: (speedIntensity: number, time: number, warmTone: number) => void;
+  setQuality: (q: GraphicsQuality) => void;
+  updateFx: (speedIntensity: number, time: number, warmTone: number, bloomBoost?: number) => void;
   dispose: () => void;
 }
 
 const CinemaGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
+    uResolution: { value: new THREE.Vector2(1280, 720) },
     uSpeedFx: { value: 0.0 },
     uWarmTone: { value: 1.0 },
     uTime: { value: 0.0 },
+    uTiltShift: { value: 1.0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -38,49 +43,83 @@ const CinemaGradeShader = {
   `,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
+    uniform vec2 uResolution;
     uniform float uSpeedFx;
     uniform float uWarmTone;
     uniform float uTime;
+    uniform float uTiltShift;
     varying vec2 vUv;
+
+    vec3 sampleSafe(vec2 uv) {
+      vec3 c = texture2D(tDiffuse, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
+      if (!(c.r >= 0.0 && c.r < 64.0)) c.r = 0.5;
+      if (!(c.g >= 0.0 && c.g < 64.0)) c.g = 0.5;
+      if (!(c.b >= 0.0 && c.b < 64.0)) c.b = 0.5;
+      return clamp(c, vec3(0.0), vec3(4.0));
+    }
 
     void main() {
       vec2 centered = vUv - 0.5;
       float dist = length(centered);
 
       // Subtle exhilarating radial chromatic edge split ONLY when boosting/sprinting fast!
-      float ca = uSpeedFx * dist * dist * 0.011;
+      float ca = uSpeedFx * dist * dist * 0.013;
       vec2 dir = dist > 0.001 ? centered / dist : vec2(0.0);
-      float r = texture2D(tDiffuse, vUv + dir * ca).r;
-      float g = texture2D(tDiffuse, vUv).g;
-      float b = texture2D(tDiffuse, vUv - dir * ca).b;
-      vec3 col = vec3(r, g, b);
+      vec3 col = vec3(
+        sampleSafe(vUv + dir * ca).r,
+        sampleSafe(vUv).g,
+        sampleSafe(vUv - dir * ca).b
+      );
 
-      // Guard against NaN/Inf from any pass before filmic grading (prevents white-screen bloom blowups!)
-      if (!(col.r >= 0.0 && col.r < 64.0)) col.r = 0.5;
-      if (!(col.g >= 0.0 && col.g < 64.0)) col.g = 0.5;
-      if (!(col.b >= 0.0 && col.b < 64.0)) col.b = 0.5;
-      col = clamp(col, vec3(0.0), vec3(4.0));
+      // Party Animals × Zelda Link's Awakening Miniature Diorama Tilt-Shift Depth Softness!
+      // Whisper-soft optical lens falloff at very top sky/far-horizon & extreme bottom foreground (center stays 100% razor sharp!)
+      if (uTiltShift > 0.5) {
+        float topBlur = smoothstep(0.76, 0.99, vUv.y);
+        float botBlur = smoothstep(0.16, 0.0, vUv.y);
+        float blurAmt = max(topBlur * 0.85, botBlur * 0.55);
+        if (blurAmt > 0.01) {
+          vec2 px = (1.0 / max(uResolution, vec2(1.0))) * (1.35 + blurAmt * 2.1);
+          vec3 blurCol = col * 0.36
+            + sampleSafe(vUv + vec2(px.x, px.y)) * 0.16
+            + sampleSafe(vUv + vec2(-px.x, px.y)) * 0.16
+            + sampleSafe(vUv + vec2(px.x, -px.y)) * 0.16
+            + sampleSafe(vUv + vec2(-px.x, -px.y)) * 0.16;
+          col = mix(col, blurCol, blurAmt * 0.72);
+        }
+      }
 
-      // Fresh, Sunlit, Healing Untitled-Goose-Game Gouache Grade (bright, crisp & cozy — never gloomy or garish!)
+      // Mario Kart 8 × Party Animals Sunlit Filmic S-Curve (deep crisp shadows + luminous warm highlights, zero wash-out!)
       vec3 c01 = clamp(col, vec3(0.0), vec3(1.0));
       vec3 hdrExcess = max(col - vec3(1.0), vec3(0.0));
-      vec3 curved = mix(c01, c01 * c01 * (3.0 - 2.0 * c01), 0.13);
-      col = curved + hdrExcess / (vec3(1.0) + hdrExcess * 1.0);
+      vec3 curved = mix(c01, c01 * c01 * (3.0 - 2.0 * c01), 0.18);
+      col = curved + hdrExcess / (vec3(1.0) + hdrExcess * 0.85);
 
-      // Sweet-spot natural storybook saturation (0.93): lively, clean, healing & refined!
+      // Healthy Pixar/Nintendo Vibrance (1.07): lifts muted tones gently without clipping saturated reds/greens!
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(vec3(luma), col, 0.93);
+      float maxC = max(col.r, max(col.g, col.b));
+      float minC = min(col.r, min(col.g, col.b));
+      float sat = maxC - minC;
+      float vibBoost = 1.0 + (1.0 - clamp(sat * 1.4, 0.0, 1.0)) * 0.11;
+      col = mix(vec3(luma), col, vibBoost);
 
-      // Fresh sunlit morning warmth with clean soft shadows
-      vec3 shadowTint = vec3(0.95, 0.98, 1.01);
-      vec3 highTint = mix(vec3(1.02, 1.01, 0.98), vec3(1.035, 1.015, 0.965), uWarmTone);
-      float hiMask = smoothstep(0.18, 0.80, luma);
+      // Cinematic Split-Toning: crisp cool-cerulean shadows vs warm honey-gold sunlight!
+      vec3 shadowTint = vec3(0.92, 0.96, 1.04);
+      vec3 highTint = mix(vec3(1.02, 1.01, 0.97), vec3(1.055, 1.02, 0.945), uWarmTone);
+      float hiMask = smoothstep(0.16, 0.76, luma);
       col *= mix(shadowTint, highTint, hiMask);
 
-      // Whisper-light framing vignette
-      float edgeMask = smoothstep(0.45, 0.96, dist);
-      col += vec3(0.06, 0.05, 0.02) * edgeMask * uSpeedFx * 0.22;
-      float vig = 1.0 - smoothstep(0.54, 1.04, dist) * 0.08;
+      // Soft Upper-Right Sun Corner Warm Atmospheric Halation (subtle sunlight lens kiss!)
+      float sunCorner = 1.0 - smoothstep(0.0, 0.92, length(vUv - vec2(0.86, 0.92)));
+      col += vec3(0.036, 0.028, 0.012) * sunCorner * sunCorner * (0.45 + uWarmTone * 0.55);
+
+      // Exhilarating radial wind-streak energy on screen edges during boost/sprint
+      float edgeMask = smoothstep(0.42, 0.95, dist);
+      float ang = atan(centered.y, centered.x);
+      float streak = smoothstep(0.55, 0.98, sin(ang * 28.0 + uTime * 18.0) * 0.5 + 0.5);
+      col += vec3(0.16, 0.14, 0.09) * edgeMask * streak * uSpeedFx * 0.42;
+
+      // Delicate optical lens vignette for miniature diorama focus
+      float vig = 1.0 - smoothstep(0.50, 1.05, dist) * 0.14;
       col *= vig;
 
       gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
@@ -113,30 +152,57 @@ export function createCinemaComposer(
   const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
 
-  // Delicate storybook sunlit bloom (soft creamy highlights without harsh neon glare!)
+  // Restrained Sunlit UnrealBloom (high threshold 0.99 -> ONLY sun glints, sparkling water diamonds, boost flames & gold rings glow!)
   const bloomW = Math.max(1, Math.floor(width * 0.5));
   const bloomH = Math.max(1, Math.floor(height * 0.5));
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(bloomW, bloomH), 0.1, 0.4, 1.14);
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(bloomW, bloomH), 0.18, 0.48, 0.99);
   composer.addPass(bloomPass);
 
   const gradePass = new ShaderPass(CinemaGradeShader);
+  gradePass.uniforms.uResolution.value.set(Math.max(1, width), Math.max(1, height));
   composer.addPass(gradePass);
 
   const outputPass = new OutputPass();
   composer.addPass(outputPass);
+
+  let baseBloomStrength = 0.18;
 
   return {
     composer,
     bloomPass,
     gradePass,
     setSize: (w: number, h: number) => {
+      composer.setPixelRatio(renderer.getPixelRatio());
       composer.setSize(w, h);
       bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
+      gradePass.uniforms.uResolution.value.set(Math.max(1, w), Math.max(1, h));
     },
-    updateFx: (speedIntensity: number, time: number, warmTone: number) => {
+    setQuality: (q: GraphicsQuality) => {
+      if (q === 'high') {
+        bloomPass.enabled = true;
+        baseBloomStrength = 0.18;
+        bloomPass.strength = 0.18;
+        bloomPass.threshold = 0.99;
+        gradePass.uniforms.uTiltShift.value = 1.0;
+      } else if (q === 'medium') {
+        bloomPass.enabled = true;
+        baseBloomStrength = 0.12;
+        bloomPass.strength = 0.12;
+        bloomPass.threshold = 1.05;
+        gradePass.uniforms.uTiltShift.value = 0.0;
+      } else {
+        bloomPass.enabled = false;
+        baseBloomStrength = 0.0;
+        gradePass.uniforms.uTiltShift.value = 0.0;
+      }
+    },
+    updateFx: (speedIntensity: number, time: number, warmTone: number, bloomBoost = 0) => {
       gradePass.uniforms.uSpeedFx.value = speedIntensity;
       gradePass.uniforms.uTime.value = time;
       gradePass.uniforms.uWarmTone.value = warmTone;
+      if (bloomPass.enabled) {
+        bloomPass.strength = baseBloomStrength + bloomBoost * 0.14;
+      }
     },
     dispose: () => {
       composer.dispose();
@@ -416,36 +482,40 @@ export function createStylizedRiverWaterMaterial(
           puddleRing = smoothstep(0.68, 0.96, ringWave * 0.5 + 0.5) * (1.0 - smoothstep(0.55, 0.98, rad));
         }
 
-        // Analytical perturbed water normal for real specular sun glints & sky reflection!
-        float nx = cos(vWorldPos.x * 1.8 + t * 2.4) * 0.16 + (caustics - 0.3) * 0.14;
-        float nz = -sin(vWorldPos.z * 2.1 - t * 2.8) * 0.16 + (rippleLine - 0.2) * 0.18;
+        // Analytical dual-layer perturbed water normal for real specular sun glints & crisp sky reflection!
+        float nx = cos(vWorldPos.x * 1.9 + t * 2.6) * 0.19 + sin(vWorldPos.z * 2.7 - t * 1.9) * 0.08 + (caustics - 0.3) * 0.16;
+        float nz = -sin(vWorldPos.z * 2.2 - t * 3.0) * 0.19 + cos(vWorldPos.x * 2.5 + t * 2.1) * 0.08 + (rippleLine - 0.2) * 0.20;
         vec3 N = normalize(vec3(nx, 1.0, nz));
 
-        // Bank-to-center water depth gradient + Fresnel sky sheen
-        float bankProx = 1.0 - smoothstep(0.0, 0.28, min(vUv.x, 1.0 - vUv.x));
-        float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 2.5);
-        vec3 col = mix(uDeepColor, uShallowColor, clamp(bankProx * 0.72 + (1.0 - fresnel) * 0.28, 0.0, 1.0));
+        // Bank-to-center shallow turquoise -> rich cobalt depth gradient + Fresnel sky mirror reflection!
+        float bankProx = 1.0 - smoothstep(0.0, 0.34, min(vUv.x, 1.0 - vUv.x));
+        float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 2.35);
+        vec3 col = mix(uDeepColor, uShallowColor, clamp(bankProx * 0.78 + (1.0 - fresnel) * 0.26, 0.0, 1.0));
 
-        // Sunlit turquoise caustics & crisp painterly wave-crest highlights!
-        float distFade = 1.0 - smoothstep(45.0, 150.0, camDist);
-        col += vec3(0.18, 0.34, 0.34) * caustics * distFade;
-        col = mix(col, vec3(0.95, 0.99, 1.0), (rippleLine * 0.36 + puddleRing * 0.45 + smoothstep(0.62, 0.95, caustics) * 0.42) * distFade);
+        // Luminous Mario-Kart-8 underwater caustics & crisp painterly wave-crest highlights!
+        float distFade = 1.0 - smoothstep(50.0, 165.0, camDist);
+        col += vec3(0.24, 0.44, 0.44) * caustics * distFade;
+        col = mix(col, vec3(0.96, 1.0, 1.0), (rippleLine * 0.42 + puddleRing * 0.52 + smoothstep(0.58, 0.94, caustics) * 0.48) * distFade);
 
-        // Lacy animated white shoreline foam hugging left/right riverbanks!
+        // Multi-band frothy animated white shoreline foam hugging left/right riverbanks!
         if (uShoreFoam > 0.5) {
           float edgeDist = min(vUv.x, 1.0 - vUv.x);
-          float foamWave = sin(vUv.y * 5.5 - t * 3.8 + sin(vWorldPos.x * 1.7) * 1.4) * 0.032;
-          float foamMask = 1.0 - smoothstep(0.02, 0.14 + foamWave, edgeDist);
-          float foamBreak = smoothstep(0.28, 0.72, caustics + 0.35 + sin(vUv.y * 8.0 - t * 4.5) * 0.25);
-          col = mix(col, vec3(0.97, 0.99, 1.0), clamp(foamMask * foamBreak * 0.85, 0.0, 0.88));
+          float foamWave = sin(vUv.y * 6.0 - t * 4.0 + sin(vWorldPos.x * 1.9) * 1.6) * 0.036;
+          float foamOuter = 1.0 - smoothstep(0.015, 0.16 + foamWave, edgeDist);
+          float foamInner = smoothstep(0.11, 0.16 + foamWave, edgeDist) * (1.0 - smoothstep(0.16 + foamWave, 0.23 + foamWave, edgeDist));
+          float foamBreak = smoothstep(0.24, 0.70, caustics + 0.38 + sin(vUv.y * 8.5 - t * 4.8) * 0.24);
+          col = mix(col, vec3(0.99, 1.0, 1.0), clamp((foamOuter * foamBreak * 0.92 + foamInner * 0.46), 0.0, 0.94));
         }
 
-        // Sparkling warm-sun specular glints dancing on ripples!
+        // Sparkling HDR golden-white sun diamonds dancing on ripples (catches restrained UnrealBloom!)
         vec3 H = normalize(uSunDir + V + vec3(0.0, 0.0001, 0.0));
         float ndh = max(dot(N, H), 0.0001);
-        float spec = pow(ndh, 48.0) * 0.38 + pow(ndh, 160.0) * (0.95 + rippleLine * 0.65);
-        col += vec3(1.08, 1.0, 0.86) * spec;
-        col = mix(col, uSkyColor, fresnel * 0.34);
+        float glintJitter = sin(vWorldPos.x * 3.8 + t * 4.5) * cos(vWorldPos.z * 4.1 - t * 3.9);
+        float spec = pow(ndh, 42.0) * 0.46 + pow(ndh, 175.0) * (1.45 + max(0.0, glintJitter) * 1.35 + rippleLine * 0.75);
+        col += vec3(1.18, 1.08, 0.88) * spec;
+        // Authentic sky dome mirror reflection at grazing angles!
+        vec3 skyRefl = mix(uSkyColor * 0.95, vec3(1.04, 0.98, 0.88), pow(max(dot(reflect(-V, N), uSunDir), 0.0001), 6.0) * 0.55);
+        col = mix(col, skyRefl, fresnel * 0.50);
 
         // Organic noise-feathered edge alpha when transitioning onto stone roads!
         float alpha = uOpacity;
@@ -466,8 +536,10 @@ export function createStylizedRiverWaterMaterial(
           if (edgeA < 0.04) discard;
           alpha *= edgeA;
         }
+        // Depth-tinted transparency: shallower banks let riverbed/pebbles peek through cleanly!
+        alpha = clamp(alpha * mix(1.0, 0.78, bankProx * 0.65), 0.0, 0.96);
 
-        gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(2.2)), alpha);
+        gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(2.8)), alpha);
       }
     `,
   });
