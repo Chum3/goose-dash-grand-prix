@@ -3995,7 +3995,7 @@ export function buildRaceTrack(
         const innerLat = sideSign * (halfWidth + 0.06);
         const outerLat =
           themeId === 'akina_pass'
-            ? sideSign * (halfWidth + 2.4 + drop * 0.42)
+            ? sideSign * (halfWidth + 1.6 + Math.min(4.2, drop * 0.10))
             : sideSign * (halfWidth + 4.95 + drop * 2.15);
         const pIn = f.point.clone().addScaledVector(f.right, innerLat);
         const pOut = f.point.clone().addScaledVector(f.right, outerLat);
@@ -4466,10 +4466,12 @@ export function buildRaceTrack(
   root.add(archGroup);
 
   // Automatic Painted Corner Warning Chevron Signs (`>>>`) on sharp turns + Biome Roadside Flair!
+  // Skip generic floating wooden signs & meadow flowers on Akina Pass (Akina uses anchored metallic hairpin signs & convex mirrors on concrete decks!)
   const chevronMat = new THREE.MeshStandardMaterial({ map: getChevronSignTexture(), roughness: 0.72 });
   const signPostMat = woodPbrMat(0xc49568);
   let lastSignI = -16;
   for (let i = 8; i < N - 8; i += 4) {
+    if (themeId === 'akina_pass') break;
     const fPrev = samples[(i - 4 + N) % N];
     const fCurr = samples[i];
     const fNext = samples[(i + 4) % N];
@@ -4618,12 +4620,12 @@ export function buildRaceTrack(
       obj.rotation.y = Math.atan2(f.tangent.x, f.tangent.z) + (chosenLat > 0 ? -Math.PI / 2 : Math.PI / 2);
     }
     root.add(obj);
-    // On Akina Pass cliffside mountain road, anchor buildings & roadside fixtures onto solid concrete cliffside decks!
-    if (themeId === 'akina_pass' && (colliderKind === 'building' || colliderKind === 'pillar')) {
-      const deckR = colliderKind === 'building' ? colliderRadius + 2.8 : 1.15;
-      const deckH = Math.max(4.0, baseY - groundY + 1.0);
+    // On Akina Pass cliffside mountain road, anchor buildings, parked cars & roadside fixtures onto solid concrete cliffside decks reaching down to groundY!
+    if (themeId === 'akina_pass' && (colliderKind === 'building' || colliderKind === 'pillar' || colliderKind === 'rock')) {
+      const deckR = colliderKind === 'building' ? colliderRadius + 2.8 : colliderKind === 'rock' ? colliderRadius + 1.6 : 1.15;
+      const deckH = Math.max(4.0, baseY - groundY + 2.0);
       const deck = new THREE.Mesh(
-        new THREE.CylinderGeometry(deckR, deckR * 1.15, deckH, colliderKind === 'building' ? 16 : 8),
+        new THREE.CylinderGeometry(deckR, deckR * 1.12, deckH, colliderKind === 'pillar' ? 8 : 16),
         stonePbrMat(0x7c8380),
       );
       deck.position.set(p.x, baseY - deckH * 0.5, p.z);
@@ -5318,16 +5320,17 @@ export function buildRaceTrack(
     tofuCar.add(lowerBody, upperBody, cabin, windshield);
     placeBeside(0.725, 13.6, tofuCar, true, 0, 2.2, 'rock');
 
-    // Summit Lake Haruna (秋名湖 / 榛名湖) glistening beside the high start plateau!
+    // Summit Lake Haruna (秋名湖 / 榛名湖) glistening beside the high start plateau — grounded solidly all the way to valley groundY!
     const summitFrame = sampleAt(0.015 * totalLength);
-    const lakePos = summitFrame.point.clone().addScaledVector(summitFrame.right, 44.0);
-    if (isClearOfRoad(lakePos.x, lakePos.z, 28)) {
+    const lakePos = summitFrame.point.clone().addScaledVector(summitFrame.right, 52.0);
+    if (isClearOfRoad(lakePos.x, lakePos.z, 34)) {
       const lakeY = summitFrame.y - 0.55;
+      const lakeBasinH = Math.max(6.0, lakeY - groundY + 2.5);
       const lakeBasin = new THREE.Mesh(
-        new THREE.CylinderGeometry(31.5, 35.5, lakeY + 2.5, 28),
-        stonePbrMat(0x7c8674),
+        new THREE.CylinderGeometry(31.5, 36.5, lakeBasinH, 28),
+        stonePbrMat(0x7c867c),
       );
-      lakeBasin.position.set(lakePos.x, (lakeY - 2.5) * 0.5, lakePos.z);
+      lakeBasin.position.set(lakePos.x, lakeY - lakeBasinH * 0.5, lakePos.z);
       lakeBasin.receiveShadow = true;
       const lakeWaterMat = createStylizedRiverWaterMaterial(0x64bed4, 0x2f749c, waterSunDir, {
         opacity: 0.92,
@@ -5374,9 +5377,9 @@ export function buildRaceTrack(
       const concMat = stonePbrMat(0x929896);
       const darkConc = stonePbrMat(0x6d7472);
       const len = 24.0;
-      // Solid concrete inner mountain wall (left)
-      const backWall = new THREE.Mesh(new THREE.BoxGeometry(1.4, 7.6, len), darkConc);
-      backWall.position.set(-halfWidth - 1.5, 3.8, 0);
+      // Solid concrete inner mountain wall (left) extending -5m below road grade so it NEVER floats on slopes!
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 13.0, len), darkConc);
+      backWall.position.set(-halfWidth - 1.5, 1.3, 0);
       backWall.castShadow = true;
       backWall.receiveShadow = true;
       // Heavy sloping concrete avalanche/rockfall roof slab protecting the mountain pass!
@@ -5385,10 +5388,10 @@ export function buildRaceTrack(
       roof.rotation.z = -0.07;
       roof.castShadow = true;
       roof.receiveShadow = true;
-      // Outer open colonnade of sturdy concrete pillars opening directly onto the dizzying valley cliff view!
+      // Outer open colonnade of sturdy concrete pillars extending -5m deep into the cliff footing!
       for (let z = -len * 0.42; z <= len * 0.42 + 0.1; z += 4.8) {
-        const pil = new THREE.Mesh(new RoundedBoxGeometry(0.95, 7.4, 0.95, 2, 0.06), concMat);
-        pil.position.set(halfWidth + 1.55, 3.6, z);
+        const pil = new THREE.Mesh(new RoundedBoxGeometry(0.95, 12.6, 0.95, 2, 0.06), concMat);
+        pil.position.set(halfWidth + 1.55, 1.1, z);
         pil.castShadow = true;
         pil.receiveShadow = true;
         g.add(pil);
@@ -5402,7 +5405,8 @@ export function buildRaceTrack(
       g.add(backWall, roof);
       return g;
     };
-    [0.14, 0.56].forEach((u) => {
+    // Placed strictly on clean open straights OUTSIDE all 8 shortcut corridors (u=0.048 & u=0.752 -> ZERO shortcut clipping!)
+    [0.048, 0.752].forEach((u) => {
       const gf = sampleAt(u * totalLength);
       const gal = createAkinaRockfallGallery();
       gal.position.copy(gf.point);
@@ -5449,11 +5453,11 @@ export function buildRaceTrack(
     const ringMeta: { i: number; f: TrackFrame; p0: THREE.Vector3; p1: THREE.Vector3; p2: THREE.Vector3; p3: THREE.Vector3; h1: number; h2: number }[] = [];
     for (let i = 0; i <= N; i += 2) {
       const f = samples[i % N];
-      const cragOut = Math.sin(i * 0.31) * 0.75 + Math.cos(i * 0.67) * 0.4;
-      const lat0 = -(halfWidth + 1.85);
-      const lat1 = -(halfWidth + 5.0 + cragOut);
-      const lat2 = -(halfWidth + 16.5 + cragOut * 1.2);
-      const lat3 = -(halfWidth + 28.5 + cragOut * 1.4);
+      const cragOut = Math.sin(i * 0.31) * 0.65 + Math.cos(i * 0.67) * 0.35;
+      const lat0 = -(halfWidth + 1.75);
+      const lat1 = -(halfWidth + 4.3 + cragOut);
+      const lat2 = -(halfWidth + 11.8 + cragOut * 1.1);
+      const lat3 = -(halfWidth + 19.2 + cragOut * 1.2);
       const p0 = f.point.clone().addScaledVector(f.right, lat0);
       const p1 = f.point.clone().addScaledVector(f.right, lat1);
       const p2 = f.point.clone().addScaledVector(f.right, lat2);
@@ -5462,20 +5466,35 @@ export function buildRaceTrack(
       const m2 = p2.clone().lerp(p3, 0.5);
       const open =
         isFenceOpening(f.s, -1, p0) ||
-        isNearBuilding(p0.x, p0.z, 3.5) ||
-        isNearBuilding(p1.x, p1.z, 4.5) ||
-        !isClearOfRoad(p1.x, p1.z, 2.8) ||
+        isNearBuilding(p0.x, p0.z, 4.0) ||
+        isNearBuilding(p1.x, p1.z, 5.0) ||
+        !isClearOfRoad(p1.x, p1.z, 3.0) ||
         !isClearOfRoad(m1.x, m1.z, 4.4) ||
         !isClearOfRoad(p2.x, p2.z, 5.2) ||
         !isClearOfRoad(m2.x, m2.z, 5.6) ||
-        !isClearOfRoad(p3.x, p3.z, 6.0);
+        !isClearOfRoad(p3.x, p3.z, 6.2);
       validRing.push(!open);
 
-      const ridgeWave = Math.sin(i * 0.11) * 5.2 + Math.cos(i * 0.23) * 3.2;
-      const h1 = open ? -2.0 : 6.2 + Math.sin(i * 0.23) * 1.4;
-      const h2 = open ? -4.0 : 19.5 + ridgeWave;
+      const ridgeWave = Math.sin(i * 0.11) * 4.2 + Math.cos(i * 0.23) * 2.6;
+      const h1 = open ? -2.0 : 5.6 + Math.sin(i * 0.23) * 1.2;
+      const h2 = open ? -4.0 : 15.5 + ridgeWave;
       ringMeta.push({ i, f, p0, p1, p2, p3, h1, h2 });
       ringCount++;
+    }
+
+    // Suppress short isolated cliff fragments (< 10 rings) so ZERO stubby wedge blocks ever pop up between tight hairpins!
+    {
+      let runStart = -1;
+      for (let r = 0; r <= ringCount; r++) {
+        if (r < ringCount && validRing[r]) {
+          if (runStart < 0) runStart = r;
+        } else if (runStart >= 0) {
+          if (r - runStart < 10) {
+            for (let k = runStart; k < r; k++) validRing[k] = false;
+          }
+          runStart = -1;
+        }
+      }
     }
 
     // Compute smooth 6-ring distance-to-opening cosine ramp so EVERY cliff end slopes organically down like a real mountain spur (ZERO sharp wedge blocks!)
@@ -5595,15 +5614,24 @@ export function buildRaceTrack(
       root.add(tree);
     }
 
-    // 7. MISTY VALLEY CLOUDS DRIFTING FAR BELOW THE CLIFF GUARDRAIL + DEEP GORGE CEDAR FOREST FLOOR!
-    for (let c = 0; c < 18; c++) {
-      const cf = sampleAt(((c + 0.4) / 18) * totalLength);
-      const mp = cf.point.clone().addScaledVector(cf.right, halfWidth + 36 + (c % 3) * 18);
-      if (!isClearOfRoad(mp.x, mp.z, 16)) continue;
-      const mist = createFluffyCloud(3.8 + (c % 3) * 1.5);
-      mist.position.set(mp.x, groundY + 7.5 + (c % 4) * 2.4, mp.z);
+    // 7. SOFT TRANSLUCENT MORNING VALLEY MIST BANKS FAR OUT IN THE DEEP GORGE + CEDAR FOREST FLOOR!
+    const valleyMistGeo = new THREE.SphereGeometry(1, 14, 10);
+    const valleyMistMat = new THREE.MeshBasicMaterial({
+      color: 0xe6f0fa,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+    });
+    for (let c = 0; c < 14; c++) {
+      const cf = sampleAt(((c + 0.4) / 14) * totalLength);
+      const mp = cf.point.clone().addScaledVector(cf.right, halfWidth + 58 + (c % 3) * 22);
+      if (!isClearOfRoad(mp.x, mp.z, 32)) continue;
+      const mist = new THREE.Mesh(valleyMistGeo, valleyMistMat);
+      const sc = 12 + (c % 3) * 5;
+      mist.scale.set(sc, 2.0 + (c % 2) * 0.8, sc * 0.72);
+      mist.position.set(mp.x, groundY + 6.5 + (c % 3) * 2.5, mp.z);
       root.add(mist);
-      floaters.push({ obj: mist, baseY: mist.position.y, phase: c * 0.8, amp: 0.55 });
+      floaters.push({ obj: mist, baseY: mist.position.y, phase: c * 0.8, amp: 0.45 });
     }
     for (let v = 0; v < 28; v++) {
       const vf = sampleAt(((v + 0.25) / 28) * totalLength);
