@@ -3133,7 +3133,7 @@ export function buildRaceTrack(
         : 0xfffdf6;
 
   const skyMat = createAtmosphericSkyMaterial(zenithHex, midHex, horizonHex, cloudHex, sunDir);
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(720, 36, 24), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1750, 36, 24), skyMat);
   skyDome.position.set(worldCx, 18, worldCz);
   root.add(skyDome);
 
@@ -3160,32 +3160,32 @@ export function buildRaceTrack(
       root.add(cl);
     }
   } else if (themeId === 'akina_pass') {
-    // Sweeping Majestic Mount Haruna Mountain Range (broad natural volcanic foothills & layered cedar/autumn slopes!)
-    for (let i = 0; i < 22; i++) {
-      const a = (i / 22) * Math.PI * 2 + (i % 2) * 0.05;
-      const mH = 88 + (i % 4) * 20;
-      const mR = 82 + (i % 4) * 18;
-      const dist = trackOuterR + mR * 1.75 + 26 + (i % 3) * 44;
+    // Sweeping Majestic Mount Haruna Mountain Range (broad towering foothills & layered cedar/autumn slopes visible 360° from summit & valley!)
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + (i % 2) * 0.05;
+      const mH = 128 + (i % 4) * 22;
+      const mR = 88 + (i % 4) * 18;
+      const dist = trackOuterR + mR * 1.32 + 22 + (i % 3) * 34;
       const mMesh = createRidgedMountain(
         mR,
         mH,
-        0x36504a, // Deep shadowed cedar gorge base
-        i % 3 === 0 ? 0x9b5d40 : 0x486e54, // Autumn Haruna maple slopes mixed with Japanese cedar
-        0x6e8aa4, // Misty blue-slate volcanic summit ridges
+        0x3a5650, // Deep shadowed cedar gorge base
+        i % 3 === 0 ? 0xa46244 : 0x4c7458, // Autumn Haruna maple slopes mixed with Japanese cedar
+        0x7896b0, // Misty blue-slate volcanic summit ridges
         i * 2.1 + 0.4,
         false,
       );
-      mMesh.position.set(worldCx + Math.cos(a) * dist, -30, worldCz + Math.sin(a) * dist);
+      mMesh.position.set(worldCx + Math.cos(a) * dist, -26, worldCz + Math.sin(a) * dist);
       root.add(mMesh);
     }
-    // Far Layer-3 Dreamy Blue-Indigo Japanese Alps Silhouettes behind Haruna!
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2 + 0.16;
-      const mH = 116 + (i % 3) * 22;
-      const mR = 104 + (i % 3) * 20;
-      const dist = trackOuterR + mR * 1.85 + 110 + (i % 2) * 40;
-      const farMesh = createRidgedMountain(mR, mH, 0x62809a, 0x7ea0bc, 0xa8c6de, i * 3.3 + 0.9, false);
-      farMesh.position.set(worldCx + Math.cos(a) * dist, -34, worldCz + Math.sin(a) * dist);
+    // Far Layer-3 Dreamy Blue-Indigo Japanese Alps Silhouettes behind Haruna (comfortably inside skyDome=1750 & cam.far=2400!)
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + 0.16;
+      const mH = 168 + (i % 3) * 26;
+      const mR = 114 + (i % 3) * 20;
+      const dist = trackOuterR + mR * 1.55 + 95 + (i % 2) * 36;
+      const farMesh = createRidgedMountain(mR, mH, 0x6686a2, 0x84a8c4, 0xb0cee6, i * 3.3 + 0.9, false);
+      farMesh.position.set(worldCx + Math.cos(a) * dist, -28, worldCz + Math.sin(a) * dist);
       root.add(farMesh);
     }
   } else if (themeId === 'village') {
@@ -3402,7 +3402,7 @@ export function buildRaceTrack(
           return mat;
         })();
   const basePlane = new THREE.Mesh(
-    themeId === 'seaside_harbor' ? new THREE.PlaneGeometry(1500, 1500, 96, 96) : new THREE.PlaneGeometry(1500, 1500),
+    themeId === 'seaside_harbor' ? new THREE.PlaneGeometry(2400, 2400, 96, 96) : new THREE.PlaneGeometry(2400, 2400),
     basePlaneMat,
   );
   basePlane.rotation.x = -Math.PI / 2;
@@ -3522,7 +3522,7 @@ export function buildRaceTrack(
       uMax: 0.976,
       icon: '⛰️',
       label: '羊肠陡坡峭壁道',
-      colorHex: '#d48698',
+      colorHex: '#d88c42',
       allowedLabel: '全员可入·陡坡俯冲',
       rejectMsg: '⛰️ 爬陡坡累呼呼，冲过山顶下坡就起飞！',
       elevated: true,
@@ -3964,24 +3964,24 @@ export function buildRaceTrack(
   } else {
     // Tucked strictly beneath the main stone road so ZERO brown apron strip ever pokes out across open junctions!
     buildRibbon(-halfWidth - 0.04, halfWidth + 0.04, -0.04, isRichSoilBiome ? 0x5c442c : theme.hillHexA, false);
-    // Continuous sloped embankments: sheer dark volcanic basalt cliff plunge on Akina Pass vs gentle soil slopes on countryside tracks!
+    // Continuous sloped embankments: luminous blue-slate basalt cliff plunge on Akina Pass (NEVER pitch-black void!) vs gentle meadow slopes!
     const gpbr = themeId === 'akina_pass' ? getWeatheredStonePbr() : getBiomeGroundPbr(themeId, theme.groundHex);
     const embMat = new THREE.MeshStandardMaterial({
-      color: themeId === 'akina_pass' ? 0x5c6460 : 0xffffff,
+      color: themeId === 'akina_pass' ? 0x9ea8ac : 0xffffff,
       map: gpbr.map,
       normalMap: gpbr.normalMap,
-      normalScale: new THREE.Vector2(themeId === 'akina_pass' ? 1.25 : 0.75, themeId === 'akina_pass' ? 1.25 : 0.75),
+      normalScale: new THREE.Vector2(themeId === 'akina_pass' ? 0.92 : 0.75, themeId === 'akina_pass' ? 0.92 : 0.75),
       roughnessMap: gpbr.roughnessMap,
       roughness: 1.0,
       metalness: 0.0,
       vertexColors: true,
-      envMapIntensity: 0.44,
+      envMapIntensity: themeId === 'akina_pass' ? 0.72 : 0.44,
       side: THREE.DoubleSide,
     });
     if (themeId !== 'akina_pass') applySoilMeadowShader(embMat);
     sharedEmbMat = embMat;
-    const topCol = new THREE.Color(themeId === 'akina_pass' ? 0xb8beb8 : 0xffffff);
-    const botCol = new THREE.Color(themeId === 'akina_pass' ? 0x48544c : 0xefeae2);
+    const topCol = new THREE.Color(themeId === 'akina_pass' ? 0xd6dee2 : 0xffffff);
+    const botCol = new THREE.Color(themeId === 'akina_pass' ? 0x6e807e : 0xefeae2);
     for (const sideSign of [-1, 1] as const) {
       const posArr: number[] = [];
       const uvArr: number[] = [];
@@ -4001,7 +4001,8 @@ export function buildRaceTrack(
         pOut.y = groundY - 0.16;
         posArr.push(pIn.x, pIn.y, pIn.z, pOut.x, pOut.y, pOut.z);
         if (themeId === 'akina_pass') {
-          uvArr.push(0, i * 0.25, 0.6, i * 0.25);
+          const dropUv = Math.max(0.8, (pIn.y - pOut.y) * 0.14);
+          uvArr.push(0, i * 0.18, dropUv, i * 0.18);
         } else {
           // Match the 560m meadow ground plane's exact world-space UV projection so embankments blend 100% seamlessly (zero stretched stripes!)
           uvArr.push(pIn.x / 560 + 0.5, pIn.z / 560 + 0.5, pOut.x / 560 + 0.5, pOut.z / 560 + 0.5);
@@ -5279,61 +5280,68 @@ export function buildRaceTrack(
     const cliffShrubMatsMaple: THREE.Matrix4[] = [];
     const cliffDummy = new THREE.Object3D();
 
-    // 3 cross-section vertices per every 2nd road sample along inner flank (sideSign = -1):
-    // Strictly validates ALL 5 cross-section points against main road, shortcuts AND buildings so ZERO cliff polygon ever clips!
+    // 4 cross-section vertices per every 2nd road sample along inner flank (sideSign = -1):
+    // p0 (road gutter) -> p1 (lower rock ledge) -> p2 (forested ridge crest) -> p3 (backside descent into valley groundY!)
+    // Forms a 100% CLOSED 3D grounded mountain ridge so viewing from ANY angle NEVER reveals a hollow floating sheet or floating trees!
     const isNearBuilding = (wx: number, wz: number, pad: number): boolean =>
       buildingFootprints.some((b) => Math.hypot(wx - b.x, wz - b.z) < b.r + pad);
 
     let ringCount = 0;
     const validRing: boolean[] = [];
-    const ringMeta: { i: number; f: TrackFrame; p0: THREE.Vector3; p1: THREE.Vector3; p2: THREE.Vector3; h1: number; h2: number }[] = [];
+    const ringMeta: { i: number; f: TrackFrame; p0: THREE.Vector3; p1: THREE.Vector3; p2: THREE.Vector3; p3: THREE.Vector3; h1: number; h2: number }[] = [];
     for (let i = 0; i <= N; i += 2) {
       const f = samples[i % N];
-      // Undulating volcanic rockface crags (eliminates flat planar vertical sheet look!)
-      const cragOut = Math.sin(i * 0.31) * 0.85 + Math.cos(i * 0.67) * 0.45;
+      const cragOut = Math.sin(i * 0.31) * 0.75 + Math.cos(i * 0.67) * 0.4;
       const lat0 = -(halfWidth + 1.85);
-      const lat1 = -(halfWidth + 4.9 + cragOut);
-      const lat2 = -(halfWidth + 22.0 + cragOut * 1.4);
+      const lat1 = -(halfWidth + 5.0 + cragOut);
+      const lat2 = -(halfWidth + 16.5 + cragOut * 1.2);
+      const lat3 = -(halfWidth + 28.5 + cragOut * 1.4);
       const p0 = f.point.clone().addScaledVector(f.right, lat0);
       const p1 = f.point.clone().addScaledVector(f.right, lat1);
       const p2 = f.point.clone().addScaledVector(f.right, lat2);
-      const m1 = p1.clone().lerp(p2, 0.35);
-      const m2 = p1.clone().lerp(p2, 0.68);
+      const p3 = f.point.clone().addScaledVector(f.right, lat3);
+      const m1 = p1.clone().lerp(p2, 0.5);
+      const m2 = p2.clone().lerp(p3, 0.5);
       const open =
         isFenceOpening(f.s, -1, p0) ||
         isNearBuilding(p0.x, p0.z, 3.5) ||
-        isNearBuilding(p1.x, p1.z, 4.0) ||
-        !isClearOfRoad(p1.x, p1.z, 2.4) ||
-        !isClearOfRoad(m1.x, m1.z, 4.2) ||
-        !isClearOfRoad(m2.x, m2.z, 4.8) ||
-        !isClearOfRoad(p2.x, p2.z, 5.5);
+        isNearBuilding(p1.x, p1.z, 4.5) ||
+        !isClearOfRoad(p1.x, p1.z, 2.8) ||
+        !isClearOfRoad(m1.x, m1.z, 4.4) ||
+        !isClearOfRoad(p2.x, p2.z, 5.2) ||
+        !isClearOfRoad(m2.x, m2.z, 5.6) ||
+        !isClearOfRoad(p3.x, p3.z, 6.0);
       validRing.push(!open);
 
-      const ridgeWave = Math.sin(i * 0.11) * 6.5 + Math.cos(i * 0.23) * 4.0;
-      const h1 = open ? -2.0 : 6.6 + Math.sin(i * 0.23) * 1.6;
-      const h2 = open ? -4.0 : 28.0 + ridgeWave;
-      ringMeta.push({ i, f, p0, p1, p2, h1, h2 });
+      const ridgeWave = Math.sin(i * 0.11) * 5.2 + Math.cos(i * 0.23) * 3.2;
+      const h1 = open ? -2.0 : 6.2 + Math.sin(i * 0.23) * 1.4;
+      const h2 = open ? -4.0 : 19.5 + ridgeWave;
+      ringMeta.push({ i, f, p0, p1, p2, p3, h1, h2 });
       ringCount++;
     }
 
-    // Smoothly taper cliff ends down into the mountainside at openings so ZERO paper-thin floating vertical edge ever appears!
+    // Compute smooth 6-ring distance-to-opening cosine ramp so EVERY cliff end slopes organically down like a real mountain spur (ZERO sharp wedge blocks!)
+    const distOpen = new Int32Array(ringCount);
+    for (let r = 0; r < ringCount; r++) distOpen[r] = validRing[r] ? 99 : 0;
+    for (let r = 1; r < ringCount; r++) distOpen[r] = Math.min(distOpen[r], distOpen[r - 1] + 1);
+    for (let r = ringCount - 2; r >= 0; r--) distOpen[r] = Math.min(distOpen[r], distOpen[r + 1] + 1);
+
     for (let r = 0; r < ringCount; r++) {
       const rm = ringMeta[r];
       const ok = validRing[r];
-      const prevOk = r > 0 ? validRing[r - 1] : validRing[ringCount - 2];
-      const nextOk = r < ringCount - 1 ? validRing[r + 1] : validRing[1];
-      const isEdgeCap = ok && (!prevOk || !nextOk);
-      const capScale = isEdgeCap ? 0.18 : 1.0;
-      const effH1 = ok ? (isEdgeCap ? 0.6 : rm.h1) : -2.0;
-      const effH2 = ok ? rm.h2 * capScale : -4.0;
+      const dEdge = distOpen[r];
+      const ramp = ok ? Math.sin(THREE.MathUtils.clamp((dEdge - 1) / 5.0, 0, 1) * Math.PI * 0.5) : 0;
+      const effH1 = ok ? THREE.MathUtils.lerp(-1.2, rm.h1, ramp) : -2.0;
+      const effH2 = ok ? THREE.MathUtils.lerp(-1.8, rm.h2, ramp * ramp) : -4.0;
+      const baseDropY = Math.min(rm.f.y - 2.2, groundY - 1.5);
 
       cliffPos.push(
-        rm.p0.x, rm.f.y - 1.2, rm.p0.z,
+        rm.p0.x, rm.f.y - 1.4, rm.p0.z,
         rm.p1.x, rm.f.y + effH1, rm.p1.z,
         rm.p2.x, rm.f.y + effH2, rm.p2.z,
+        rm.p3.x, baseDropY, rm.p3.z,
       );
-      // Balanced 1:1 horizontal-strata rock UV aspect ratio (ZERO vertical wood-grain stretching!)
-      cliffUv.push(0, rm.i * 0.13, 1.05, rm.i * 0.13, 3.1, rm.i * 0.13);
+      cliffUv.push(0, rm.i * 0.13, 1.0, rm.i * 0.13, 2.6, rm.i * 0.13, 5.2, rm.i * 0.13);
       const strataShade = 0.88 + (Math.sin(rm.i * 0.41) * 0.5 + 0.5) * 0.20;
       const midCol = cWallMid.clone().multiplyScalar(strataShade);
       const topMix = Math.sin(rm.i * 0.19) > 0.25 ? cWallTop.clone().lerp(cAutumn, 0.52) : cWallTop;
@@ -5341,50 +5349,53 @@ export function buildRaceTrack(
         cWallBase.r, cWallBase.g, cWallBase.b,
         midCol.r, midCol.g, midCol.b,
         topMix.r, topMix.g, topMix.b,
+        cWallMid.r * 0.86, cWallMid.g * 0.90, cWallMid.b * 0.88,
       );
 
-      // Only place rooted cliff-ledge shrubs & trees on interior solid cliff rings (NEVER on tapered opening edges!)
-      const interiorSolid = ok && prevOk && nextOk && rm.i < N;
-      if (interiorSolid && rm.i % 6 === 0) {
+      // Strictly require deep interior solid ridge (dEdge >= 4) before placing ANY cliff shrub or tree so ZERO foliage ever sits on a slope edge!
+      const deepInteriorSolid = ok && dEdge >= 4 && rm.i < N;
+      if (deepInteriorSolid && rm.i % 6 === 0) {
         const ledgeT = 0.56 + ((rm.i * 13) % 4) * 0.08;
         const baseX = THREE.MathUtils.lerp(rm.p0.x, rm.p1.x, ledgeT);
         const baseZ = THREE.MathUtils.lerp(rm.p0.z, rm.p1.z, ledgeT);
-        const baseY = rm.f.y + THREE.MathUtils.lerp(1.6, rm.h1 * 0.96, ledgeT);
+        const baseY = rm.f.y + THREE.MathUtils.lerp(1.4, effH1 * 0.92, ledgeT);
         const isMaple = rm.i % 12 === 0;
         const targetArr = isMaple ? cliffShrubMatsMaple : cliffShrubMatsGreen;
         for (let k = 0; k < 3; k++) {
           const along = (k - 1) * 0.72;
-          const up = k === 1 ? 0.34 : -0.06 * k;
-          const sink = -0.36 - (k % 2) * 0.14;
+          const up = k === 1 ? 0.30 : -0.06 * k;
+          const sink = -0.40 - (k % 2) * 0.14;
           cliffDummy.position.set(
             baseX + rm.f.tangent.x * along + rm.f.right.x * sink,
             baseY + up,
             baseZ + rm.f.tangent.z * along + rm.f.right.z * sink,
           );
           cliffDummy.rotation.set(0.12 * (k - 1), (rm.i * 1.7 + k * 2.1) % (Math.PI * 2), 0.16);
-          const sr = (k === 1 ? 0.62 : 0.44) + ((rm.i * 7 + k * 3) % 4) * 0.10;
-          cliffDummy.scale.set(sr * 1.18, sr * 0.70, sr * 0.88);
+          const sr = (k === 1 ? 0.60 : 0.42) + ((rm.i * 7 + k * 3) % 4) * 0.09;
+          cliffDummy.scale.set(sr * 1.15, sr * 0.68, sr * 0.86);
           cliffDummy.updateMatrix();
           targetArr.push(cliffDummy.matrix.clone());
         }
       }
 
-      if (interiorSolid && rm.i % 10 === 0) {
-        const frac = 0.28 + ((rm.i * 7) % 5) * 0.14;
+      if (deepInteriorSolid && dEdge >= 5 && rm.i % 10 === 0) {
+        const frac = 0.32 + ((rm.i * 7) % 4) * 0.14;
         const tx = THREE.MathUtils.lerp(rm.p1.x, rm.p2.x, frac);
         const tz = THREE.MathUtils.lerp(rm.p1.z, rm.p2.z, frac);
-        const ty = rm.f.y + THREE.MathUtils.lerp(rm.h1, rm.h2, frac) - 0.8;
-        if (isClearOfRoad(tx, tz, 4.5)) {
-          cliffTreeSpots.push({ x: tx, y: ty, z: tz, autumn: rm.i % 3 === 0, scale: 1.65 + (rm.i % 3) * 0.32 });
+        // Sink trunk deeply (-1.6m) into solid ridge crest so roots NEVER hover!
+        const ty = rm.f.y + THREE.MathUtils.lerp(effH1, effH2, frac) - 1.6;
+        if (isClearOfRoad(tx, tz, 4.8)) {
+          cliffTreeSpots.push({ x: tx, y: ty, z: tz, autumn: rm.i % 3 === 0, scale: 1.55 + (rm.i % 3) * 0.28 });
         }
       }
     }
     for (let i = 0; i < ringCount - 1; i++) {
       if (!validRing[i] || !validRing[i + 1]) continue;
-      const a = i * 3;
-      const b = (i + 1) * 3;
+      const a = i * 4;
+      const b = (i + 1) * 4;
       cliffIdx.push(a, a + 1, b, a + 1, b + 1, b);
       cliffIdx.push(a + 1, a + 2, b + 1, a + 2, b + 2, b + 1);
+      cliffIdx.push(a + 2, a + 3, b + 2, a + 3, b + 3, b + 2);
     }
     const cliffGeo = new THREE.BufferGeometry();
     cliffGeo.setAttribute('position', new THREE.Float32BufferAttribute(cliffPos, 3));
@@ -6300,12 +6311,15 @@ export function buildRaceTrack(
           let pBot: THREE.Vector3;
           let botY: number;
           if (solidMode === 'embankment' && isLandTrack) {
-            // Smoothly taper embankment flare from 0 at mouth so junction blends invisibly into main road hill!
-            const mouthTaper = THREE.MathUtils.clamp(Math.min((i - 2) / 5, (frames.length - 3 - i) / 5), 0.12, 1.0);
+            // Smoothly taper embankment flare from 0 at mouth so junction seals 100% cleanly with ZERO clipping into adjacent hairpins!
+            const mouthTaper = THREE.MathUtils.clamp(Math.min(i / 5, (frames.length - 1 - i) / 5), 0.06, 1.0);
             const drop = Math.max(0.55, topY - groundY);
-            const flareOut = Math.min(4.8, (1.25 + drop * 1.35) * mouthTaper);
+            const flareOut =
+              themeId === 'akina_pass'
+                ? Math.min(2.8, (0.95 + drop * 0.12) * mouthTaper)
+                : Math.min(5.2, (1.25 + drop * 1.35) * mouthTaper);
             pBot = fr.point.clone().addScaledVector(fr.right, sSign * (curHw + flareOut));
-            botY = Math.min(topY - 0.45, groundY - 0.22);
+            botY = Math.min(topY - 0.55, groundY - 0.45);
           } else {
             // Solid 0.72m thick 3D timber/stone bridge girder fascia wall!
             // Near bridgeheads (i <= 6 or i >= last-6), reach all the way down into soil as a solid abutment!
@@ -6316,18 +6330,18 @@ export function buildRaceTrack(
             botY = isAbutment ? Math.min(topY - 0.72, groundY - 0.35) : topY - 0.72;
           }
           sPos.push(pTop.x, topY, pTop.z, pBot.x, botY, pBot.z);
-          if (useUnifiedSoilEmb) {
+          if (useUnifiedSoilEmb && themeId !== 'akina_pass') {
             sUv.push(pTop.x / 560 + 0.5, pTop.z / 560 + 0.5, pBot.x / 560 + 0.5, pBot.z / 560 + 0.5);
+          } else if (themeId === 'akina_pass') {
+            const dropUv = Math.max(0.8, (topY - botY) * 0.14);
+            sUv.push(0, i * 0.22, dropUv, i * 0.22);
           } else {
             sUv.push(0, i * 0.45, 0.6, i * 0.45);
           }
           sCol.push(1.0, 1.0, 1.0, 0.94, 0.92, 0.89);
           if (i < frames.length - 1) {
             const midT = (fr.t + frames[i + 1].t) * 0.5;
-            const onRoadMouth =
-              solidMode === 'embankment'
-                ? i < 3 || i >= frames.length - 4
-                : i < 1 || i >= frames.length - 2;
+            const onRoadMouth = i < 1 || i >= frames.length - 2;
             if (!onRoadMouth && !isFrameInGap(midT, gaps)) {
               const b = i * 2;
               sIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
@@ -6529,9 +6543,10 @@ export function buildRaceTrack(
     const g = new THREE.Group();
     g.position.set(fr.point.x, fr.y, fr.point.z);
     g.rotation.y = Math.atan2(fr.tangent.x, fr.tangent.z);
+    // Deep buried 2.4m footing beneath each pillar so arch posts NEVER hover above sloped verges!
     [-hw - 0.35, hw + 0.35].forEach((px) => {
-      const col = new THREE.Mesh(new RoundedBoxGeometry(0.68, 4.6, 0.72, 2, 0.08), mat);
-      col.position.set(px, 2.3, 0);
+      const col = new THREE.Mesh(new RoundedBoxGeometry(0.68, 7.0, 0.72, 2, 0.08), mat);
+      col.position.set(px, 1.1, 0);
       col.castShadow = true;
       g.add(col);
     });
@@ -6616,8 +6631,8 @@ export function buildRaceTrack(
       buildCorridorRibbon(cor.frames, cor.halfWidth + 0.78, 0.01, makeTrailPbrMat(getDirtTrailPbr(), 0xb89a78, 1.3, 0.42), undefined, true, 'embankment', undefined, 'trough');
       buildCorridorRibbon(cor.frames, cor.halfWidth - 0.05, 0.095, makeTrailPbrMat(mudPbr, 0xffffff, 1.5, 0.95), undefined, true, 'none', undefined, 'trough');
     } else {
-      // alpine_ridge
-      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.5, -0.08, stonePbrMat(0x827e76), undefined, true, 'thick_deck');
+      // alpine_ridge: continuous solid mountain embankment on land tracks (ZERO floating accordion cylinders or entrance void!)
+      buildCorridorRibbon(cor.frames, cor.halfWidth + 0.55, -0.06, stonePbrMat(0x8a867e), undefined, true, isLandTrack ? 'embankment' : 'thick_deck');
       buildCorridorRibbon(cor.frames, cor.halfWidth - 0.08, 0.075, makeTrailPbrMat(getDirtTrailPbr(), 0xe0d6c2, 1.35, 0.55), undefined, true, 'none', undefined, 'crown');
     }
 
@@ -6759,10 +6774,10 @@ export function buildRaceTrack(
           const rSeed = k * 1.9 + sIdx * 3.7;
           const rScale = 0.92 + ((k + sIdx) % 3) * 0.22;
           const bank = createSculptedRock(1.15 * rScale, rSeed, true, 0x80877e, 0x5c944c);
-          // Anchor boulder deeply down into embankment/groundY so ZERO cliff rock EVER floats!
+          // Clamp vertical scale cleanly so rocks NEVER stretch into 20m razor spikes on high mountain passes!
           const dropY = Math.max(0, fr.y - groundY);
-          const extraTall = 1.12 + dropY * 0.45;
-          bank.position.set(rp.x, fr.y - dropY * 0.35 + 0.18 * rScale, rp.z);
+          const extraTall = Math.min(2.1, 1.05 + dropY * 0.08);
+          bank.position.set(rp.x, fr.y - 0.22 * rScale, rp.z);
           bank.scale.set(1.18, extraTall, 1.24);
           bank.rotation.y = rSeed;
           root.add(bank);
@@ -7055,8 +7070,9 @@ export function buildRaceTrack(
           const wScale = 0.82 + ((k * 3 + sIdx) % 3) * 0.22;
           const wall = createSculptedRock(1.15 * wScale, k * 2.3 + sIdx * 4.1, true, 0x776249, 0x529442);
           const dropY = Math.max(0, fr.y - groundY);
-          wall.position.set(wp.x, fr.y - dropY * 0.32 + 0.22 * wScale, wp.z);
-          wall.scale.set(1.08, 1.15 + dropY * 0.42, 1.35);
+          const wallTall = Math.min(2.0, 1.08 + dropY * 0.08);
+          wall.position.set(wp.x, fr.y - 0.18 * wScale, wp.z);
+          wall.scale.set(1.08, wallTall, 1.35);
           wall.rotation.y = k * 1.1 + sIdx * 2.3;
           root.add(wall);
           // Glowing bioluminescent fairy mushrooms!
@@ -7156,8 +7172,9 @@ export function buildRaceTrack(
           const bScale = 0.86 + ((k + sIdx) % 3) * 0.22;
           const boulder = createSculptedRock(1.15 * bScale, k * 2.7 + sIdx * 5.3, true, 0x8e7e70, 0x64964c);
           const dropY = Math.max(0, fr.y - groundY);
-          boulder.position.set(rp.x, fr.y - dropY * 0.32 + 0.24 * bScale, rp.z);
-          boulder.scale.set(1.12, 1.18 + dropY * 0.42, 1.12);
+          const bTall = Math.min(2.0, 1.10 + dropY * 0.08);
+          boulder.position.set(rp.x, fr.y - 0.18 * bScale, rp.z);
+          boulder.scale.set(1.12, bTall, 1.12);
           boulder.rotation.y = k * 0.9 + sIdx * 1.7;
           root.add(boulder);
         });
@@ -7182,7 +7199,7 @@ export function buildRaceTrack(
         [-cor.halfWidth, cor.halfWidth].forEach((side) => {
           const bp = fr.point.clone().addScaledVector(fr.right, side);
           if (isOnMainRoad(bp.x, bp.z, 1.2)) return;
-          const colH = Math.max(0.8, fr.y + 0.6);
+          const colH = Math.max(1.2, fr.y - groundY + 1.4);
           const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, colH, 8), woodPbrMat(0xc49568));
           pillar.position.set(bp.x, fr.y - colH * 0.5, bp.z);
           pillar.castShadow = true;
@@ -7334,8 +7351,9 @@ export function buildRaceTrack(
     } else {
       // ⛰️ ALPINE RIDGE: +6.2m TERRACED MOUNTAIN SWITCHBACK CLIFF + FLUTTERING PRAYER FLAGS + SUMMIT JUMP!
       const cliffStone = stonePbrMat(0x969086);
-      const flagCols = [0xec4899, 0xf59e0b, 0x3b82f6, 0x10b981, 0xfbf8ef];
-      buildEntryArchFrame(fGate, cor.halfWidth, cliffStone, fabricMat(0xec4899));
+      const flagCols = [0xd85a3a, 0xe89c34, 0x3b82c4, 0x3a9a6c, 0xfbf6ea];
+      // Warm mountain-shrine vermilion cedar beam (replaces garish neon hot-pink beam!)
+      buildEntryArchFrame(fGate, cor.halfWidth, cliffStone, woodPbrMat(0xc25438));
       spawnShortcutBoost(cor, 14, 0);
       spawnShortcutBoost(cor, 30, 0);
       spawnShortcutBox(cor, 24, 0);
@@ -7346,12 +7364,14 @@ export function buildRaceTrack(
         const fr = cor.frames[k];
         if (isOnMainRoad(fr.point.x, fr.point.z, 1.6)) continue;
         const yawF = Math.atan2(fr.tangent.x, fr.tangent.z);
-        // Solid rocky cliff column supporting the elevated alpine ridge!
-        const colH = Math.max(1.2, fr.y + 0.6);
-        const baseRock = new THREE.Mesh(new THREE.CylinderGeometry(cor.halfWidth * 0.95, cor.halfWidth * 1.35, colH, 7), cliffStone);
-        baseRock.position.set(fr.point.x, fr.y - colH * 0.5 - 0.15, fr.point.z);
-        baseRock.castShadow = true;
-        root.add(baseRock);
+        // Only add deep rock sea-stacks on elevated ocean/sky tracks (land tracks now use a 100% seamless solid mountain embankment!)
+        if (!isLandTrack) {
+          const colH = Math.max(2.0, fr.y - groundY + 1.8);
+          const baseRock = new THREE.Mesh(new THREE.CylinderGeometry(cor.halfWidth * 0.95, cor.halfWidth * 1.35, colH, 7), cliffStone);
+          baseRock.position.set(fr.point.x, fr.y - colH * 0.5 - 0.15, fr.point.z);
+          baseRock.castShadow = true;
+          root.add(baseRock);
+        }
 
         // Overhead fluttering Alpine Prayer Flag spans!
         if (k % 9 === 5) {

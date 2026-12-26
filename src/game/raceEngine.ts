@@ -566,14 +566,14 @@ export class RaceEngine {
 
     const aspect = (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight);
     this.cam1 = {
-      cam: new THREE.PerspectiveCamera(50, aspect, 0.25, 960),
+      cam: new THREE.PerspectiveCamera(50, aspect, 0.25, 2400),
       posSmooth: new THREE.Vector3(3.5, 2.5, 35),
       lookSmooth: new THREE.Vector3(0, 0.5, 25),
       yawSmooth: Math.PI,
       rollSmooth: 0,
     };
     this.cam2 = {
-      cam: new THREE.PerspectiveCamera(50, aspect * 0.5, 0.25, 960),
+      cam: new THREE.PerspectiveCamera(50, aspect * 0.5, 0.25, 2400),
       posSmooth: new THREE.Vector3(-3.5, 2.5, 35),
       lookSmooth: new THREE.Vector3(0, 0.5, 25),
       yawSmooth: Math.PI,
