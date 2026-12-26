@@ -160,12 +160,12 @@ function attachSunlitFoliageShader(mat: THREE.MeshStandardMaterial): void {
         `vec3 lN = normalize(vLeafWorldNormal);
         vec3 lV = normalize(cameraPosition - vLeafWorldPos);
         vec3 lSun = normalize(vec3(24.0, 15.5, -14.0));
-        // Sunlit warm emerald-gold crown translucency + cool shaded underside depth!
-        float crownSun = smoothstep(-0.05, 0.88, lN.y) * 0.52 + smoothstep(-0.15, 0.85, dot(lN, lSun)) * 0.48;
-        float leafRim = pow(1.0 - clamp(dot(lN, lV), 0.0, 1.0), 2.35) * crownSun;
-        float backScatter = pow(max(dot(-lV, lSun), 0.0), 3.0) * smoothstep(-0.2, 0.7, lN.y);
-        gl_FragColor.rgb += vec3(0.26, 0.29, 0.09) * (leafRim + backScatter * 0.55);
-        vec3 depthTint = mix(vec3(0.68, 0.79, 0.94), vec3(1.10, 1.07, 0.94), smoothstep(-0.55, 0.58, lN.y));
+        // Ghibli × Untitled Goose Game Painterly Gouache Canopy: warm sunlit chartreuse crown + clear cool-teal-azure shadow underside!
+        float crownSun = smoothstep(-0.08, 0.85, lN.y) * 0.55 + smoothstep(-0.18, 0.82, dot(lN, lSun)) * 0.45;
+        float leafRim = pow(1.0 - clamp(dot(lN, lV), 0.0, 1.0), 2.5) * crownSun;
+        float backScatter = pow(max(dot(-lV, lSun), 0.0), 2.8) * smoothstep(-0.15, 0.75, lN.y);
+        gl_FragColor.rgb += vec3(0.24, 0.30, 0.08) * (leafRim * 0.85 + backScatter * 0.5);
+        vec3 depthTint = mix(vec3(0.56, 0.76, 0.92), vec3(1.14, 1.12, 0.90), smoothstep(-0.55, 0.62, lN.y));
         gl_FragColor.rgb *= depthTint;
         #include <dithering_fragment>`,
       );
@@ -384,12 +384,12 @@ export function foliagePbrMat(tint = 0xffffff, vertexColors = false): THREE.Mesh
       color: tint,
       map: set.map,
       normalMap: set.normalMap,
-      normalScale: new THREE.Vector2(1.25, 1.25),
+      normalScale: new THREE.Vector2(0.46, 0.46),
       roughnessMap: set.roughnessMap,
-      roughness: 1.0,
+      roughness: 0.92,
       metalness: 0.0,
       vertexColors,
-      envMapIntensity: 0.72,
+      envMapIntensity: 0.68,
     });
     attachSunlitFoliageShader(mat);
     return mat;

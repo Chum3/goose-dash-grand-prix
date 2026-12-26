@@ -88,24 +88,25 @@ const CinemaGradeShader = {
         }
       }
 
-      // Mario Kart 8 × Party Animals Sunlit Filmic S-Curve (deep crisp shadows + luminous warm highlights, zero wash-out!)
+      // Wash away any milky veil via crisp filmic black-point grounding + rich Studio Ghibli S-curve!
+      col = max(col - vec3(0.015), vec3(0.0)) * 1.045;
       vec3 c01 = clamp(col, vec3(0.0), vec3(1.0));
       vec3 hdrExcess = max(col - vec3(1.0), vec3(0.0));
-      vec3 curved = mix(c01, c01 * c01 * (3.0 - 2.0 * c01), 0.18);
-      col = curved + hdrExcess / (vec3(1.0) + hdrExcess * 0.85);
+      vec3 curved = mix(c01, c01 * c01 * (3.0 - 2.0 * c01), 0.22);
+      col = curved + hdrExcess / (vec3(1.0) + hdrExcess * 0.82);
 
-      // Healthy Pixar/Nintendo Vibrance (1.07): lifts muted tones gently without clipping saturated reds/greens!
+      // Crystal-Clear Ghibli × Nintendo Vibrance (1.14): lively sunlit greens & blues without clipping!
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       float maxC = max(col.r, max(col.g, col.b));
       float minC = min(col.r, min(col.g, col.b));
       float sat = maxC - minC;
-      float vibBoost = 1.0 + (1.0 - clamp(sat * 1.4, 0.0, 1.0)) * 0.11;
+      float vibBoost = 1.04 + (1.0 - clamp(sat * 1.35, 0.0, 1.0)) * 0.13;
       col = mix(vec3(luma), col, vibBoost);
 
-      // Cinematic Split-Toning: crisp cool-cerulean shadows vs warm honey-gold sunlight!
-      vec3 shadowTint = vec3(0.92, 0.96, 1.04);
-      vec3 highTint = mix(vec3(1.02, 1.01, 0.97), vec3(1.055, 1.02, 0.945), uWarmTone);
-      float hiMask = smoothstep(0.16, 0.76, luma);
+      // Clear-Sky Split-Toning: lucid cerulean-blue shadows vs warm golden-honey morning sunlight!
+      vec3 shadowTint = vec3(0.89, 0.95, 1.06);
+      vec3 highTint = mix(vec3(1.03, 1.01, 0.96), vec3(1.06, 1.02, 0.935), uWarmTone);
+      float hiMask = smoothstep(0.16, 0.74, luma);
       col *= mix(shadowTint, highTint, hiMask);
 
       // Soft Upper-Right Sun Corner Warm Atmospheric Halation (subtle sunlight lens kiss!)

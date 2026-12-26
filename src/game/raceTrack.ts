@@ -1329,36 +1329,36 @@ function createSwayingGrassMaterial(
       varying float vCamDist;
 
       void main() {
-        // Party Animals × Mario Kart 8 botanical ramp: deep grounded soil-AO roots -> lush emerald clover -> sunlit meadow tips!
-        vec3 rootCol = uBaseColor * 0.44;
-        vec3 midCol = mix(uBaseColor, uTipColor, 0.46);
-        vec3 tipCol = uTipColor * 0.98;
-        vec3 col = vH < 0.46
-          ? mix(rootCol, midCol, smoothstep(0.0, 0.46, vH))
-          : mix(midCol, tipCol, smoothstep(0.46, 1.0, vH));
+        // Lush velvety Ghibli × Animal Crossing meadow carpet: roots blend seamlessly into moss-clover green -> bright sunlit tips!
+        vec3 rootCol = uBaseColor * 0.72;
+        vec3 midCol = mix(uBaseColor, uTipColor, 0.50);
+        vec3 tipCol = uTipColor * 1.06;
+        vec3 col = vH < 0.45
+          ? mix(rootCol, midCol, smoothstep(0.0, 0.45, vH))
+          : mix(midCol, tipCol, smoothstep(0.45, 1.0, vH));
 
-        // Crisp per-blade shade separation so every individual blade reads cleanly against the garden loam soil!
-        col *= (0.89 + vBladeSeed * 0.22) * vColorTint;
+        // Soft blade nuance so blades read fluffy & velvety rather than harsh choppy spikes!
+        col *= (0.92 + vBladeSeed * 0.16) * vColorTint;
 
-        // Fresh emerald sunlit wind-wave crests & shadowed troughs rolling visibly across the meadow (never washed-out straw!)
-        float gustContrast = mix(0.86, 1.12, vGust);
+        // Fresh emerald sunlit wind-wave crests & shadowed cool-green troughs rolling across the meadow!
+        float gustContrast = mix(0.88, 1.13, vGust);
         col *= mix(1.0, gustContrast, vH * 0.78);
-        col += vec3(0.06, 0.11, 0.02) * pow(vGust, 1.5) * vH * vH;
+        col += vec3(0.07, 0.12, 0.02) * pow(vGust, 1.4) * vH * vH;
 
         // Subtle backlit emerald-gold subsurface translucency when sunlight filters through grass blade tips!
         vec3 V = normalize(cameraPosition - vWorldPos);
         float backSun = pow(max(dot(-V, normalize(uSunDir)), 0.0), 3.0);
-        col += vec3(0.08, 0.13, 0.02) * backSun * vH * vH;
+        col += vec3(0.09, 0.14, 0.02) * backSun * vH * vH;
 
-        // Synchronized gentle cloud-dapple sunlight pools matching the soil & distant meadow!
+        // Synchronized gentle cloud-dapple sunlight pools matching the meadow & distant hills!
         vec2 cw = vWorldPos.xz * 0.0155 + vec2(uTime * 0.022, uTime * 0.013);
         float cWave = sin(cw.x * 2.1 + cos(cw.y * 1.7)) * 0.5 + cos(cw.y * 2.4 - sin(cw.x * 1.5)) * 0.5;
         float sunPool = smoothstep(-0.28, 0.55, cWave);
-        col *= mix(vec3(0.84, 0.90, 0.96), vec3(1.04, 1.04, 0.97), sunPool);
+        col *= mix(vec3(0.82, 0.90, 0.98), vec3(1.06, 1.05, 0.96), sunPool);
 
-        // Seamless Exponential Aerial Perspective Fog blending distant meadow into the soft creamy sky!
+        // Seamless Exponential Aerial Perspective Fog blending distant meadow into clear sky!
         float fogF = 1.0 - exp(-pow(vCamDist * uFogDensity, 2.0));
-        col = mix(col, uFogColor, clamp(fogF, 0.0, 0.85));
+        col = mix(col, uFogColor, clamp(fogF, 0.0, 0.82));
 
         gl_FragColor = vec4(col, 1.0);
       }
@@ -3272,13 +3272,13 @@ export function buildRaceTrack(
   const groundCamUniform = { value: new THREE.Vector3(0, 5, 0) };
   const grassCenterUniform = { value: new THREE.Vector2(0, 0) };
   const grassFadeRangeUniform = { value: new THREE.Vector2(54, 78) };
-  const isRichSoilBiome = themeId === 'village' || themeId === 'autumn_farm';
+  const isRichSoilBiome = themeId === 'autumn_farm';
   const distantMeadowRgb =
     themeId === 'autumn_farm'
       ? new THREE.Color(0xc29c5a)
       : themeId === 'akina_pass'
         ? new THREE.Color(0x3a5242)
-        : new THREE.Color(0x7ca65c);
+        : new THREE.Color(0x63984c);
   const surfFoams: { a: THREE.Mesh; b: THREE.Mesh; phase: number }[] = [];
   const animatedWaterShaders: THREE.ShaderMaterial[] = [];
   const animatedWaterMeshes: THREE.Mesh[] = [];
@@ -3824,20 +3824,59 @@ export function buildRaceTrack(
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
     geo.setIndex(idxArr);
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(
-      geo,
-      new THREE.MeshStandardMaterial({
-        map: pbr ? pbr.map : null,
-        normalMap: pbr ? pbr.normalMap : null,
-        normalScale: pbr ? new THREE.Vector2(themeId === 'village' ? 1.15 : 1.18, themeId === 'village' ? 1.15 : 1.18) : undefined,
-        roughnessMap: pbr ? pbr.roughnessMap : null,
-        vertexColors: true,
-        roughness: pbr ? 1.0 : themeId === 'snow_onsen' ? 0.48 : 0.82,
-        metalness: 0.0,
-        envMapIntensity: pbr ? 0.82 : 0.68,
-        side: THREE.DoubleSide,
-      }),
-    );
+    const roadMat = new THREE.MeshStandardMaterial({
+      map: pbr ? pbr.map : null,
+      normalMap: pbr ? pbr.normalMap : null,
+      normalScale: pbr ? new THREE.Vector2(themeId === 'village' ? 1.12 : 1.18, themeId === 'village' ? 1.12 : 1.18) : undefined,
+      roughnessMap: pbr ? pbr.roughnessMap : null,
+      vertexColors: true,
+      roughness: pbr ? 1.0 : themeId === 'snow_onsen' ? 0.48 : 0.82,
+      metalness: 0.0,
+      envMapIntensity: pbr ? 0.82 : 0.68,
+      side: THREE.DoubleSide,
+    });
+    // Ghibli Komorebi (木漏れ日) Live Swaying Dappled Tree-Leaf Shadows dancing across Village's warm honey-wheat lane!
+    if (themeId === 'village' && pbr && !striped && !dashed && openOnSide === undefined) {
+      roadMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uKomorebiTime = cloudShadowUniform;
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            varying vec3 vLaneWorldPos;`,
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            vLaneWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            uniform float uKomorebiTime;
+            varying vec3 vLaneWorldPos;`,
+          )
+          .replace(
+            '#include <dithering_fragment>',
+            `vec2 kp = vLaneWorldPos.xz;
+            float swayX = sin(uKomorebiTime * 0.95 + kp.y * 0.14) * 0.42;
+            float swayZ = cos(uKomorebiTime * 0.82 + kp.x * 0.12) * 0.36;
+            vec2 kUv = (kp + vec2(swayX, swayZ)) * 0.16;
+            // Broad overhead canopy shadows + fine fluttering sunlit leaf holes (Komorebi!)
+            float canopy = sin(kUv.x * 1.2 + cos(kUv.y * 1.1) * 1.3) * 0.5 + cos(kUv.y * 1.35 - sin(kUv.x * 0.95)) * 0.5;
+            float leafDapple = sin(kp.x * 0.65 + swayX * 1.8) * cos(kp.y * 0.62 - swayZ * 1.6);
+            float shadeMask = smoothstep(-0.22, 0.52, canopy + leafDapple * 0.28);
+            // Crisp cool cerulean-olive dappled tree shade vs warm sunlit honey pools!
+            vec3 shadeCol = vec3(0.76, 0.83, 0.94);
+            vec3 sunCol = vec3(1.06, 1.03, 0.95);
+            gl_FragColor.rgb *= mix(shadeCol, sunCol, shadeMask);
+            #include <dithering_fragment>`,
+          );
+      };
+      roadMat.customProgramCacheKey = () => 'goose_village_komorebi_lane_v1';
+    }
+    const mesh = new THREE.Mesh(geo, roadMat);
     mesh.receiveShadow = true;
     root.add(mesh);
   };
@@ -3888,7 +3927,12 @@ export function buildRaceTrack(
         pIn.y = f.y - 0.05;
         pOut.y = groundY - 0.16;
         posArr.push(pIn.x, pIn.y, pIn.z, pOut.x, pOut.y, pOut.z);
-        uvArr.push(0, i * 0.25, 0.6, i * 0.25);
+        if (themeId === 'akina_pass') {
+          uvArr.push(0, i * 0.25, 0.6, i * 0.25);
+        } else {
+          // Match the 560m meadow ground plane's exact world-space UV projection so embankments blend 100% seamlessly (zero stretched stripes!)
+          uvArr.push(pIn.x / 560 + 0.5, pIn.z / 560 + 0.5, pOut.x / 560 + 0.5, pOut.z / 560 + 0.5);
+        }
         colArr.push(topCol.r, topCol.g, topCol.b, botCol.r, botCol.g, botCol.b);
         if (i < N) {
           const b = i * 2;
@@ -3921,39 +3965,40 @@ export function buildRaceTrack(
   const roadPbr = getBiomeRoadPbr(themeId);
   const stoneCurbPbr = getWeatheredStonePbr();
   buildRibbon(-halfWidth, halfWidth, 0.05, theme.roadHex, false, roadPbr, 0.22);
-  // Textured carved stone kerbs that OPEN CLEANLY at every ecological shortcut entry & exit!
-  // On Village, render calm weathered Cotswold honey-limestone kerbs (ZERO F1 red-white candy stripes!)
-  const useStripedCurb = themeId !== 'village';
-  buildRibbon(
-    -halfWidth - 0.72,
-    -halfWidth,
-    0.072,
-    theme.curbHex,
-    useStripedCurb,
-    {
-      map: stoneCurbPbr.map,
-      normalMap: stoneCurbPbr.normalMap,
-      roughnessMap: stoneCurbPbr.roughnessMap,
-    },
-    0.22,
-    false,
-    -1,
-  );
-  buildRibbon(
-    halfWidth,
-    halfWidth + 0.72,
-    0.072,
-    theme.curbHex,
-    useStripedCurb,
-    {
-      map: stoneCurbPbr.map,
-      normalMap: stoneCurbPbr.normalMap,
-      roughnessMap: stoneCurbPbr.roughnessMap,
-    },
-    0.22,
-    false,
-    1,
-  );
+  // Textured carved stone kerbs on racing biomes; on Village omit the rigid ruler-straight gray curb bar
+  // so the wavy moss-clover road verge melts seamlessly into soft grass, flowering bushes & Cotswold stone walls!
+  if (themeId !== 'village') {
+    buildRibbon(
+      -halfWidth - 0.72,
+      -halfWidth,
+      0.072,
+      theme.curbHex,
+      true,
+      {
+        map: stoneCurbPbr.map,
+        normalMap: stoneCurbPbr.normalMap,
+        roughnessMap: stoneCurbPbr.roughnessMap,
+      },
+      0.22,
+      false,
+      -1,
+    );
+    buildRibbon(
+      halfWidth,
+      halfWidth + 0.72,
+      0.072,
+      theme.curbHex,
+      true,
+      {
+        map: stoneCurbPbr.map,
+        normalMap: stoneCurbPbr.normalMap,
+        roughnessMap: stoneCurbPbr.roughnessMap,
+      },
+      0.22,
+      false,
+      1,
+    );
+  }
   // Crisp warm-cream racing centerline dashes on paved racing biomes (omitted on Seaside & Village organic country lane!)
   if (themeId !== 'seaside_harbor' && themeId !== 'village') {
     buildRibbon(-0.13, 0.13, 0.082, 0xfffaf0, false, undefined, 0.22, true);
@@ -3985,8 +4030,9 @@ export function buildRaceTrack(
     emissiveIntensity: 1.45,
     roughness: 0.2,
   });
-  const bushGeoA = new THREE.DodecahedronGeometry(0.72, 1);
-  const bushGeoB = new THREE.DodecahedronGeometry(0.56, 1);
+  // Smooth rounded gouache-cloud bush spheres (ZERO jagged low-poly origami broccoli facets!)
+  const bushGeoA = new THREE.SphereGeometry(0.76, 16, 12);
+  const bushGeoB = new THREE.SphereGeometry(0.58, 14, 10);
   const flowerDotGeo = new THREE.SphereGeometry(0.11, 6, 5);
   const lanternPillarGeo = new RoundedBoxGeometry(0.52, 1.15, 0.52, 2, 0.05);
   const lanternCapGeo = new THREE.ConeGeometry(0.42, 0.32, 4);
@@ -4497,9 +4543,9 @@ export function buildRaceTrack(
         'tree',
       );
 
-      // Rich foreground roadside garden dressing tucked cleanly outside walls/hedges (halfWidth + 2.3..3.4)!
+      // Rich foreground roadside garden dressing tucked cleanly right beside walls/hedges so players clearly enjoy it!
       const vf = sampleAt(u * totalLength);
-      const vergeLat = sideSign * (halfWidth + 2.35 + (k % 3) * 0.45);
+      const vergeLat = sideSign * (halfWidth + 1.85 + (k % 3) * 0.35);
       const vp = vf.point.clone().addScaledVector(vf.right, vergeLat);
       if (!isFenceOpening(vf.s, sideSign, vp) && isClearOfRoad(vp.x, vp.z, 1.4)) {
         const vigKind = k % 4;
@@ -6027,7 +6073,11 @@ export function buildRaceTrack(
             botY = isAbutment ? Math.min(topY - 0.72, groundY - 0.35) : topY - 0.72;
           }
           sPos.push(pTop.x, topY, pTop.z, pBot.x, botY, pBot.z);
-          sUv.push(0, i * 0.45, 0.6, i * 0.45);
+          if (useUnifiedSoilEmb) {
+            sUv.push(pTop.x / 560 + 0.5, pTop.z / 560 + 0.5, pBot.x / 560 + 0.5, pBot.z / 560 + 0.5);
+          } else {
+            sUv.push(0, i * 0.45, 0.6, i * 0.45);
+          }
           sCol.push(1.0, 1.0, 1.0, 0.94, 0.92, 0.89);
           if (i < frames.length - 1) {
             const midT = (fr.t + frames[i + 1].t) * 0.5;
@@ -7218,9 +7268,12 @@ export function buildRaceTrack(
     }
 
     // 1B. Rasterize Main Road Surface & Curb Grass Exclusion Mask (`mBuf` ONLY — never modifies `hBuf`!)
+    const roadClearInner = themeId === 'village' ? halfWidth + 0.36 : halfWidth + 1.2;
+    const roadClearOuter = themeId === 'village' ? halfWidth + 1.08 : halfWidth + 1.95;
+    const roadClearSpan = roadClearOuter - roadClearInner;
     for (let i = 0; i < N; i++) {
       const f = samples[i];
-      const clearR = halfWidth + 2.05;
+      const clearR = roadClearOuter + 0.1;
       const x0 = Math.max(0, Math.floor(worldToPixX(f.point.x - clearR)));
       const x1 = Math.min(FIELD_RES - 1, Math.ceil(worldToPixX(f.point.x + clearR)));
       const z0 = Math.max(0, Math.floor(worldToPixZ(f.point.z - clearR)));
@@ -7230,10 +7283,10 @@ export function buildRaceTrack(
         const rowOff = pz * FIELD_RES;
         for (let px = x0; px <= x1; px++) {
           const d = Math.hypot(pixToWorldX(px) - f.point.x, dz);
-          if (d < halfWidth + 1.2) {
+          if (d < roadClearInner) {
             mBuf[rowOff + px] = 0.0;
-          } else if (d < halfWidth + 1.95) {
-            const edgeF = (d - (halfWidth + 1.2)) / 0.75;
+          } else if (d < roadClearOuter) {
+            const edgeF = (d - roadClearInner) / roadClearSpan;
             if (edgeF < mBuf[rowOff + px]) mBuf[rowOff + px] = edgeF;
           }
         }

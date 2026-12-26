@@ -783,46 +783,48 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
         const dTrackR = Math.abs(u - (0.69 + sway));
         const wheelTrack = Math.exp(-dTrackL * dTrackL * 78) + Math.exp(-dTrackR * dTrackR * 78);
 
-        // Soft mossy-clover & sun-baked pebble shoulder transition along outer 18% of lane
+        // Organic wavy grassy-clover verge along outer 16% of lane (breaks the ruler-straight edge completely!)
         const edgeDist = Math.abs(u - 0.5) * 2.0; // 0 center -> 1 outer edge
-        const vergeProx = Math.pow(Math.max(0, edgeDist - 0.72) / 0.28, 1.45);
-        const mossPatch = vergeProx * smoothstepVal(0.40, 0.76, midGrain);
-        const isPebble = microSpeck > 0.972 ? (microSpeck - 0.972) / 0.028 : 0.0;
+        const edgeWave = (fbmTileable(u * 2.0, v * 3.0, 5, 2) - 0.5) * 0.14 + Math.sin(v * Math.PI * 6.0) * 0.035;
+        const vergeProx = Math.pow(Math.max(0, edgeDist + edgeWave - 0.72) / 0.28, 1.25);
+        const mossPatch = Math.min(1.0, vergeProx * (0.62 + midGrain * 0.65));
+        const isPebble = microSpeck > 0.968 ? (microSpeck - 0.968) / 0.032 : 0.0;
 
         // Soft organic rounded Cotswold stepping flagstones subtly peeking along outer shoulders ONLY (zero grid!)
-        const organicFlag = smoothstepVal(0.62, 0.84, fbmTileable(u * 1.4, v * 1.8, 7, 2)) * (0.28 + vergeProx * 0.55);
+        const organicFlag = smoothstepVal(0.60, 0.82, fbmTileable(u * 1.4, v * 1.8, 7, 2)) * (0.24 + vergeProx * 0.52);
 
         // Tactile natural gravel heightfield (subtle pebble relief + gentle depressed wheel ruts)
         const hv = Math.min(
           1.0,
-          Math.max(0.06, 0.48 + (macro - 0.5) * 0.14 + (midGrain - 0.5) * 0.18 + (fineGravel - 0.5) * 0.16 - wheelTrack * 0.10 + organicFlag * 0.12 + isPebble * 0.22),
+          Math.max(0.06, 0.48 + (macro - 0.5) * 0.15 + (midGrain - 0.5) * 0.20 + (fineGravel - 0.5) * 0.17 - wheelTrack * 0.11 + organicFlag * 0.14 + isPebble * 0.24),
         );
         h[y * S + x] = hv;
 
-        // Warm sunlit Cotswold cream-ochre gravel palette (`#dfd1b6` sunlit center -> `#cbb896` worn cart ruts -> `#94a86c` mossy verges!)
-        let rCol = 214 + (macro - 0.5) * 18 + (midGrain - 0.5) * 14 + (fineGravel - 0.5) * 12;
-        let gCol = 199 + (macro - 0.5) * 16 + (midGrain - 0.5) * 13 + (fineGravel - 0.5) * 10;
-        let bCol = 168 + (macro - 0.5) * 13 + (midGrain - 0.5) * 11 + (fineGravel - 0.5) * 9;
+        // Rich sun-baked honey-wheat packed-earth & limestone gravel (`#cab28a` center -> `#b3966b` worn tracks -> `#5e9448` clover verges!)
+        // Calibrated slightly deeper & warmer so white Goose, crimson apples & crystal-blue water POP dramatically!
+        let rCol = 196 + (macro - 0.5) * 20 + (midGrain - 0.5) * 16 + (fineGravel - 0.5) * 12;
+        let gCol = 176 + (macro - 0.5) * 17 + (midGrain - 0.5) * 14 + (fineGravel - 0.5) * 10;
+        let bCol = 140 + (macro - 0.5) * 13 + (midGrain - 0.5) * 11 + (fineGravel - 0.5) * 9;
 
-        // Slightly deeper warm biscuit-ochre packed earth in the two subtle cart tracks
-        const trackMix = Math.min(0.45, wheelTrack * 0.36);
-        rCol = rCol * (1 - trackMix) + 188 * trackMix;
-        gCol = gCol * (1 - trackMix) + 168 * trackMix;
-        bCol = bCol * (1 - trackMix) + 134 * trackMix;
+        // Slightly deeper warm ochre packed earth in the two subtle cart tracks
+        const trackMix = Math.min(0.52, wheelTrack * 0.42);
+        rCol = rCol * (1 - trackMix) + 168 * trackMix;
+        gCol = gCol * (1 - trackMix) + 144 * trackMix;
+        bCol = bCol * (1 - trackMix) + 106 * trackMix;
 
         // Soft pale limestone sheen on organic embedded stones & tiny sunlit pebbles
-        rCol += organicFlag * 12 + isPebble * 22;
-        gCol += organicFlag * 11 + isPebble * 20;
-        bCol += organicFlag * 8 + isPebble * 16;
+        rCol += organicFlag * 15 + isPebble * 24;
+        gCol += organicFlag * 14 + isPebble * 21;
+        bCol += organicFlag * 10 + isPebble * 16;
 
-        // Painterly sage-clover moss hugging outer curb edges so road melts lovingly into meadow!
-        const mossMix = Math.min(0.68, mossPatch * 0.72);
-        rCol = rCol * (1 - mossMix) + 112 * mossMix;
-        gCol = gCol * (1 - mossMix) + 148 * mossMix;
-        bCol = bCol * (1 - mossMix) + 86 * mossMix;
+        // Lush velvety clover-moss creeping organically across the wavy outer lane edges!
+        const mossMix = Math.min(0.88, mossPatch * 0.88);
+        rCol = rCol * (1 - mossMix) + 94 * mossMix;
+        gCol = gCol * (1 - mossMix) + 144 * mossMix;
+        bCol = bCol * (1 - mossMix) + 74 * mossMix;
 
-        // Subtle grounded curb edge AO
-        const edgeAo = 1.0 - vergeProx * 0.10;
+        // Subtle grounded edge shading
+        const edgeAo = 1.0 - vergeProx * 0.08;
         const shade = shoulderDark * edgeAo;
         cImg.data[idx] = Math.min(255, Math.max(0, Math.round(rCol * shade)));
         cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gCol * shade)));
@@ -843,22 +845,23 @@ export function getBiomeRoadPbr(themeId: string): PbrTextureSet {
   rctx.putImageData(rImg, 0, 0);
 
   // Paint crisp scattered fallen leaves on Autumn Farm & cherry petals on Sakura Sky!
-  // Paint delicate scattered daisies, warm clover petals & tiny sandstone pebbles along Village lane verges!
+  // Paint subtle mossy verge wildflowers & fine gravel pebbles tucked right along Village's outer grassy edge (zero polka-dots!)
   if (themeId === 'village') {
-    for (let i = 0; i < 88; i++) {
+    for (let i = 0; i < 72; i++) {
       const onLeft = i % 2 === 0;
-      const edgeFrac = hash2(i, 17.3) * 0.14;
+      const edgeFrac = 0.008 + hash2(i, 17.3) * 0.068;
       const px = (onLeft ? edgeFrac : 1 - edgeFrac) * S;
       const py = hash2(i, 43.1) * S;
-      if (i % 4 === 0) {
-        cctx.fillStyle = i % 8 === 0 ? 'rgba(255, 250, 234, 0.85)' : 'rgba(250, 218, 118, 0.82)';
+      if (i % 5 === 0) {
+        cctx.fillStyle = i % 10 === 0 ? 'rgba(255, 250, 236, 0.72)' : 'rgba(246, 218, 128, 0.68)';
+        // Aspect-compensated petite clover blossom (stays crisp & round on the road UV scale)
         cctx.beginPath();
-        cctx.arc(px, py, 3.0 + hash2(i, 3.3) * 2.2, 0, Math.PI * 2);
+        cctx.ellipse(px, py, 1.55 + hash2(i, 3.3) * 0.9, 2.6 + hash2(i, 3.3) * 1.3, 0, 0, Math.PI * 2);
         cctx.fill();
       } else {
-        cctx.fillStyle = i % 3 === 0 ? 'rgba(132, 118, 96, 0.52)' : 'rgba(176, 162, 136, 0.55)';
+        cctx.fillStyle = i % 3 === 0 ? 'rgba(136, 122, 98, 0.36)' : 'rgba(174, 158, 130, 0.38)';
         cctx.beginPath();
-        cctx.ellipse(px, py, 4.2, 2.8, hash2(i, 9.1) * Math.PI, 0, Math.PI * 2);
+        cctx.ellipse(px, py, 2.2, 3.2, hash2(i, 9.1) * Math.PI, 0, Math.PI * 2);
         cctx.fill();
       }
     }
@@ -897,9 +900,11 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
   const hit = biomeGroundCache.get(themeId);
   if (hit) return hit;
 
-  // Village & Autumn Farm sit directly on rich dark-brown loamy soil (`泥土`) beneath the wall-to-wall 3D grass!
-  const isRichSoil = themeId === 'village' || themeId === 'autumn_farm' || themeId === 'akina_pass';
-  const S = isRichSoil ? 512 : 256;
+  // Autumn Farm & Akina Pass use dark loamy soil; Village uses a LUSH VELVETY MOSS-CLOVER MEADOW CARPET
+  // underneath its 3D grass blades so the countryside reads as a soft healing green blanket (ZERO sparse rice-paddy mud look!)
+  const isRichSoil = themeId === 'autumn_farm' || themeId === 'akina_pass';
+  const isVelvetMeadow = themeId === 'village';
+  const S = isRichSoil || isVelvetMeadow ? 512 : 256;
   const cc = document.createElement('canvas');
   cc.width = S;
   cc.height = S;
@@ -923,7 +928,29 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
       const v = y / S;
       const idx = (y * S + x) * 4;
 
-      if (isRichSoil) {
+      if (isVelvetMeadow) {
+        // Lush Ghibli × Untitled-Goose-Game Velvety Moss-Clover Meadow Carpet beneath swaying 3D grass blades!
+        const macro = fbmTileable(u, v, 4, 3);
+        const tuft = fbmTileable(u, v, 16, 3);
+        const micro = fbmTileable(u, v, 38, 2);
+        const hv = Math.min(1.0, macro * 0.35 + tuft * 0.42 + micro * 0.23);
+        h[y * S + x] = hv;
+
+        // Deep emerald-moss troughs (`#4e8042`) -> warm sunlit clover carpet (`#76aa52`) — soft, rich & healing!
+        const rM = 74 + macro * 32 + tuft * 18 + micro * 8;
+        const gM = 124 + macro * 34 + tuft * 22 + micro * 10;
+        const bM = 62 + macro * 14 + tuft * 10 + micro * 6;
+        cImg.data[idx] = Math.min(255, Math.round(rM));
+        cImg.data[idx + 1] = Math.min(255, Math.round(gM));
+        cImg.data[idx + 2] = Math.min(255, Math.round(bM));
+        cImg.data[idx + 3] = 255;
+
+        const rough = Math.round((0.82 + (1 - hv) * 0.14) * 255);
+        rImg.data[idx] = rough;
+        rImg.data[idx + 1] = rough;
+        rImg.data[idx + 2] = rough;
+        rImg.data[idx + 3] = 255;
+      } else if (isRichSoil) {
         // Authentic Living Dark-Brown Loamy Soil (`泥土`): organic soil clods, fine humus grit, moisture variation!
         const macro = fbmTileable(u, v, 5, 3);
         const clod = fbmTileable(u, v, 14, 3);
@@ -978,8 +1005,25 @@ export function getBiomeGroundPbr(themeId: string, groundHex: number): PbrTextur
   cctx.putImageData(cImg, 0, 0);
   rctx.putImageData(rImg, 0, 0);
 
-  // Subtle scattered natural earth humus crumbs & tiny dry soil pebbles on soil biomes (zero fake painted green stripes!)
-  if (isRichSoil) {
+  // Subtle scattered natural earth humus crumbs OR delicate painted meadow clover/wildflower dots!
+  if (isVelvetMeadow) {
+    for (let i = 0; i < 240; i++) {
+      const gx = hash2(i, 9.1) * S;
+      const gy = hash2(i, 31.7) * S;
+      const rad = 1.6 + hash2(i, 15.3) * 2.6;
+      cctx.fillStyle =
+        i % 9 === 0
+          ? 'rgba(255, 250, 224, 0.58)'
+          : i % 11 === 0
+            ? 'rgba(248, 214, 108, 0.52)'
+            : i % 2 === 0
+              ? 'rgba(62, 106, 52, 0.36)'
+              : 'rgba(132, 178, 86, 0.34)';
+      cctx.beginPath();
+      cctx.arc(gx, gy, rad, 0, Math.PI * 2);
+      cctx.fill();
+    }
+  } else if (isRichSoil) {
     for (let i = 0; i < 360; i++) {
       const gx = hash2(i, 7.3) * S;
       const gy = hash2(i, 29.1) * S;

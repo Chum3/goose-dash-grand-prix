@@ -715,16 +715,18 @@ export class RaceEngine {
     this.scene.add(this.track.root);
     const meta = TRACK_THEMES[themeId];
     this.scene.background = new THREE.Color(meta.skyHex);
-    // Biome-specific atmospheric depth: crisp open sea/sky horizons, dramatic misty gorge on Akina Pass!
+    // Biome-specific atmospheric depth: crystal-clear Ghibli blue air on Village (NO chalky gray veil!), dramatic misty gorge on Akina Pass!
     const fogTint =
-      themeId === 'akina_pass'
-        ? new THREE.Color(0xd8c8be)
-        : themeId === 'desert_canyon'
-          ? new THREE.Color(0xf5cfa8)
-          : new THREE.Color(0xf4ebd6);
-    const fogCol = new THREE.Color(meta.skyHex).lerp(fogTint, themeId === 'akina_pass' ? 0.36 : 0.44);
+      themeId === 'village'
+        ? new THREE.Color(0xc4e2f6)
+        : themeId === 'akina_pass'
+          ? new THREE.Color(0xd8c8be)
+          : themeId === 'desert_canyon'
+            ? new THREE.Color(0xf5cfa8)
+            : new THREE.Color(0xf4ebd6);
+    const fogCol = new THREE.Color(meta.skyHex).lerp(fogTint, themeId === 'village' ? 0.34 : themeId === 'akina_pass' ? 0.36 : 0.44);
     const fogDensity =
-      themeId === 'seaside_harbor' || themeId === 'sakura_sky'
+      themeId === 'seaside_harbor' || themeId === 'sakura_sky' || themeId === 'village'
         ? 0.00086
         : themeId === 'akina_pass'
           ? 0.00105
@@ -794,18 +796,18 @@ export class RaceEngine {
       this.fillLight.color.setHex(0x98c8f2);
       this.fillLight.intensity = 0.25;
     } else {
-      // Village Party Animals × Mario Kart 8 Sunlit Toybox Morning — warm golden sun key + crisp cool-sky shadow contrast!
-      this.warmTone = 0.68;
-      this.sunLight.color.setHex(0xffefc4);
-      this.sunLight.intensity = 2.68;
-      this.sunOffset.set(24, 15.5, -14);
-      this.hemiLight.color.setHex(0x8ec9f8);
-      this.hemiLight.groundColor.setHex(0x647f4e);
-      this.hemiLight.intensity = 0.56;
+      // Village Studio Ghibli × Untitled Goose Game Crystal-Clear Morning — warm honey sun vs lucid cerulean sky shadows!
+      this.warmTone = 0.70;
+      this.sunLight.color.setHex(0xfff0c6);
+      this.sunLight.intensity = 2.58;
+      this.sunOffset.set(24, 15.2, -14);
+      this.hemiLight.color.setHex(0x76b8f5);
+      this.hemiLight.groundColor.setHex(0x487044);
+      this.hemiLight.intensity = 0.48;
       this.rimLight.color.setHex(0xfff1cc);
       this.rimLight.intensity = 0.56;
-      this.fillLight.color.setHex(0x8ec4f0);
-      this.fillLight.intensity = 0.26;
+      this.fillLight.color.setHex(0x7cb8ee);
+      this.fillLight.intensity = 0.24;
     }
 
     if (this.envRT) {
